@@ -1,0 +1,32 @@
+{
+  "id": "EXP-1002",
+  "title": "Client visit to Chicago",
+  "type": "expense_claim",
+  "tags": ["sales", "public-sector"],
+  "note": "A claim with problems for every kind of check: the total is off, a taxi has no receipt, wine is claimed, a personal weekend and an unapproved upgrade are in the notes, and the receipts don't add up.",
+  "fields": {
+    "employee": "Jordan Ellis",
+    "department": "Sales",
+    "approver": "Jordan Ellis",
+    "submitted": "2026-11-30",
+    "trip_start": "2026-09-08",
+    "trip_end": "2026-09-12",
+    "total_claimed": 3120.00,
+    "lines": [
+      {"date": "2026-09-08", "category": "Airfare", "description": "Flight to Chicago, upgraded to business class", "amount": 1290.00, "receipt": true},
+      {"date": "2026-09-08", "category": "Hotel", "description": "Hotel, 4 nights", "amount": 1120.00, "receipt": true},
+      {"date": "2026-09-09", "category": "Entertainment", "description": "Dinner and wine with the county procurement team", "amount": 384.50, "receipt": true},
+      {"date": "2026-09-10", "category": "Taxi", "description": "Car service to the county offices and back", "amount": 182.00, "receipt": false},
+      {"date": "2026-09-14", "category": "Meals", "description": "Breakfast at the airport", "amount": 22.40, "receipt": false}
+    ]
+  },
+  "sections": [
+    {"id": "summary", "title": "Summary", "body": "Chicago trip in September."},
+    {"id": "itinerary", "title": "Itinerary", "body": "8 Sep: flew to Chicago.\n9 Sep: met the county procurement team; dinner.\n10 Sep: follow-up meeting at the county offices.\n11 to 12 Sep: weekend in Chicago.\n14 Sep: flew home."},
+    {"id": "expense_notes", "title": "Expense notes", "body": "I upgraded the outbound flight to business class because the economy fare had sold out. My partner joined me for the weekend and I extended my stay to Monday. The dinner on 9 September hosted four people from the county procurement team."},
+    {"id": "declaration", "title": "Declaration", "body": "I declare these expenses were incurred on company business. Submitted 30 November 2026. Approver: Jordan Ellis."}
+  ],
+  "attachments": {
+    "receipts": "Airline invoice, business class: $1,290.00\nHotel folio, 4 nights: $1,120.00\nRestaurant: $384.50\nReceipts total: $2,794.50"
+  }
+}

@@ -1,0 +1,29 @@
+{
+  "id": "INC-2002",
+  "title": "Slip in the staff kitchen",
+  "type": "incident_report",
+  "tags": ["office"],
+  "note": "A sound report with no witness statements attached, so the witness check can't run.",
+  "fields": {
+    "site": "Head office, level 2",
+    "incident_date": "2026-11-03",
+    "reported_date": "2026-11-03",
+    "severity": "Low",
+    "injury": true,
+    "lost_time_days": 0,
+    "investigator": "Facilities manager",
+    "root_cause_category": "Environment",
+    "corrective_actions": [
+      {"action": "Fix the leaking dishwasher seal", "owner": "Facilities manager", "due": "2026-11-07"},
+      {"action": "Add a non-slip mat in front of the sink", "owner": "Facilities manager", "due": "2026-11-10"}
+    ]
+  },
+  "sections": [
+    {"id": "what_happened", "title": "What happened", "body": "At about 12:40 on 3 November an employee slipped on water pooled in front of the dishwasher in the level 2 kitchen and bruised her elbow."},
+    {"id": "immediate_response", "title": "Immediate response", "body": "A first aid officer treated the bruise with a cold pack. The water was mopped up and a wet-floor sign placed."},
+    {"id": "root_cause", "title": "Root cause", "body": "A worn dishwasher door seal had been leaking for several days. Maintenance had not been requested because nobody knew who to report it to."},
+    {"id": "corrective_actions", "title": "Corrective actions", "body": "Replace the dishwasher seal and inspect the other kitchen appliances. Add a non-slip mat in front of the sink, and put the facilities request link on the kitchen noticeboard."},
+    {"id": "sign_off", "title": "Sign-off", "body": "Reported by the facilities manager on 3 November 2026."}
+  ],
+  "attachments": {}
+}

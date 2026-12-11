@@ -1,0 +1,33 @@
+{
+  "id": "EXP-1001",
+  "title": "Conference trip to Denver",
+  "type": "expense_claim",
+  "tags": ["engineering"],
+  "note": "A tidy claim. Expect one warning: a team dinner over the meal cap.",
+  "fields": {
+    "employee": "Priya Natarajan",
+    "department": "Engineering",
+    "approver": "Marcus Lee",
+    "submitted": "2026-10-28",
+    "trip_start": "2026-10-13",
+    "trip_end": "2026-10-16",
+    "total_claimed": 1486.40,
+    "lines": [
+      {"date": "2026-10-13", "category": "Airfare", "description": "Return economy flight, Seattle to Denver", "amount": 412.80, "receipt": true},
+      {"date": "2026-10-13", "category": "Taxi", "description": "Airport to hotel", "amount": 48.60, "receipt": false},
+      {"date": "2026-10-13", "category": "Hotel", "description": "Conference hotel, 3 nights at the event rate", "amount": 687.00, "receipt": true},
+      {"date": "2026-10-14", "category": "Other", "description": "Conference workshop fee", "amount": 150.00, "receipt": true},
+      {"date": "2026-10-15", "category": "Meals", "description": "Dinner with two speakers after the panel", "amount": 136.40, "receipt": true},
+      {"date": "2026-10-16", "category": "Taxi", "description": "Hotel to airport", "amount": 51.60, "receipt": false}
+    ]
+  },
+  "sections": [
+    {"id": "summary", "title": "Summary", "body": "Priya Natarajan attended the Platform Reliability Conference in Denver from 13 to 16 October 2026 to present the team's incident-review process and attend the observability workshop."},
+    {"id": "itinerary", "title": "Itinerary", "body": "13 Oct: flew Seattle to Denver, checked in to the conference hotel.\n14 Oct: observability workshop.\n15 Oct: conference day; presented on the panel; dinner with two speakers.\n16 Oct: morning sessions, flew home."},
+    {"id": "expense_notes", "title": "Expense notes", "body": "All bookings were made through the travel portal at policy rates. The dinner on 15 October was with two panel speakers to discuss a joint write-up and came to $136.40 for three people."},
+    {"id": "declaration", "title": "Declaration", "body": "I declare these expenses were incurred on company business. Submitted 28 October 2026. Approver: Marcus Lee."}
+  ],
+  "attachments": {
+    "receipts": "Airline e-ticket: $412.80\nConference hotel folio, 3 nights: $687.00\nWorkshop registration: $150.00\nRestaurant, 3 covers: $136.40\nTaxis under $75 (no receipts required): $100.20\nReceipts total: $1,486.40"
+  }
+}

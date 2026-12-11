@@ -1,0 +1,209 @@
+"""The evaluation pipeline: select rules in code, decide what code can, batch the rest for the model.
+
+Order of work for one report:
+
+1. **Select** rules by report type and tags. A rule whose required attachment is missing is listed
+   as "could not run", with the reason, instead of being dropped.
+2. **Quick checks**: code rules and text rules are decided at once, with no model call.
+3. **Plan**: the LLM rules are split into batches (by count and by size of rule text).
+4. **Judge** each batch. A rule the model leaves out is asked once more on its own; still missing
+   means "not assessed". Value checks then settle verdicts from the figures the model recorded.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import re
+from typing import Literal
+
+from pydantic import BaseModel, Field
+
+from app import classifier, expr
+from app.judge import Judgement, JudgementModel, RecordedValue, Usage
+from app.reports import Report
+from app.rules import Bucket, Rule
+
+Status = Literal["flagged", "passed", "not_run"]
+DecidedBy = Literal["code", "classifier", "model", "model+code"]
+
+
+class ClassifierAnswer(BaseModel):
+    question: str
+    probability: float
+    matched: list[str]
+
+
+class Finding(BaseModel):
+    rule_id: str
+    title: str
+    bucket: Bucket
+    severity: str
+    pack: str
+    status: Status
+    message: str
+    reason: str = ""
+    page: int | None = None
+    evidence: str = ""
+    values: list[RecordedValue] = Field(default_factory=list)
+    decided_by: DecidedBy | None = None
+    verdict: Literal["manual_review", "no_concern"] | None = None
+    classifier: list[ClassifierAnswer] = Field(default_factory=list)
+
+
+def _finding(rule: Rule, report: Report, status: Status, **extra) -> Finding:
+    page = extra.pop("page", None) or report.page_of_section(rule.section)
+    message = rule.wording if status == "flagged" else rule.title
+    return Finding(
+        rule_id=rule.id,
+        title=rule.title,
+        bucket=rule.bucket,
+        severity=rule.severity,
+        pack=rule.pack,
+        status=status,
+        message=message,
+        page=page,
+        **extra,
+    )
+
+
+def select(rules: list[Rule], report: Report) -> tuple[list[Rule], list[Finding]]:
+    """Rules that apply to this report, and the ones that apply but lack an attachment."""
+    available = report.available_inputs()
+    runnable, not_run = [], []
+    for rule in rules:
+        if not rule.applies(report.type, report.tags):
+            continue
+        missing = [name for name in rule.requires if name not in available]
+        if missing:
+            reason = f"Needs the {', '.join(missing)} attachment, which this report doesn't carry."
+            not_run.append(_finding(rule, report, "not_run", reason=reason))
+        else:
+            runnable.append(rule)
+    return runnable, not_run
+
+
+def quick_checks(report: Report, rules: list[Rule]) -> list[Finding]:
+    """Decide every code and text rule. No model call; the text classifier is local."""
+    data = report.data()
+    findings = []
+    for rule in rules:
+        if rule.bucket == Bucket.LLM:
+            continue
+        asker = classifier.RecordingAsker()
+        try:
+            flagged = bool(expr.evaluate(rule.when, data, asker))
+        except (TypeError, ValueError) as error:
+            findings.append(_finding(rule, report, "not_run", reason=f"The check couldn't read the data: {error}"))
+            continue
+        answers = [ClassifierAnswer(question=a.question, probability=a.probability, matched=list(a.matched))
+                   for a in asker.answers]  # fmt: skip
+        findings.append(
+            _finding(
+                rule,
+                report,
+                "flagged" if flagged else "passed",
+                decided_by="classifier" if rule.bucket == Bucket.TEXT else "code",
+                classifier=answers,
+            )
+        )
+    return findings
+
+
+def plan_batches(rules: list[Rule], max_rules: int, max_chars: int) -> list[list[str]]:
+    batches: list[list[str]] = []
+    current: list[str] = []
+    size = 0
+    for rule in (r for r in rules if r.bucket == Bucket.LLM):
+        length = len(rule.title) + len(rule.body)
+        if current and (len(current) >= max_rules or size + length > max_chars):
+            batches.append(current)
+            current, size = [], 0
+        current.append(rule.id)
+        size += length
+    if current:
+        batches.append(current)
+    return batches
+
+
+def _number(text: str) -> float | None:
+    found = re.search(r"-?\d[\d,]*(?:\.\d+)?", text)
+    return float(found.group(0).replace(",", "")) if found else None
+
+
+def _apply_value_check(rule: Rule, report: Report, judgement: Judgement) -> tuple[Judgement, bool]:
+    check = rule.value_check
+    if check is None:
+        return judgement, False
+    recorded = next((v for v in judgement.values if v.label.lower() == check.label.lower()), None)
+    expected = expr.resolve(check.path, report.data())
+    if recorded is None or expected is None:
+        return judgement, False
+    read = _number(recorded.value)
+    if read is None:
+        return judgement, False
+    expected = float(expected)
+    if abs(read - expected) <= check.tolerance:
+        reason = f"{check.label} in the report ({read:,.2f}) matches the data on file."
+        return judgement.model_copy(update={"flagged": False, "reason": reason}), True
+    reason = f"{check.label} in the report is {read:,.2f}, but the data on file says {expected:,.2f}."
+    return judgement.model_copy(update={"flagged": True, "reason": reason}), True
+
+
+def to_finding(rule: Rule, report: Report, judgement: Judgement) -> Finding:
+    judgement, by_code = _apply_value_check(rule, report, judgement)
+    page = judgement.page if judgement.page and 1 <= judgement.page <= len(report.sections) else None
+    return _finding(
+        rule,
+        report,
+        "flagged" if judgement.flagged else "passed",
+        reason=judgement.reason,
+        page=page or report.page_of(judgement.evidence),
+        evidence=judgement.evidence,
+        values=judgement.values,
+        decided_by="model+code" if by_code else "model",
+        verdict="manual_review" if judgement.flagged else "no_concern",
+    )
+
+
+class BatchResult(BaseModel):
+    findings: list[Finding]
+    model: str
+    input_tokens: int = 0
+    output_tokens: int = 0
+    cache_read_tokens: int = 0
+    cache_write_tokens: int = 0
+    cost_usd: float = 0
+    cached: bool = False
+
+
+def judge_batch(report: Report, rules: list[Rule], judge: JudgementModel) -> tuple[list[Finding], Usage, str]:
+    by_id = {r.id: r for r in rules}
+    usage = Usage()
+    result = judge.judge(report, rules)
+    usage.add(result.usage)
+    model = result.model or judge.name
+    got = {j.rule_id: j for j in result.judgements if j.rule_id in by_id}
+
+    for rule_id in [rid for rid in by_id if rid not in got]:
+        retry = judge.judge(report, [by_id[rule_id]])
+        usage.add(retry.usage)
+        got.update({j.rule_id: j for j in retry.judgements if j.rule_id == rule_id})
+
+    findings = []
+    for rule in rules:
+        if rule.id in got:
+            findings.append(to_finding(rule, report, got[rule.id]))
+        else:
+            reason = "The model declined this batch." if result.refused else "The model didn't assess it, twice."
+            findings.append(_finding(rule, report, "not_run", reason=f"Not assessed: {reason}"))
+    return findings, usage, model
+
+
+def request_key(report: Report, rules: list[Rule], model: str) -> str:
+    payload = {
+        "report": report.model_dump(exclude={"note", "title"}),
+        "rules": [[r.id, r.prose_hash, r.model_dump_json(exclude={"body"})] for r in rules],
+        "model": model,
+    }
+    return hashlib.sha256(json.dumps(payload, sort_keys=True, default=str).encode()).hexdigest()

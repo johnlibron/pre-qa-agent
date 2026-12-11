@@ -1,0 +1,33 @@
+name: pre-qa-agent
+
+services:
+  api:
+    build: ./backend
+    environment:
+      WEB_ORIGINS: http://localhost:${WEB_PORT:-3200}
+      PREQA_MODEL: ${PREQA_MODEL:-offline}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      # To check your own reports, mount a rules folder and point RULES_DIR at it, e.g.
+      #   volumes: ["./my-rules:/rules:ro"]   and   RULES_DIR: /rules
+    ports:
+      - "${API_PORT:-8200}:8000"
+    volumes:
+      - api-data:/app/data
+
+  web:
+    build:
+      context: ./frontend
+      args:
+        NEXT_PUBLIC_API_URL: http://localhost:${API_PORT:-8200}
+    ports:
+      - "${WEB_PORT:-3200}:3000"
+    depends_on:
+      api: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://localhost:3000/').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+volumes:
+  api-data:

@@ -144,9 +144,9 @@ def _apply_value_check(rule: Rule, report: Report, judgement: Judgement) -> tupl
         return judgement, False
     expected = float(expected)
     if abs(read - expected) <= check.tolerance:
-        reason = f"{check.label} in the report ({read:,.2f}) matches the data on file."
+        reason = f"{check.label} as read by the model ({read:,.2f}) matches the data on file."
         return judgement.model_copy(update={"flagged": False, "reason": reason}), True
-    reason = f"{check.label} in the report is {read:,.2f}, but the data on file says {expected:,.2f}."
+    reason = f"{check.label} as read by the model is {read:,.2f}, but the data on file says {expected:,.2f}."
     return judgement.model_copy(update={"flagged": True, "reason": reason}), True
 
 

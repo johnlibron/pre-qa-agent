@@ -1,0 +1,66 @@
+import { groupFindings, runAnalysis, sortFindings, type AnalysisState } from "./analysis";
+import { batch, finding, plan, run } from "@/test/fixtures";
+
+function fakeApi(batches: string[][]) {
+  const calls: string[][] = [];
+  const api = {
+    quick: jest.fn().mockResolvedValue({ report_id: "EXP-1002", findings: [finding()] }),
+    plan: jest.fn().mockResolvedValue(plan(batches)),
+    evaluate: jest.fn(async (_id: string, ids: string[]) => {
+      calls.push(ids);
+      return batch(ids.map((id) => finding({ rule_id: id, bucket: "llm", status: "passed", decided_by: "model" })), {
+        cached: ids[0] === "EXP-012",
+      });
+    }),
+    saveRun: jest.fn().mockResolvedValue(run()),
+  };
+  return { api, calls };
+}
+
+test("quick cards first, then the first batch alone, then the rest in parallel, then save", async () => {
+  const { api, calls } = fakeApi([["EXP-009"], ["EXP-010"], ["EXP-011"], ["EXP-012"]]);
+  const states: AnalysisState[] = [];
+  const final = await runAnalysis(api, "EXP-1002", (s) => states.push(s), { parallel: 2 });
+
+  expect(states[1].phase).toBe("judging");
+  expect(states[1].findings.map((f) => f.rule_id)).toEqual(["EXP-001"]);
+  expect(states[1].pending).toEqual(["EXP-009", "EXP-010", "EXP-011", "EXP-012"]);
+  expect(calls).toEqual([["EXP-009"], ["EXP-010"], ["EXP-011"], ["EXP-012"]]);
+
+  expect(final.phase).toBe("done");
+  expect(final.pending).toEqual([]);
+  expect(final.findings).toHaveLength(5);
+  expect(final.batchesDone).toBe(4);
+  expect(final.inputTokens).toBe(400);
+  expect(final.cachedBatches).toBe(1);
+  expect(api.saveRun).toHaveBeenCalledWith(expect.objectContaining({ report_id: "EXP-1002", input_tokens: 400 }));
+  expect(final.run?.id).toBe("run-1");
+});
+
+test("a report with no LLM rules goes straight to saving", async () => {
+  const { api } = fakeApi([]);
+  const final = await runAnalysis(api, "EXP-1002", () => {});
+  expect(api.evaluate).not.toHaveBeenCalled();
+  expect(final.phase).toBe("done");
+});
+
+test("an API failure stops the run with its message", async () => {
+  const { api } = fakeApi([["EXP-009"]]);
+  api.evaluate.mockRejectedValueOnce(new Error("The Pre-QA API isn't reachable."));
+  const final = await runAnalysis(api, "EXP-1002", () => {});
+  expect(final.phase).toBe("error");
+  expect(final.error).toBe("The Pre-QA API isn't reachable.");
+  expect(api.saveRun).not.toHaveBeenCalled();
+});
+
+test("findings sort flagged critical first, could-not-run before passed", () => {
+  const sorted = sortFindings([
+    finding({ rule_id: "A-003", status: "passed" }),
+    finding({ rule_id: "A-002", status: "not_run" }),
+    finding({ rule_id: "A-004", severity: "warning" }),
+    finding({ rule_id: "A-001" }),
+  ]);
+  expect(sorted.map((f) => f.rule_id)).toEqual(["A-001", "A-004", "A-002", "A-003"]);
+  const groups = groupFindings(sorted);
+  expect([groups.critical.length, groups.warning.length, groups.notRun.length, groups.passed.length]).toEqual([1, 1, 1, 1]);
+});

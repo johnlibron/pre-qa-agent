@@ -1,0 +1,209 @@
+import { z } from "zod";
+
+export const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8200";
+
+export const Bucket = z.enum(["code", "text", "llm"]);
+export const Severity = z.enum(["critical", "warning"]);
+export const Status = z.enum(["flagged", "passed", "not_run"]);
+
+export const FindingSchema = z.object({
+  rule_id: z.string(),
+  title: z.string(),
+  bucket: Bucket,
+  severity: Severity,
+  pack: z.string(),
+  status: Status,
+  message: z.string(),
+  reason: z.string(),
+  page: z.number().nullable(),
+  evidence: z.string(),
+  values: z.array(z.object({ label: z.string(), value: z.string() })),
+  decided_by: z.enum(["code", "classifier", "model", "model+code"]).nullable(),
+  verdict: z.enum(["manual_review", "no_concern"]).nullable(),
+  classifier: z.array(z.object({ question: z.string(), probability: z.number(), matched: z.array(z.string()) })),
+});
+export type Finding = z.infer<typeof FindingSchema>;
+
+const Source = z.enum(["sample", "edited", "uploaded"]);
+
+export const ReportSummarySchema = z.object({
+  id: z.string(),
+  title: z.string(),
+  type: z.string(),
+  tags: z.array(z.string()),
+  note: z.string(),
+  source: Source,
+});
+export type ReportSummary = z.infer<typeof ReportSummarySchema>;
+
+export const ReportSchema = z.object({
+  id: z.string(),
+  title: z.string(),
+  type: z.string(),
+  tags: z.array(z.string()),
+  note: z.string(),
+  fields: z.record(z.string(), z.unknown()),
+  sections: z.array(z.object({ id: z.string(), title: z.string(), body: z.string() })),
+  attachments: z.record(z.string(), z.string()),
+});
+export type Report = z.infer<typeof ReportSchema>;
+
+export const ReportDetailSchema = z.object({
+  report: ReportSchema,
+  source: Source,
+  pages: z.array(z.object({ number: z.number(), id: z.string(), title: z.string(), body: z.string() })),
+  inputs: z.array(z.string()),
+});
+export type ReportDetail = z.infer<typeof ReportDetailSchema>;
+
+export const RuleSchema = z.object({
+  id: z.string(),
+  title: z.string(),
+  bucket: Bucket,
+  severity: Severity,
+  pack: z.string(),
+  section: z.string().nullable(),
+  applies_to: z.array(z.string()),
+  tags: z.array(z.string()).nullable(),
+  requires: z.array(z.string()),
+  disabled: z.boolean(),
+  wording: z.string(),
+  when: z.unknown(),
+  value_check: z.object({ label: z.string(), path: z.string(), tolerance: z.number() }).nullable(),
+  has_offline: z.boolean(),
+  body: z.string(),
+  file: z.string(),
+  prose_hash: z.string(),
+});
+export type Rule = z.infer<typeof RuleSchema>;
+
+export const InfoSchema = z.object({
+  model: z.string(),
+  offline: z.boolean(),
+  rules: z.number(),
+  llm_rules: z.number(),
+  packs: z.array(z.string()),
+  report_types: z.array(z.string()),
+  batch_max_rules: z.number(),
+});
+export type Info = z.infer<typeof InfoSchema>;
+
+export const QuickSchema = z.object({ report_id: z.string(), findings: z.array(FindingSchema) });
+export const PlanSchema = z.object({
+  report_id: z.string(),
+  model: z.string(),
+  batches: z.array(z.array(z.string())),
+  llm_rules: z.number(),
+});
+export type Plan = z.infer<typeof PlanSchema>;
+
+export const BatchSchema = z.object({
+  findings: z.array(FindingSchema),
+  model: z.string(),
+  input_tokens: z.number(),
+  output_tokens: z.number(),
+  cache_read_tokens: z.number(),
+  cache_write_tokens: z.number(),
+  cost_usd: z.number(),
+  cached: z.boolean(),
+});
+export type Batch = z.infer<typeof BatchSchema>;
+
+const FeedbackSchema = z.object({
+  id: z.string(),
+  created_at: z.string(),
+  rule_id: z.string(),
+  mark: z.enum(["wrong", "fixed", "useful"]),
+  note: z.string().nullable(),
+});
+export type Feedback = z.infer<typeof FeedbackSchema>;
+export type Mark = Feedback["mark"];
+
+export const RunSchema = z.object({
+  id: z.string(),
+  created_at: z.string(),
+  report_id: z.string(),
+  report_title: z.string(),
+  model: z.string(),
+  flagged_critical: z.number(),
+  flagged_warning: z.number(),
+  passed: z.number(),
+  not_run: z.number(),
+  input_tokens: z.number(),
+  output_tokens: z.number(),
+  cost_usd: z.number(),
+  duration_ms: z.number(),
+  duplicate: z.boolean(),
+  findings: z.array(FindingSchema),
+  feedback: z.array(FeedbackSchema),
+});
+export type Run = z.infer<typeof RunSchema>;
+
+export class ApiError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+  ) {
+    super(message);
+  }
+}
+
+async function request<T>(path: string, schema: z.ZodType<T>, init?: RequestInit): Promise<T> {
+  let response: Response;
+  try {
+    response = await fetch(`${API_URL}${path}`, {
+      ...init,
+      headers: { "Content-Type": "application/json", ...init?.headers },
+    });
+  } catch {
+    throw new ApiError(`The Pre-QA API isn't reachable at ${API_URL}.`, 0);
+  }
+  if (!response.ok) {
+    const body = await response.json().catch(() => null);
+    const detail = body?.detail;
+    const message =
+      typeof detail === "string"
+        ? detail
+        : Array.isArray(detail)
+          ? detail.map((d: { loc?: unknown[]; msg?: string }) => `${(d.loc ?? []).slice(1).join(".")}: ${d.msg}`).join("; ")
+          : `Request failed (${response.status})`;
+    throw new ApiError(message, response.status);
+  }
+  if (response.status === 204) return undefined as T;
+  return schema.parse(await response.json());
+}
+
+const post = (body: unknown): RequestInit => ({ method: "POST", body: JSON.stringify(body) });
+
+export const api = {
+  info: () => request("/info", InfoSchema),
+  reports: () => request("/reports", z.array(ReportSummarySchema)),
+  report: (id: string) => request(`/reports/${encodeURIComponent(id)}`, ReportDetailSchema),
+  saveReport: (report: Report) =>
+    request(`/reports/${encodeURIComponent(report.id)}`, ReportDetailSchema, {
+      method: "PUT",
+      body: JSON.stringify(report),
+    }),
+  resetReport: (id: string) => request(`/reports/${encodeURIComponent(id)}`, z.undefined(), { method: "DELETE" }),
+  rules: () => request("/rules", z.array(RuleSchema)),
+  quick: (reportId: string) => request("/evaluations/quick", QuickSchema, post({ report_id: reportId })),
+  plan: (reportId: string) => request("/evaluations/plan", PlanSchema, post({ report_id: reportId })),
+  evaluate: (reportId: string, ruleIds: string[]) =>
+    request("/evaluations", BatchSchema, post({ report_id: reportId, rule_ids: ruleIds })),
+  saveRun: (body: {
+    report_id: string;
+    model: string;
+    findings: Finding[];
+    input_tokens: number;
+    output_tokens: number;
+    cost_usd: number;
+    duration_ms: number;
+  }) => request("/runs", RunSchema, post(body)),
+  runs: (reportId?: string) =>
+    request(`/runs${reportId ? `?report_id=${encodeURIComponent(reportId)}` : ""}`, z.array(RunSchema)),
+  feedback: (runId: string, ruleId: string, mark: Mark) =>
+    request(`/runs/${runId}/feedback`, FeedbackSchema, post({ rule_id: ruleId, mark })),
+  exportUrl: () => `${API_URL}/runs/export.csv`,
+};
+
+export type Api = typeof api;

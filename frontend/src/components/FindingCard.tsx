@@ -1,0 +1,86 @@
+"use client";
+
+import type { Finding, Mark } from "@/lib/api";
+import { BUCKET_LABEL, DECIDED_BY } from "@/lib/format";
+import { Badge, BUCKET_TONE } from "./Badge";
+
+const MARKS: { mark: Mark; label: string }[] = [
+  { mark: "useful", label: "Useful" },
+  { mark: "fixed", label: "Fixed it" },
+  { mark: "wrong", label: "Wrong" },
+];
+
+type Props = {
+  finding: Finding;
+  onSelect?: (finding: Finding) => void;
+  mark?: Mark;
+  onMark?: (finding: Finding, mark: Mark) => void;
+};
+
+export function FindingCard({ finding, onSelect, mark, onMark }: Props) {
+  const tone = finding.status !== "flagged" ? "border-slate-200" : finding.severity === "critical" ? "border-l-red-600" : "border-l-amber-500";
+  const clickable = Boolean(onSelect && finding.page);
+  return (
+    <li
+      className={`rounded-md border border-slate-200 border-l-4 bg-white p-3 text-sm shadow-xs ${tone}`}
+      data-testid={`finding-${finding.rule_id}`}
+      data-status={finding.status}
+    >
+      <button
+        type="button"
+        disabled={!clickable}
+        onClick={() => onSelect?.(finding)}
+        className="block w-full text-left enabled:cursor-pointer"
+        aria-label={clickable ? `${finding.message} Show on page ${finding.page}` : undefined}
+      >
+        <div className="mb-1 flex flex-wrap items-center gap-1.5 text-xs text-slate-500">
+          <span className="font-mono">{finding.rule_id}</span>
+          {finding.page && <span>· p.{finding.page}</span>}
+          <Badge tone={BUCKET_TONE[finding.bucket]}>{BUCKET_LABEL[finding.bucket]}</Badge>
+        </div>
+        <p className="font-medium text-slate-900">{finding.message}</p>
+        {finding.reason && finding.reason !== finding.message && (
+          <p className="mt-1 text-slate-600">{finding.reason}</p>
+        )}
+        {finding.evidence && finding.status === "flagged" && (
+          <blockquote className="mt-2 border-l-2 border-slate-300 pl-2 text-xs text-slate-600 italic">
+            “{finding.evidence}”
+          </blockquote>
+        )}
+      </button>
+      {(finding.values.length > 0 || finding.classifier.length > 0 || finding.decided_by) && (
+        <details className="mt-2 text-xs text-slate-500">
+          <summary className="cursor-pointer">How it was decided</summary>
+          <ul className="mt-1 space-y-0.5">
+            {finding.decided_by && <li>Decided by: {DECIDED_BY[finding.decided_by]}</li>}
+            {finding.values.map((v) => (
+              <li key={v.label}>
+                Read from the report: {v.label} = <span className="font-mono">{v.value}</span>
+              </li>
+            ))}
+            {finding.classifier.map((a, i) => (
+              <li key={i}>
+                Classifier: “{a.question}” → {a.probability >= 0.5 ? "yes" : "no"} ({Math.round(a.probability * 100)}%)
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
+      {onMark && finding.status !== "passed" && (
+        <div className="mt-2 flex gap-1" role="group" aria-label={`Mark ${finding.rule_id}`}>
+          {MARKS.map((m) => (
+            <button
+              key={m.mark}
+              type="button"
+              aria-pressed={mark === m.mark}
+              onClick={() => onMark(finding, m.mark)}
+              className="rounded border border-slate-200 px-2 py-0.5 text-xs text-slate-600 hover:bg-slate-50 aria-pressed:border-teal-600 aria-pressed:bg-teal-50 aria-pressed:text-teal-800"
+            >
+              {m.label}
+            </button>
+          ))}
+        </div>
+      )}
+    </li>
+  );
+}

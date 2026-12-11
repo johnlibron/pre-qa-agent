@@ -1,1 +1,133 @@
-# pre-qa-agent
+# Pre-QA Agent
+
+Checks a report against compliance rules **before** a human reviewer sees it, and shows what the reviewer would probably send back. Each finding says which rule fired, why, and where in the report the evidence is.
+
+The design rule is **code first, the LLM only where judgement is needed**:
+
+| Bucket | Decided by | Example |
+|---|---|---|
+| Code | a JSON expression over the report's data, instantly | "the claimed total equals the sum of the lines" |
+| Code + classifier | the same, plus a yes/no question about free text | "a meal line mentions alcohol" |
+| LLM judgement | Claude reading the report, in batches | "the notes mention a personal weekend without excluding it" |
+
+Most rules never touch the model. The ones that do return a structured verdict per rule: a reason, a page, a verbatim evidence quote and any figure they were asked to read. Code can then overrule that verdict from the figure. The agent is advisory: it flags what a person should look at, and never passes or fails a report.
+
+It works for any kind of report. Rules are Markdown files in packs, and a report is JSON with data, written sections and attachments. The demo ships two unrelated packs, **expense claims** and **workplace incident reports**, with four made-up sample reports.
+
+| Part | Stack |
+|---|---|
+| API | Python 3.12, FastAPI, Pydantic, SQLAlchemy 2 (SQLite), Anthropic SDK |
+| Web | Next.js 16, React 19, TypeScript, TanStack Query 5, Zod 4, Tailwind CSS 4 |
+| Tests | pytest, Jest + React Testing Library, Playwright |
+
+![The review page: the report on the left, the Pre-QA panel with critical findings on the right](docs/screenshot-review.png)
+
+| Evidence jump | Rules |
+|---|---|
+| ![Clicking a finding scrolls to its page and highlights the quote](docs/screenshot-evidence.png) | ![The rules browser with a value-checked LLM rule expanded](docs/screenshot-rules.png) |
+
+## What it does
+
+- **Answers fast:** code and classifier rules are decided as soon as you press Analyse, before any model call. LLM cards then arrive batch by batch.
+- **Shows its working:** every card says who decided it (code, classifier, LLM or LLM + code check), the classifier's probability, and the figures the model read.
+- **Points at the evidence:** clicking a card scrolls the report to its page and highlights the quoted sentence.
+- **Never drops a rule silently:** a rule that needs an attachment the report lacks is listed under "Checks that could not run", with the reason. So is a rule the model skips twice.
+- **Learns from reviewers:** each run is saved. Reviewers mark findings as useful, fixed or wrong, and the Runs page exports every finding and mark as CSV.
+- **Lets you try fixes:** edit a report's JSON (or copy it to a new one), analyse again and watch the finding clear. Identical requests come back from a cache at no cost.
+- **Runs without a key:** with no API key, each LLM rule's rough offline approximation stands in for the model, so the whole pipeline runs locally. Set `PREQA_MODEL` to use Claude.
+
+[`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) explains the pipeline, the rule format and the design choices.
+
+## Repository layout
+
+```text
+backend/                FastAPI service, evaluation engine, LLM judge and CLI
+backend/app/rules/      Rule packs: one Markdown file per rule (see its README)
+backend/app/samples/    Sample reports (synthetic)
+frontend/               Next.js app
+docs/                   Architecture notes and screenshots
+```
+
+## Quick start (Docker only)
+
+Needs Docker with Compose v2 and Make.
+
+```bash
+make up
+```
+
+| Service | URL |
+|---|---|
+| Web app | <http://localhost:3200> |
+| API docs (Swagger) | <http://localhost:8200/docs> |
+
+Open a report and press **Analyse**. Stop with `make down`, or `make reset` to also delete saved runs and edits. To change ports, copy `.env.example` to `.env`.
+
+### Using Claude as the judge
+
+Copy `.env.example` to `.env` and set:
+
+```bash
+PREQA_MODEL=claude-opus-5-5      # or claude-sonnet-5-5, claude-haiku-5-5
+ANTHROPIC_API_KEY=sk-ant-...
+```
+
+Then `make up` again. The header shows which judge is in use, and each run records its tokens and cost. The service refuses to start with a model that has no price row, so a run is never reported as free by mistake.
+
+## Local development
+
+Needs Python 3.12 and Node.js 22.12 or newer. Run `make help` to see every task.
+
+```bash
+make api-setup && make api      # API on :8200
+make web-setup && make web      # web on :3200 (another terminal)
+```
+
+| Task | Command |
+|---|---|
+| API tests | `make api-test` |
+| API lint | `make api-lint` |
+| Web tests | `make web-test` |
+| Web lint and types | `make web-lint` |
+| End-to-end | `make e2e` (starts the API and a production web build) |
+
+### Command line
+
+Review a sample or any report file without the web app. The command exits 1 when a critical rule is flagged, so it can gate a pipeline:
+
+```bash
+make review REPORT=EXP-1002
+cd backend && .venv/bin/python -m app.cli path/to/report.json --rules path/to/rules --json
+```
+
+## Bring your own reports and rules
+
+A report is JSON:
+
+```json
+{
+  "id": "PR-0042",
+  "title": "Supplier onboarding: Acme Ltd",
+  "type": "supplier_onboarding",
+  "tags": ["high-risk"],
+  "fields": { "annual_spend": 250000, "insurance_expiry": "2027-03-31" },
+  "sections": [{ "id": "summary", "title": "Summary", "body": "..." }],
+  "attachments": { "insurance_certificate": "..." }
+}
+```
+
+Rules are Markdown files, one per check, with frontmatter for code and a body in plain words. Write them in a folder per pack and point `RULES_DIR` at it. [`backend/app/rules/README.md`](backend/app/rules/README.md) covers the format, the three buckets and every operator. A malformed rule file stops the service from starting and names the file.
+
+Load reports through the web app (**New report from this one**), `PUT /reports/{id}`, `POST /review/inline` or the CLI.
+
+## API
+
+| Endpoint | What it does |
+|---|---|
+| `POST /evaluations/quick` | Decide every code and classifier rule and list the ones that can't run. No model call. |
+| `POST /evaluations/plan` | The LLM rules that apply, split into batches. No model call. |
+| `POST /evaluations` | Judge one batch of LLM rules (cached). |
+| `POST /review` / `POST /review/inline` | All of the above in one call, for a stored report or one in the body. |
+| `GET /reports`, `GET/PUT/DELETE /reports/{id}` | List, read, edit or upload, and reset reports. |
+| `GET /rules`, `GET /rules/{id}` | The loaded rules. |
+| `POST /runs`, `GET /runs`, `POST /runs/{id}/feedback`, `GET /runs/export.csv` | Saved runs, reviewer marks and the CSV export. |

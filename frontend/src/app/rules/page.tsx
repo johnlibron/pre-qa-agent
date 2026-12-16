@@ -7,7 +7,9 @@ import { Button } from "@/components/Button";
 import { ErrorNote } from "@/components/Card";
 import { RuleBody } from "@/components/RuleBody";
 import { RuleEditor } from "@/components/RuleEditor";
+import { RuleReleases } from "@/components/RuleReleases";
 import { api, type Rule, type RuleDraft } from "@/lib/api";
+import { savedReviewer, saveReviewer } from "@/lib/gate";
 import { BUCKET_LABEL, humanize } from "@/lib/format";
 import { emptyForm, formFromRule, type RuleForm } from "@/lib/rule-form";
 
@@ -16,7 +18,13 @@ type Editing = { title: string; form: RuleForm; id: string | null };
 const ALL = "all";
 
 export default function RulesPage() {
-  const rules = useQuery({ queryKey: ["rules"], queryFn: api.rules });
+  const rules = useQuery({ queryKey: ["rules", "draft"], queryFn: api.draftRules });
+  const releases = useQuery({ queryKey: ["rules", "releases"], queryFn: api.ruleReleases });
+  const [reviewer, setReviewer] = useState(savedReviewer);
+  const onReviewer = (name: string) => {
+    setReviewer(name);
+    saveReviewer(name);
+  };
   const info = useQuery({ queryKey: ["info"], queryFn: api.info });
   const reports = useQuery({ queryKey: ["reports"], queryFn: api.reports });
   const queryClient = useQueryClient();
@@ -50,7 +58,7 @@ export default function RulesPage() {
   const [bucket, setBucket] = useState(ALL);
   const packs = useMemo(() => [...new Set(rules.data?.map((r) => r.pack))], [rules.data]);
   const shown = rules.data?.filter((r) => (pack === ALL || r.pack === pack) && (bucket === ALL || r.bucket === bucket));
-  const counts = (b: string) => rules.data?.filter((r) => r.bucket === b && !r.disabled).length ?? 0;
+  const counts = (b: string) => rules.data?.filter((r) => r.bucket === b && !r.disabled && r.release !== "deleted").length ?? 0;
 
   return (
     <div className="mx-auto max-w-5xl space-y-5">
@@ -64,10 +72,34 @@ export default function RulesPage() {
         <p className="mt-1 text-sm text-slate-600">
           One Markdown file per check. The frontmatter decides whether a rule applies, and for code rules what flags it. The body
           is the check in plain words, which the LLM reads for judgement rules. {counts("code")} code, {counts("text")} code +
-          classifier and {counts("llm")} LLM rules are switched on. Rules you add here are saved as the same kind of file and
-          used on the next Analyse; the bundled ones are read-only, but you can copy one to a new rule.
+          classifier and {counts("llm")} LLM rules are switched on. Rules you add or change here are saved as the same kind of file, as drafts:
+          Analyse uses them once a release passes the gate. The bundled ones are read-only, but you can copy one to a new rule.
         </p>
       </header>
+      {releases.data && (
+        <RuleReleases
+          live={releases.data.live}
+          pending={releases.data.pending}
+          releases={releases.data.releases}
+          reviewer={reviewer}
+          onReviewer={onReviewer}
+          onCheck={api.checkRelease}
+          onPublish={async (note) => {
+            const result = await api.publishRelease(reviewer.trim(), note);
+            await refresh();
+            return result;
+          }}
+          onRollBack={async (id) => {
+            await api.rollBack(id, reviewer.trim());
+            await refresh();
+          }}
+          onDiscard={async () => {
+            await api.discardDrafts();
+            await refresh();
+          }}
+        />
+      )}
+      {releases.error && <ErrorNote error={releases.error} />}
       <div className="flex flex-wrap gap-3 text-sm">
         <label className="flex items-center gap-2">
           Pack
@@ -133,6 +165,7 @@ function RuleRow({ rule, onEdit, onCopy, onDelete }: RowProps) {
           <Badge tone={rule.severity === "critical" ? "red" : "amber"}>{rule.severity}</Badge>
           <Badge tone={BUCKET_TONE[rule.bucket]}>{BUCKET_LABEL[rule.bucket]}</Badge>
           {rule.source === "custom" && <Badge tone="teal">yours</Badge>}
+          {rule.release !== "live" && <Badge tone={rule.release === "deleted" ? "red" : "amber"}>{`${rule.release}, not released`}</Badge>}
           {rule.compiled_from && (rule.stale ? <Badge tone="amber">text changed since compiled</Badge> : <Badge>compiled from its text</Badge>)}
           {rule.disabled && <Badge>switched off</Badge>}
         </summary>
@@ -178,7 +211,9 @@ function RuleRow({ rule, onEdit, onCopy, onDelete }: RowProps) {
             <pre className="mt-1 overflow-x-auto rounded bg-slate-50 p-3 text-slate-700">{rule.markdown}</pre>
           </details>
           <div className="flex gap-2">
-            {rule.source === "custom" ? (
+            {rule.release === "deleted" ? (
+              <span className="text-xs text-slate-500">Deleted in the working copy; still live until the next release.</span>
+            ) : rule.source === "custom" ? (
               <>
                 <Button variant="secondary" onClick={onEdit}>
                   Edit

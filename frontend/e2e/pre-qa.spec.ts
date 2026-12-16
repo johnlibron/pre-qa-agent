@@ -111,7 +111,9 @@ test("a report's scans and photos are listed with what was read, and an uploaded
   await expect(sound.getByRole("link", { name: "strata.txt" })).toHaveCount(0);
 });
 
-test("adding a rule: try it on a report, save it, and see it in the next analysis", async ({ page }) => {
+test("adding a rule: try it, save it as a draft, release it through the gate, and see it in the next analysis", async ({
+  page,
+}) => {
   await page.goto("/rules");
   await page.getByRole("button", { name: "New rule" }).click();
   const dialog = page.getByRole("dialog", { name: "New rule" });
@@ -138,6 +140,21 @@ test("adding a rule: try it on a report, save it, and see it in the next analysi
   await dialog.getByRole("button", { name: "Save rule" }).click();
   await expect(dialog).toBeHidden();
   await expect(page.getByTestId("rule-ACME-001")).toContainText("yours");
+  await expect(page.getByTestId("rule-ACME-001")).toContainText("added, not released");
+
+  await openReport(page, "Client visit to Chicago");
+  await analyse(page);
+  await expect(page.getByTestId("finding-EXP-001")).toBeVisible();
+  await expect(page.getByTestId("finding-ACME-001")).toHaveCount(0);
+
+  await page.goto("/rules");
+  const releases = page.getByRole("region", { name: "Rule releases" });
+  await expect(releases.getByRole("list", { name: "Unreleased changes" })).toContainText("ACME-001");
+  await releases.getByRole("textbox", { name: "Your name" }).fill("Sam Reviewer");
+  await releases.getByRole("button", { name: "Publish release" }).click();
+  await expect(releases.getByTestId("release-gate-result")).toHaveAttribute("data-passed", "true");
+  await expect(releases).toContainText("Analysis uses release 2");
+  await expect(page.getByTestId("rule-ACME-001")).not.toContainText("not released");
 
   await openReport(page, "Client visit to Chicago");
   await analyse(page);
@@ -146,6 +163,13 @@ test("adding a rule: try it on a report, save it, and see it in the next analysi
   await page.goto("/rules");
   await page.getByTestId("rule-ACME-001").locator("summary").first().click();
   await page.getByTestId("rule-ACME-001").getByRole("button", { name: "Delete" }).click();
+  await expect(page.getByTestId("rule-ACME-001")).toContainText("deleted, not released");
+  await releases.getByRole("button", { name: "Discard changes" }).click();
+  await expect(page.getByTestId("rule-ACME-001")).not.toContainText("not released");
+
+  await releases.getByText(/History/).click();
+  await releases.getByTestId("release-1").getByRole("button", { name: "Roll back to this" }).click();
+  await expect(releases).toContainText("Analysis uses release 3");
   await expect(page.getByTestId("rule-ACME-001")).toHaveCount(0);
 });
 

@@ -16,10 +16,10 @@ from pydantic import BaseModel, Field, StringConstraints, ValidationError
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
-from app import documents, engine, gate
+from app import documents, engine, gate, releases
 from app.compiler import Compiled, CompileError
 from app.config import Settings, settings
-from app.db import Feedback, Override, Release, Run, RunCheck, make_sessionmaker
+from app.db import Feedback, Override, Release, RuleRelease, Run, RunCheck, make_sessionmaker
 from app.judge import SYSTEM_PROMPT, JudgementModel, JudgeUnavailable
 from app.reports import Report
 from app.rules import Bucket, Rule, RuleFileError, Severity, ValueCheck, to_markdown
@@ -84,6 +84,9 @@ class RuleOut(BaseModel):
     stale: bool
     source: Literal["bundled", "custom"]
     markdown: str
+    release: Literal["live", "added", "changed", "deleted"] = Field(
+        "live", description="In the working copy: how this rule differs from the live rules."
+    )
 
 
 class RuleDraft(BaseModel):
@@ -267,8 +270,47 @@ class AppInfo(BaseModel):
     system_prompt: str
 
 
-def _rule_out(rule: Rule) -> RuleOut:
+class RuleReleaseIn(BaseModel):
+    by: Name
+    note: Annotated[str, StringConstraints(strip_whitespace=True, max_length=500)] = ""
+
+
+class RuleRollbackIn(BaseModel):
+    by: Name
+
+
+class RuleReleaseOut(BaseModel):
+    id: int
+    created_at: datetime
+    by: str
+    note: str
+    kind: str
+    rules: int
+    changes: list[releases.Change]
+    gate: releases.GateResult | None
+
+
+class RuleReleases(BaseModel):
+    live: int = Field(description="The release analysis uses now.")
+    pending: list[releases.Change] = Field(description="Edits in the working copy, not yet released.")
+    releases: list[RuleReleaseOut]
+
+
+class PublishOut(BaseModel):
+    release: RuleReleaseOut | None = Field(description="The new release, or null when the gate refused it.")
+    gate: releases.GateResult
+
+
+def _release_out(release: RuleRelease) -> RuleReleaseOut:
+    return RuleReleaseOut(
+        id=release.id, created_at=release.created_at, by=release.by, note=release.note, kind=release.kind,
+        rules=len(release.files), changes=release.changes or [], gate=release.gate,
+    )  # fmt: skip
+
+
+def _rule_out(rule: Rule, release: str = "live") -> RuleOut:
     return RuleOut(
+        release=release,
         **rule.model_dump(
             include={
                 "id",
@@ -443,12 +485,35 @@ def create_app(config: Settings = settings, judge: JudgementModel | None = None)
 
     # ---------- Rules ----------
 
+    def draft_out(rule: Rule) -> RuleOut:
+        return _rule_out(rule, {c.rule_id: c.kind for c in service.pending()}.get(rule.id, "live"))
+
     @app.get("/rules", tags=["rules"])
-    def list_rules(report_type: str | None = None) -> list[RuleOut]:
-        return [_rule_out(r) for r in service.rules if report_type is None or report_type in r.applies_to]
+    def list_rules(report_type: str | None = None, view: Literal["live", "draft"] = "live") -> list[RuleOut]:
+        """The live rules analysis uses, or the working copy (`view=draft`) with each rule's change,
+        deleted rules included."""
+        if view == "live":
+            return [_rule_out(r) for r in service.rules if report_type is None or report_type in r.applies_to]
+        kinds = {c.rule_id: c.kind for c in service.pending()}
+        working = service.draft_rules()
+        deleted = [r for r in service.rules if kinds.get(r.id) == "deleted"]
+        return [
+            _rule_out(r, kinds.get(r.id, "live"))
+            for r in sorted(working + deleted, key=lambda r: r.id)
+            if report_type is None or report_type in r.applies_to
+        ]
 
     @app.get("/rules/{rule_id}", tags=["rules"])
-    def get_rule(rule_id: str) -> RuleOut:
+    def get_rule(rule_id: str, view: Literal["live", "draft"] = "live") -> RuleOut:
+        """A live rule, or (`view=draft`) the rule as the working copy has it, with its change."""
+        if view == "draft":
+            kinds = {c.rule_id: c.kind for c in service.pending()}
+            rule = {r.id: r for r in service.draft_rules()}.get(rule_id) or (
+                service.rules_by_id.get(rule_id) if kinds.get(rule_id) == "deleted" else None
+            )
+            if rule is None:
+                raise HTTPException(404, f"No rule {rule_id}")
+            return _rule_out(rule, kinds.get(rule_id, "live"))
         rule = service.rules_by_id.get(rule_id)
         if rule is None:
             raise HTTPException(404, f"No rule {rule_id}")
@@ -456,9 +521,10 @@ def create_app(config: Settings = settings, judge: JudgementModel | None = None)
 
     @app.post("/rules", tags=["rules"], status_code=201)
     def create_rule(draft: RuleDraft) -> RuleOut:
-        """Write a new rule. It is validated like a rule file, saved under CUSTOM_RULES_DIR and used at once."""
+        """Write a new rule to the working copy. It is validated like a rule file and goes live with the
+        next release."""
         try:
-            return _rule_out(service.save_rule(draft.to_rule()))
+            return draft_out(service.save_rule(draft.to_rule()))
         except RuleConflict as error:
             raise HTTPException(409, str(error)) from error
         except RuleFileError as error:
@@ -480,9 +546,10 @@ def create_app(config: Settings = settings, judge: JudgementModel | None = None)
 
     @app.put("/rules/{rule_id}", tags=["rules"])
     def update_rule(rule_id: str, draft: RuleDraft) -> RuleOut:
-        """Change one of your own rules. Bundled rules are read-only: copy one to a new id instead."""
+        """Change one of your own rules in the working copy. Bundled rules are read-only: copy one to a new
+        id instead."""
         try:
-            return _rule_out(service.save_rule(draft.to_rule(), replacing=rule_id))
+            return draft_out(service.save_rule(draft.to_rule(), replacing=rule_id))
         except KeyError as error:
             raise HTTPException(404, f"No rule {rule_id}") from error
         except RuleReadOnly as error:
@@ -494,13 +561,56 @@ def create_app(config: Settings = settings, judge: JudgementModel | None = None)
 
     @app.delete("/rules/{rule_id}", tags=["rules"], status_code=204)
     def delete_rule(rule_id: str) -> None:
-        """Delete one of your own rules."""
+        """Delete one of your own rules from the working copy; it stays live until the next release."""
         try:
             service.delete_rule(rule_id)
         except KeyError as error:
             raise HTTPException(404, f"No rule {rule_id}") from error
         except RuleReadOnly as error:
             raise HTTPException(403, str(error)) from error
+
+    # ---------- Rule releases ----------
+
+    @app.get("/releases", tags=["releases"])
+    def list_releases() -> RuleReleases:
+        """Every release, newest first, and the edits waiting for the next one."""
+        all_ = service.list_releases()
+        return RuleReleases(live=all_[0].id, pending=service.pending(), releases=[_release_out(r) for r in all_])
+
+    @app.post("/releases/check", tags=["releases"])
+    def check_release() -> releases.GateResult:
+        """Run the gate on the working copy without publishing."""
+        return service.check_release()
+
+    @app.post("/releases", tags=["releases"])
+    def publish(body: RuleReleaseIn, response: Response) -> PublishOut:
+        """Publish the working copy: 201 with the release when the gate passes, 200 with the failing
+        checks when it doesn't (nothing changes), 409 when there is nothing to release."""
+        try:
+            release, result = service.publish(body.by, body.note)
+        except RuleConflict as error:
+            raise HTTPException(409, str(error)) from error
+        if release is None:
+            return PublishOut(release=None, gate=result)
+        response.status_code = 201
+        return PublishOut(release=_release_out(release), gate=result)
+
+    @app.post("/releases/{release_id}/rollback", tags=["releases"], status_code=201)
+    def roll_back(release_id: int, body: RuleRollbackIn) -> RuleReleaseOut:
+        """Make an earlier release's rules live again, recorded as a new release."""
+        try:
+            return _release_out(service.roll_back(release_id, body.by))
+        except KeyError as error:
+            raise HTTPException(404, f"No release {release_id}") from error
+        except RuleConflict as error:
+            raise HTTPException(409, str(error)) from error
+        except RuleFileError as error:
+            raise HTTPException(422, f"Release {release_id} no longer loads: {error}") from error
+
+    @app.delete("/releases/pending", tags=["releases"], status_code=204)
+    def discard() -> None:
+        """Throw away every unreleased edit: the working copy becomes the live rules again."""
+        service.discard_drafts()
 
     # ---------- Evaluation ----------
 

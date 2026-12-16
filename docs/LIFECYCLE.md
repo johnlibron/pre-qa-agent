@@ -629,20 +629,42 @@ flowchart LR
     W[Write<br/>New rule form, or a file] --> TR[Try it on a report<br/>nothing saved]
     TR --> SV[Save<br/>validated like a rule file]
     SV -->|invalid| W
-    SV --> FILE["CUSTOM_RULES_DIR/&lt;pack&gt;/&lt;ID&gt;-&lt;slug&gt;.md"]
-    FILE --> LOAD[Loaded with the bundled rules]
-    LOAD --> RUN[Runs on the next Analyse]
+    SV --> DRAFT["Draft in RULE_DRAFTS_DIR"]
+    DRAFT --> GATE{Publish release<br/>the gate}
+    GATE -->|refused: reasons| W
+    GATE -->|passes| FILE["CUSTOM_RULES_DIR/&lt;pack&gt;/&lt;ID&gt;-&lt;slug&gt;.md"]
+    FILE --> RUN[Runs on the next Analyse]
     RUN --> MARK[Reviewer marks]
     MARK -->|wrong too often| W
 ```
 
 1. **Write.** On the Rules page, **New rule** opens a form. Choose who decides it (code, code + classifier or LLM), then fill in an id, a title, a severity, the card text, the report types and optionally a pack, tags, required attachments and a section. Code and classifier rules need a **When to flag** expression, and each bucket starts with a template that already runs. LLM rules may add a value check and an offline approximation. **Copy to a new rule** starts the form from any bundled rule.
 2. **Try.** **Try it** runs the draft against a report of your choice, exactly as Analyse would (an LLM rule calls the judge), and shows the card it would produce. Nothing is saved.
-3. **Save.** **Save rule** validates the draft with the same checks as start-up (section 5). If it fails, you get the reason, for example `unknown operator 'bogus'`, and nothing is written. If it passes, it's written as Markdown to `CUSTOM_RULES_DIR/<pack>/<ID>-<slug>.md` and the rules are reloaded.
-4. **Run.** It runs on the next Analyse, alongside the bundled rules. It's marked *yours* on the Rules page and can be edited or deleted. Bundled rules are read-only.
-5. **Learn.** Reviewer marks on its findings show whether it's pulling its weight.
+3. **Save.** **Save rule** validates the draft with the same checks as start-up (section 5). If it fails, you get the reason, for example `unknown operator 'bogus'`, and nothing is written. If it passes, it's written as Markdown to the working copy, `RULE_DRAFTS_DIR/<pack>/<ID>-<slug>.md`, as a draft. Analyse doesn't use it yet. The Rules page marks it *added, not released* (or *changed* or *deleted*), and lists it under **Releases**.
+4. **Release.** **Publish release** runs the gate (below) on the working copy. If every check passes, the working copy becomes the live rules in `CUSTOM_RULES_DIR`, and the release is recorded with who published it, a note and a snapshot of every custom rule file. If any check fails, nothing changes, and the page lists each failing check with its reasons. **Check** runs the gate without publishing, and **Discard changes** throws the drafts away.
+5. **Run.** The rule runs on the next Analyse, alongside the bundled rules. It's marked *yours* on the Rules page and can be edited or deleted, which starts the next draft. Bundled rules are read-only.
+6. **Learn.** Reviewer marks on its findings show whether it's pulling its weight.
 
 ![Adding a rule: the draft tried on VAL-3001 before saving](screenshot-new-rule.png)
+
+### Rule releases and their gate
+
+Analysis always uses the live release: the bundled rules plus `CUSTOM_RULES_DIR`. Edits go to the working copy, `RULE_DRAFTS_DIR` (by default `rules-drafts` beside `CUSTOM_RULES_DIR`), so a change is never half live. The rules found at the first start-up are release 1.
+
+The gate runs on the working copy against the live rules:
+
+| Check | Fails when |
+|---|---|
+| Every rule loads | a rule file doesn't parse or validate, or two rules share an id (the same checks as start-up) |
+| No stale compiles | a code rule's body changed after its expression was compiled from it |
+| Code and classifier rules catch no fewer | a live code or classifier rule that is still in the working copy, and still switched on, stops flagging a report it flagged before. That includes one turned into an LLM rule, which code no longer runs. Every report the app holds is checked. A rule you deleted or switched off is listed as a note, not a failure, because that is the change you asked for. New catches are listed too |
+| Model rule tests pass (offline) | an LLM rule's offline stand-in drops more than 10 points under its baseline (see *Model rule tests* below). Test cases live with the bundled rules, and a release can't change those, so this check guards the bundled LLM rules against changes elsewhere (the engine, the expression language). Rules you add have no test cases yet, so it can't fail for them: each one is listed as a note, and the release doesn't test it |
+
+The model rule tests run with the offline stand-in, so the gate is free and takes seconds. A model's own accuracy is still measured with `python -m app.evals --judge <model>`.
+
+**Roll back.** Any earlier release can be made live again from the history (`POST /releases/{id}/rollback`). It is recorded as a new release, so the history is never rewritten. A roll back needs no unreleased drafts, and it is refused if the old rules no longer load with today's bundled rules. It doesn't run the catch check: going back is the fix for a bad release.
+
+The gate checks rules against the reports the app holds. It can't tell whether a rule that now catches more is right to; reviewer marks after the release show that.
 
 The same thing over HTTP:
 
@@ -659,9 +681,21 @@ curl -s -X POST localhost:8200/rules/try -H 'content-type: application/json' -d 
 # save it (409 if the id is taken, 422 with the reason if it's invalid)
 curl -s -X POST localhost:8200/rules -H 'content-type: application/json' -d '{ …the same rule… }'
 
-# change it, or delete it
+# change it, or delete it (both drafts until the next release)
 curl -s -X PUT    localhost:8200/rules/ACME-001 -H 'content-type: application/json' -d '{ … }'
 curl -s -X DELETE localhost:8200/rules/ACME-001
+
+# the working copy, with each rule's change; the releases and the unreleased changes
+curl -s 'localhost:8200/rules?view=draft'
+curl -s localhost:8200/releases
+
+# run the gate only; publish (201 with the release, or 200 with "release": null and the failing checks)
+curl -s -X POST localhost:8200/releases/check
+curl -s -X POST localhost:8200/releases -H 'content-type: application/json' -d '{"by": "Sam Reviewer", "note": "Second approver"}'
+
+# make release 1 live again; throw away the drafts
+curl -s -X POST localhost:8200/releases/1/rollback -H 'content-type: application/json' -d '{"by": "Sam Reviewer"}'
+curl -s -X DELETE localhost:8200/releases/pending
 ```
 
 A saved rule is an ordinary rule file. Commit the folder to version control and point `RULES_DIR` at it, and it becomes a bundled pack.

@@ -21,8 +21,11 @@ import yaml
 from pydantic import BaseModel, Field, StringConstraints, ValidationError, field_validator, model_validator
 
 from app import expr
+from app.reports import CLIENT_PATTERN
 
-CLIENT_PATTERN = r"^[a-z0-9][a-z0-9-]*$"  # a report's client and a rule's clients: lower case, hyphens
+# A rule's clients take the same form as a report's client, or the rule could never apply.
+ClientId = Annotated[str, StringConstraints(pattern=CLIENT_PATTERN)]
+Clients = Annotated[list[ClientId], Field(min_length=1)]
 
 DEFAULT_RULES_DIR = Path(__file__).resolve().parent / "rules"
 
@@ -69,9 +72,7 @@ class Rule(BaseModel):
     section: str | None = None
     applies_to: list[str]
     tags: list[str] | None = None
-    clients: list[Annotated[str, StringConstraints(pattern=CLIENT_PATTERN)]] | None = Field(
-        None, min_length=1, description="Only reports for these clients; every client when left out."
-    )
+    clients: Clients | None = Field(None, description="Only reports for these clients; every client when left out.")
     requires: list[str] = Field(default_factory=list)
     when: Any = None
     wording: str

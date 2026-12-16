@@ -22,7 +22,7 @@ from app.config import Settings, settings
 from app.db import Feedback, Override, Release, RuleRelease, Run, RunCheck, ValidationOverride, make_sessionmaker
 from app.judge import SYSTEM_PROMPT, JudgementModel, JudgeUnavailable
 from app.reports import Report
-from app.rules import Bucket, Rule, RuleFileError, Severity, ValueCheck, to_markdown
+from app.rules import Bucket, Clients, Rule, RuleFileError, Severity, ValueCheck, to_markdown
 from app.service import (
     FileError,
     FileInfo,
@@ -103,7 +103,7 @@ class RuleDraft(BaseModel):
     section: str | None = None
     applies_to: list[str] = Field(min_length=1)
     tags: list[str] | None = None
-    clients: list[str] | None = None
+    clients: Clients | None = None
     requires: list[str] = Field(default_factory=list)
     disabled: bool = False
     when: object | None = None
@@ -127,7 +127,7 @@ class CompileRequest(BaseModel):
     body: str = Field(min_length=10, max_length=4000)
     applies_to: list[str] = Field(min_length=1, max_length=10)
     tags: list[str] | None = None
-    clients: list[str] | None = None
+    clients: Clients | None = None
     model: str | None = Field(None, description="A model from /info's models; the default when left out.")
     requires: list[str] = Field(default_factory=list)
     severity: Severity = Severity.WARNING

@@ -30,6 +30,9 @@ from pydantic import BaseModel, Field, model_validator
 SAMPLES_DIR = Path(__file__).resolve().parent / "samples"
 
 
+CLIENT_PATTERN = r"^[a-z0-9][a-z0-9-]*$"  # lower case and hyphens; a rule's clients take the same form
+
+
 class Section(BaseModel):
     id: str = Field(pattern=r"^[a-z0-9_]+$")
     title: str
@@ -66,7 +69,7 @@ class Report(BaseModel):
     tags: list[str] = Field(default_factory=list)
     client: str | None = Field(
         None,
-        pattern=r"^[a-z0-9][a-z0-9-]*$",  # rules.CLIENT_PATTERN
+        pattern=CLIENT_PATTERN,
         description="Who the report is for; rules may apply only to some clients.",
     )
     note: str = Field("", description="What this sample demonstrates. Not part of the report.")

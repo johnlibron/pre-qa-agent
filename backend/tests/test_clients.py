@@ -73,3 +73,10 @@ def test_a_rule_for_another_client_does_not_make_a_saved_run_stale(client):
     client.post("/rules", json={**LATE_RECEIPT, "clients": ["acme-corp"]})
     publish(client)
     assert client.get(f"/runs/{run['id']}/gate").json()["state"] != "stale"
+
+
+@pytest.mark.parametrize("clients", [["Harbour Mutual"], []])
+def test_compiling_for_a_client_no_report_can_have_is_a_422_not_a_500(client, clients):
+    body = {"title": "Recent sale", "body": "A comparable must have sold recently.",
+            "applies_to": ["property_valuation"], "clients": clients}  # fmt: skip
+    assert client.post("/rules/compile", json=body).status_code == 422

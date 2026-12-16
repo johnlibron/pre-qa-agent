@@ -118,7 +118,8 @@ class Shape:
         return self.lists.get(path) if isinstance(path, str) else None
 
 
-def paths_for(reports: list[Report]) -> Shape:
+def paths_for(reports: list[Report], requires: list[str] | tuple[str, ...] = ()) -> Shape:
+    """The shape of these reports, plus any attachment the rule requires that no sample has."""
     shape = Shape()
 
     def walk(path: str, value: Any, describe: bool = True) -> None:
@@ -148,6 +149,11 @@ def paths_for(reports: list[Report]) -> Shape:
             shape.examples.setdefault(f"$.attachments.{name}", "attachment text")
         walk("$.tags", data["tags"])
         shape.examples["$.tags"] = json.dumps(report.tags)
+    shape.nodes.add("$.attachments")
+    for name in requires:
+        if name not in ("report", "photos") and f"$.attachments.{name}" not in shape.nodes:
+            shape.nodes.add(f"$.attachments.{name}")
+            shape.examples[f"$.attachments.{name}"] = "attachment text (no sample has it)"
     shape.nodes.add("$.photos")
     shape.lists.setdefault("$.photos", set()).update({"caption", "date_stamp"})
     shape.examples.setdefault("$.photos", 'a list of photos; inside any/all use (date_stamp is "YYYY-MM-DD" or null):')
@@ -172,6 +178,10 @@ def unknown_paths(node: Any, shape: Shape, items: set[str] | None = None) -> lis
         if op in ("any", "all") and isinstance(args, list) and len(args) == 2:
             found += unknown_paths(args[0], shape, items)
             found += unknown_paths(args[1], shape, shape.items_of(args[0]))
+        elif op == "ask" and isinstance(args, dict):
+            found += unknown_paths(args.get("text"), shape, items)  # question, statement, phrases are text
+        elif op in ("contains_any", "regex") and isinstance(args, list) and args:
+            found += unknown_paths(args[0], shape, items)  # the phrases or pattern are text
         elif op in ("min", "max", "sum") and isinstance(args, list) and len(args) == 2:
             found += unknown_paths(args[0], shape, items)
             keys = shape.items_of(args[0])
@@ -239,7 +249,7 @@ def compile_rule(draft: Rule, judge: ModelJudge, reports: list[Report], bundled:
     for_type = [r for r in reports if r.type in draft.applies_to]
     if not for_type:
         raise CompileError(f"there's no sample report of type {', '.join(draft.applies_to)} to take field paths from")
-    shape = paths_for(for_type)
+    shape = paths_for(for_type, draft.requires)
     same_type = [r for r in bundled if set(r.applies_to) & set(draft.applies_to)] or bundled
     blocks = [
         f'<paths report_type="{escape(", ".join(draft.applies_to))}">\n{shape.prompt()}\n</paths>\n\n'

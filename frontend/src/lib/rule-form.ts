@@ -134,7 +134,6 @@ function parseJson(label: string, text: string): unknown {
   }
 }
 
-/** The draft the API takes, or an error a person can act on. The API then validates it fully. */
 function sameJson(a: string, b: string): boolean {
   try {
     return JSON.stringify(JSON.parse(a)) === JSON.stringify(JSON.parse(b));
@@ -148,6 +147,7 @@ export function isCompiled(form: RuleForm): boolean {
   return form.bucket !== "llm" && form.compiledFrom !== null && form.compiledWhen !== null && sameJson(form.when, form.compiledWhen);
 }
 
+/** The draft the API takes, or an error a person can act on. The API then validates it fully. */
 export function toDraft(form: RuleForm): { draft: RuleDraft } | { error: string } {
   try {
     if (!/^[A-Z]{2,6}-\d{3}$/.test(form.id)) throw new Error("Rule id: 2 to 6 capital letters, a dash and three digits, e.g. ACME-001.");

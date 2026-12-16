@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { api, type Compiled, type ReportSummary, type RuleDraft, type RuleTrial } from "@/lib/api";
 import { BUCKET_LABEL, humanize, usd } from "@/lib/format";
 import { type Bucket, isCompiled, json, list, type RuleForm, switchBucket, toDraft } from "@/lib/rule-form";
@@ -29,6 +29,10 @@ const mono = "w-full rounded-md border border-slate-300 p-2 font-mono text-xs";
 
 export function RuleEditor({ title, initial, editingId, reportTypes, packs, reports, onSave, onClose }: Props) {
   const [form, setForm] = useState(initial);
+  const latest = useRef(form);
+  useEffect(() => {
+    latest.current = form;
+  }, [form]);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [trying, setTrying] = useState(false);
@@ -79,6 +83,7 @@ export function RuleEditor({ title, initial, editingId, reportTypes, packs, repo
     try {
       const tags = list(form.tags);
       const body = form.body.trim();
+      const sent = { types: form.appliesTo.join(), when: form.when };
       const result = await api.compileRule({
         title: form.title.trim(),
         body,
@@ -86,6 +91,10 @@ export function RuleEditor({ title, initial, editingId, reportTypes, packs, repo
         tags: tags.length ? tags : null,
         requires: list(form.requires),
       });
+      if (latest.current.appliesTo.join() !== sent.types || latest.current.when !== sent.when) {
+        setError("The report types or the expression changed while compiling, so the result was dropped. Compile again.");
+        return;
+      }
       setCompiled(result);
       if (result.bucket !== "llm") {
         setForm((f) => ({

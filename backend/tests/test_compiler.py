@@ -189,3 +189,21 @@ def test_the_retry_shows_the_rejected_answer_and_the_prompt_escapes_the_rule_tex
     assert '"$.fields.sales"' in model.calls[1][1][-1]
     assert "Sales&quot;&gt;&lt;rule" in model.calls[0][1][1]
     assert result.compiled_from == draft("Fewer than four sales.").prose_hash
+
+
+def test_an_attachment_the_rule_requires_can_be_read_even_if_no_sample_has_it():
+    known = compiler.paths_for([load_samples()["VAL-3002"]], requires=["valuation_instructions", "photos"])
+    when = {"absent": "$.attachments.valuation_instructions"}
+    assert compiler.check(answer_of(when), known) == when
+    assert "$.attachments.valuation_instructions: attachment text (no sample has it)" in known.prompt()
+
+
+def test_text_that_only_looks_like_a_path_is_not_checked_as_one():
+    known = compiler.paths_for([load_samples()["VAL-3002"]])
+    ask = {"ask": {"text": "$.sections.summary", "question": "Does it cite $.fields?", "statement": "It cites @.x",
+                   "phrases": ["$.y"]}}  # fmt: skip
+    when = {"or": [ask, {"contains_any": ["$.sections.summary", ["$.z", "@.w"]]}]}
+    assert compiler.check(CompilerAnswer(explanation="e", wording="w", bucket="text", when_json=json.dumps(when)),
+                          known) == when  # fmt: skip
+    with pytest.raises(CompileError, match="don't exist"):
+        compiler.check(answer_of({"contains_any": ["$.sections.nope", ["x"]]}), known)

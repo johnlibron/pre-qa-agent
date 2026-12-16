@@ -50,6 +50,8 @@ from app.rules import Bucket, Rule, load_rules
 
 CASES_DIR = Path(__file__).resolve().parent / "evals"
 BASELINE = CASES_DIR / "baseline.json"
+# how judge_batch words a rule the judge couldn't be asked about again
+UNAVAILABLE = "The model couldn't be asked again:"
 FLOOR = 0.80
 MAX_DROP = 0.10
 
@@ -113,6 +115,7 @@ class RuleScore:
     total: int = 0
     baseline: float | None = None
     skipped: str = ""
+    partial: str = ""  # the run stopped part-way through this rule's cases
     misses: list[str] = field(default_factory=list)
     seconds: float = 0.0
 
@@ -121,12 +124,12 @@ class RuleScore:
         return self.passes / self.total if self.total else 0.0
 
     def failing(self, offline: bool) -> str:
-        if self.skipped:
+        if self.skipped or self.partial:
             return ""
         if not offline and self.rate < FLOOR:
             return f"under {FLOOR:.0%}"
         # the baseline is stored to 3 places, so allow for its rounding
-        if self.baseline is not None and self.rate < self.baseline - MAX_DROP - 0.001:
+        if self.baseline is not None and self.rate < self.baseline - MAX_DROP - 0.0005:
             return f"{(self.baseline - self.rate) * 100:.0f} points under its baseline of {self.baseline:.0%}"
         return ""
 
@@ -160,12 +163,18 @@ def evaluate(
                     raise ValueError(f"{rule.id} case {case.name!r} can't run: {not_run[0].reason}")
                 try:
                     findings, used, _ = engine.judge_batch(report, [rule], judge)
+                    usage.add(used)
+                    if findings[0].status == "not_run" and UNAVAILABLE in findings[0].reason:
+                        raise JudgeUnavailable(findings[0].reason.split(UNAVAILABLE, 1)[1].strip())
                 except JudgeUnavailable as error:
                     score.seconds = time.monotonic() - started
                     if not score.total:
                         scores.remove(score)
+                    else:
+                        score.partial = (
+                            f"stopped after {score.total} of {len(cases[rule.id]) * (1 if offline else runs)}"
+                        )
                     return scores, usage, f"{rule.id} · {case.name}: {error}"
-                usage.add(used)
                 got = findings[0].status
                 score.total += 1
                 if got == case.expect:
@@ -221,8 +230,9 @@ def main(argv: list[str] | None = None) -> int:
                 print(f"  SKIP {s.rule_id}  {s.skipped}")
                 continue
             base = f" (baseline {s.baseline:.0%})" if s.baseline is not None else ""
-            mark = "FAIL" if s.rule_id in failing else "ok  "
-            print(f"  {mark} {s.rule_id}  {s.passes}/{s.total} = {s.rate:.0%}{base}  {s.seconds:.1f} s")
+            mark = "PART" if s.partial else "FAIL" if s.rule_id in failing else "ok  "
+            note = f", {s.partial}" if s.partial else ""
+            print(f"  {mark} {s.rule_id}  {s.passes}/{s.total} = {s.rate:.0%}{base}{note}  {s.seconds:.1f} s")
             for miss in dict.fromkeys(s.misses):
                 print(f"         - {miss}")
         spent = cost_usd(judge.name, usage)

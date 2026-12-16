@@ -103,7 +103,8 @@ class Report(BaseModel):
     def contains_quote(self, quote: str) -> bool:
         """Whether a quote appears in the report, its data or its attachments. Whitespace, case and
         curly quotes are ignored, and a quote joined with an ellipsis must match piece by piece."""
-        haystack = _normal(" ".join([self.text(), *_strings(self.fields), *self.attachments.values()]))
+        # a separator no quote contains, so a quote can't run from one value into the next
+        haystack = _normal(" \u241e ".join([self.text(), *_strings(self.fields), *self.attachments.values()]))
         pieces = [_normal(p) for p in re.split(r"\.\.\.|…", quote)]
         pieces = [p for p in pieces if p]
         return bool(pieces) and all(p in haystack for p in pieces)

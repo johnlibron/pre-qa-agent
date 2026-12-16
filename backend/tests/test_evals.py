@@ -96,8 +96,30 @@ def test_a_judge_that_becomes_unavailable_stops_the_run_but_keeps_the_scores_so_
     rules = [r for r in RULES if r.id in {"EXP-011", "EXP-012", "VAL-012"}]
     scores, _, stopped = evals.evaluate(rules, evals.load_cases(), RunsOut(), runs=1, baseline={})
     assert "daily quota" in stopped
-    assert [s.rule_id for s in scores][:1] == ["EXP-011"] and scores[0].total == 2
+    assert [s.rule_id for s in scores][:1] == ["EXP-011"] and scores[0].total == 2 and not scores[0].partial
+    cut = scores[1]
+    assert cut.rule_id == "EXP-012" and cut.total == 1 and cut.partial
+    assert cut.failing(offline=False) == ""  # a part-scored rule gets no verdict
+
+
+def test_a_retry_the_judge_cannot_answer_stops_the_run_too():
+    from app.judge import JudgeResult, JudgeUnavailable
+
+    class SilentThenGone:
+        name = "x"
+        calls = 0
+
+        def judge(self, report, rules):
+            self.calls += 1
+            if self.calls > 1:
+                raise JudgeUnavailable("Gemini's free daily quota is used up.")
+            return JudgeResult(judgements=[], usage=evals.Usage(), model="x")
+
+    rules = [r for r in RULES if r.id == "EXP-011"]
+    scores, _, stopped = evals.evaluate(rules, evals.load_cases(), SilentThenGone(), runs=1, baseline={})
+    assert "daily quota" in stopped and scores == []
 
 
 def test_a_drop_of_exactly_ten_points_passes_despite_the_rounded_baseline():
     assert evals.RuleScore("X-1", passes=26, total=30, baseline=round(29 / 30, 3)).failing(offline=False) == ""
+    assert evals.RuleScore("X-1", passes=18, total=25, baseline=round(23 / 28, 3)).failing(offline=False)

@@ -34,7 +34,7 @@ const STEPS = [
 
 const GUARDS = [
   ["Advisory only", "A verdict is “manual review” or “no concern”. Nothing the model returns can fail a report; a test pins the two values."],
-  ["Structured answer", "The model must return the answer schema: per rule a reason, the flag, a page, a quote and any figures. Claude enforces it with structured output, Ollama with a JSON-schema format. A reply that doesn't fit counts as no answer."],
+  ["Structured answer", "The model must return the answer schema: per rule a reason, the flag, a page, a quote and any figures. Claude enforces it with structured output, Gemini and Ollama with a JSON schema. A reply that doesn't fit counts as no answer."],
   ["Reason before verdict", "The schema puts the reason before the flag, so the model explains what it found before deciding."],
   ["Quotes are checked", "A quote is shown as evidence only if it is really in the report or its attachments. An invented quote is dropped, and the card says so."],
   ["Code has the last word on figures", "With a value check, the model only reads a figure; code compares it with the data and settles the verdict."],

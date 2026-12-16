@@ -51,6 +51,24 @@ class JudgeUnavailable(RuntimeError):
     """The model can't be reached. The API answers 503 with this message."""
 
 
+class MissingKey(ValueError):
+    """A model that needs an API key was configured without one."""
+
+
+class UnavailableJudge:
+    """A model a request may choose that can't run here (its key is missing): using it answers 503."""
+
+    def __init__(self, name: str, reason: str) -> None:
+        self.name = name
+        self.reason = reason
+
+    def judge(self, report: Report, rules: list[Rule]) -> JudgeResult:
+        raise JudgeUnavailable(self.reason)
+
+    def structured(self, system: str, blocks: list[str], schema: type[BaseModel]) -> Structured:
+        raise JudgeUnavailable(self.reason)
+
+
 class RecordedValue(BaseModel):
     label: str
     value: str
@@ -209,7 +227,26 @@ class ClaudeJudge(ModelJudge):
     def structured(self, system: str, blocks: list[str], schema: type[BaseModel]) -> Structured:
         content = [{"type": "text", "text": text} for text in blocks]
         content[0]["cache_control"] = {"type": "ephemeral"}
-        response = self.client.beta.messages.parse(
+        try:
+            response = self._parse(system, content, schema)
+        except TypeError as error:  # the SDK found no API key or sign-in
+            if "authentication" not in str(error):
+                raise
+            raise JudgeUnavailable(
+                f"{self.name} has no Anthropic credentials: set ANTHROPIC_API_KEY or run `ant auth login`"
+            ) from error
+        u = response.usage
+        usage = Usage(
+            input_tokens=u.input_tokens,
+            output_tokens=u.output_tokens,
+            cache_read_tokens=u.cache_read_input_tokens or 0,
+            cache_write_tokens=u.cache_creation_input_tokens or 0,
+        )
+        refused = response.stop_reason == "refusal"
+        return Structured(None if refused else response.parsed_output, usage, response.model, refused)
+
+    def _parse(self, system: str, content: list[dict], schema: type[BaseModel]):
+        return self.client.beta.messages.parse(
             model=self.name,
             max_tokens=16000,
             betas=["server-side-fallback-2026-07-01"],
@@ -220,15 +257,6 @@ class ClaudeJudge(ModelJudge):
             messages=[{"role": "user", "content": content}],
             output_format=schema,
         )
-        u = response.usage
-        usage = Usage(
-            input_tokens=u.input_tokens,
-            output_tokens=u.output_tokens,
-            cache_read_tokens=u.cache_read_input_tokens or 0,
-            cache_write_tokens=u.cache_creation_input_tokens or 0,
-        )
-        refused = response.stop_reason == "refusal"
-        return Structured(None if refused else response.parsed_output, usage, response.model, refused)
 
 
 class OllamaJudge(ModelJudge):
@@ -305,7 +333,7 @@ class GeminiJudge(ModelJudge):
         sleep: Any = time.sleep,
     ):
         if not api_key:
-            raise ValueError("PREQA_MODEL=gemini:… needs GEMINI_API_KEY (create one in Google AI Studio)")
+            raise MissingKey("gemini:… needs GEMINI_API_KEY (create one in Google AI Studio)")
         self.model = model
         self.name = f"gemini:{model}"
         self.api_key = api_key

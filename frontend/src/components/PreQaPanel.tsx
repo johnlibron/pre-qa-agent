@@ -43,7 +43,8 @@ export function PreQaPanel({ reportId, onSelect }: Props) {
   const info = useQuery({ queryKey: ["info"], queryFn: api.info });
   const models = info.data?.models ?? [];
   const [chosen, setChosen] = useState<string | undefined>();
-  const model = chosen ?? savedModel(models);
+  // A choice the API no longer offers falls back to the saved one, then the default.
+  const model = chosen && models.includes(chosen) ? chosen : savedModel(models);
   function chooseModel(name: string) {
     setChosen(name);
     saveModel(name);
@@ -133,7 +134,11 @@ export function PreQaPanel({ reportId, onSelect }: Props) {
           <Button
             onClick={() => analyse()}
             loading={busy}
-            disabled={invalid || (validation === undefined && !validationQuery.error)}
+            disabled={
+              invalid ||
+              (validation === undefined && !validationQuery.error) ||
+              (info.data === undefined && !info.error) // until then the saved model isn't known
+            }
             title={invalid ? "Fix the validation problems first, or override" : undefined}
           >
             {state.phase === "idle" ? "Analyse" : busy ? "Analysing" : "Analyse again"}

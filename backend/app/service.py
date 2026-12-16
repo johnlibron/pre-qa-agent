@@ -19,7 +19,17 @@ from app import classifier, compiler, documents, engine, gate, releases, validat
 from app import judge as judges
 from app.config import Settings
 from app.db import CachedExtraction, CachedResult, RuleRelease, StoredFile, StoredReport
-from app.judge import PRICES, ClaudeJudge, GeminiJudge, JudgementModel, OfflineJudge, OllamaJudge, cost_usd
+from app.judge import (
+    PRICES,
+    ClaudeJudge,
+    GeminiJudge,
+    JudgementModel,
+    MissingKey,
+    OfflineJudge,
+    OllamaJudge,
+    UnavailableJudge,
+    cost_usd,
+)
 from app.reports import Photo, Report, load_samples
 from app.rules import Bucket, Rule, RuleFileError, file_name, load_rules, parse_rule_file, to_markdown
 
@@ -136,7 +146,10 @@ class PreQaService:
         self.judge = judge or make_judge(settings)
         self.judges: dict[str, JudgementModel] = {self.judge.name: self.judge}
         for spec in model_choices(settings)[1:]:
-            extra = make_judge(settings, spec)
+            try:
+                extra = make_judge(settings, spec)
+            except MissingKey as error:  # one optional model without its key mustn't stop the rest
+                extra = UnavailableJudge(spec, str(error))
             self.judges.setdefault(extra.name, extra)
         self.classifier = classifier.make_classifier(settings.classifier, settings.classifier_model_dir)
         self._start_releases()

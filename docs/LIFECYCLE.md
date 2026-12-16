@@ -842,9 +842,9 @@ PREQA_MODEL=gemini:gemini-3.5-flash-lite
 PREQA_MODELS=offline,ollama:qwen3:4b,claude-haiku-5-5
 ```
 
-Each is set up at start-up the same way as `PREQA_MODEL`, so a model with no price row stops start-up, and one whose key is missing answers 503 when it's used. `GET /info` lists them as `models`, default first. With more than one, the panel shows a **Model** picker next to Analyse; the choice is remembered in the browser.
+Each is set up at start-up the same way as `PREQA_MODEL`, so a model with no price row stops start-up, and one whose key is missing (a Gemini model without `GEMINI_API_KEY`, Claude without `ANTHROPIC_API_KEY` or `ant auth login`) is still listed but answers 503 when it's used. The default model, `PREQA_MODEL`, still needs its key to start. `GET /info` lists them as `models`, default first. With more than one, the panel shows a **Model** picker next to Analyse; the choice is remembered in the browser.
 
-A request names its model with `model`: `POST /evaluations/plan`, `/evaluations`, `/review`, `/rules/try` and `/rules/compile` in the body, `POST /review/inline` as a query parameter. Leave it out for the default. A model that isn't offered answers 422 and lists the ones that are. Each model has its own result-cache entries (the model's name is part of the key), and the run records the model that judged it.
+A request names its model with `model`: `POST /evaluations/plan`, `/evaluations`, `/review`, `/rules/try` and `/rules/compile` in the body, `POST /review/inline` as a query parameter. Leave it out for the default. A model that isn't offered answers 422 and lists the ones that are. Each model has its own result-cache entries (the model's name is part of the key), and the panel saves the run under the model it chose. The Rules page (**Try it**, **Compile**) uses the default model.
 
 ## 20. Cost and time
 

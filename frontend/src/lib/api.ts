@@ -382,8 +382,8 @@ export const api = {
     request(`/rules/${encodeURIComponent(id)}`, RuleSchema, { method: "PUT", body: JSON.stringify(draft) }),
   deleteRule: (id: string) => request(`/rules/${encodeURIComponent(id)}`, z.undefined(), { method: "DELETE" }),
   compileRule: (req: CompileRequest) => request("/rules/compile", CompiledSchema, post(req)),
-  tryRule: (draft: RuleDraft, reportId: string, model?: string) =>
-    request("/rules/try", RuleTrialSchema, post({ rule: draft, report_id: reportId, model })),
+  tryRule: (draft: RuleDraft, reportId: string) =>
+    request("/rules/try", RuleTrialSchema, post({ rule: draft, report_id: reportId })),
   validation: (reportId: string) => request(`/reports/${encodeURIComponent(reportId)}/validation`, ValidationSchema),
   quick: (reportId: string, override?: ValidationOverride) =>
     request("/evaluations/quick", QuickSchema, post({ report_id: reportId, validation_override: override })),

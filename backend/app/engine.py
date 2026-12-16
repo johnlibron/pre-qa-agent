@@ -131,7 +131,9 @@ def _number(text: str) -> float | None:
     return float(found.group(0).replace(",", "")) if found else None
 
 
-def _apply_value_check(rule: Rule, report: Report, judgement: Judgement) -> tuple[Judgement, bool]:
+def _apply_value_check(
+    rule: Rule, report: Report, judgement: Judgement, reader: str = "the model"
+) -> tuple[Judgement, bool]:
     check = rule.value_check
     if check is None:
         return judgement, False
@@ -144,15 +146,16 @@ def _apply_value_check(rule: Rule, report: Report, judgement: Judgement) -> tupl
         return judgement, False
     expected = float(expected)
     if abs(read - expected) <= check.tolerance:
-        reason = f"{check.label} as read by the model ({read:,.2f}) matches the data on file."
+        reason = f"{check.label} as read by {reader} ({read:,.2f}) matches the data on file."
         return judgement.model_copy(update={"flagged": False, "reason": reason}), True
-    reason = f"{check.label} as read by the model is {read:,.2f}, but the data on file says {expected:,.2f}."
+    reason = f"{check.label} as read by {reader} is {read:,.2f}, but the data on file says {expected:,.2f}."
     return judgement.model_copy(update={"flagged": True, "reason": reason}), True
 
 
 def to_finding(rule: Rule, report: Report, judgement: Judgement, offline: bool = False) -> Finding:
     """``offline`` marks a verdict from the keyless stand-in, so no card claims a model judged it."""
-    judgement, by_code = _apply_value_check(rule, report, judgement)
+    reader = "the offline stand-in" if offline else "the model"
+    judgement, by_code = _apply_value_check(rule, report, judgement, reader)
     judged_by = "offline" if offline else "model"
     page = judgement.page if judgement.page and 1 <= judgement.page <= len(report.sections) else None
     return _finding(

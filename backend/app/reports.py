@@ -7,9 +7,14 @@ A report has three parts the checks can read:
   model reads them as a reviewer would.
 * ``attachments``: supporting documents as text (receipts, statements...). A rule that ``requires``
   an attachment the report doesn't carry is listed as "could not run", never dropped.
+* ``photos``: photographs, each with a caption and the date stamp read from it by OCR.
 
-Expressions see the report as ``{"type", "tags", "fields", "sections": {id: body}, "attachments"}``,
-so ``$.fields.total`` or ``$.sections.summary``.
+Attachments can also arrive as files (scans, PDFs, photos): uploaded through the API, or listed in
+a sample's ``files``. ``app.documents`` reads them (PDF text layer, or Tesseract OCR) and the text
+becomes the attachment's text; photos become ``photos`` entries. See ``PreQaService.prepared``.
+
+Expressions see the report as ``{"type", "tags", "fields", "sections": {id: body}, "attachments",
+"photos"}``, so ``$.fields.total``, ``$.sections.summary`` or ``$.photos``.
 """
 
 from __future__ import annotations
@@ -18,7 +23,7 @@ import json
 from pathlib import Path
 from typing import Any
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 SAMPLES_DIR = Path(__file__).resolve().parent / "samples"
 
@@ -27,6 +32,29 @@ class Section(BaseModel):
     id: str = Field(pattern=r"^[a-z0-9_]+$")
     title: str
     body: str = ""
+
+
+class FileRef(BaseModel):
+    """A file that ships with a sample report, relative to the samples folder: a document or a photo."""
+
+    path: str = Field(pattern=r"^[A-Za-z0-9_\-/. ]+$")
+    attachment: str | None = Field(None, description="The attachment this document provides.")
+    photo: str | None = Field(None, description="The caption, when the file is a photo.")
+
+    @model_validator(mode="after")
+    def _one_kind(self) -> FileRef:
+        if (self.attachment is None) == (self.photo is None):
+            raise ValueError("a file is either an attachment (give its name) or a photo (give a caption)")
+        if ".." in self.path.split("/"):
+            raise ValueError("a file path can't leave the samples folder")
+        return self
+
+
+class Photo(BaseModel):
+    id: str
+    caption: str = ""
+    date_stamp: str | None = Field(None, description="The date burned into the photo, as read by OCR.")
+    stamp_text: str = ""
 
 
 class Report(BaseModel):
@@ -38,9 +66,13 @@ class Report(BaseModel):
     fields: dict[str, Any] = Field(default_factory=dict)
     sections: list[Section]
     attachments: dict[str, str] = Field(default_factory=dict)
+    photos: list[Photo] = Field(default_factory=list)
+    files: list[FileRef] = Field(default_factory=list)
 
     def available_inputs(self) -> set[str]:
-        return {"report", *(name for name, text in self.attachments.items() if text.strip())}
+        inputs = {"report", *(name for name, text in self.attachments.items() if text.strip())}
+        # Photos count as an input once a date stamp has been read from one: without OCR they can't be checked.
+        return inputs | {"photos"} if any(photo.date_stamp for photo in self.photos) else inputs
 
     def data(self) -> dict[str, Any]:
         return {
@@ -49,6 +81,7 @@ class Report(BaseModel):
             "fields": self.fields,
             "sections": {s.id: s.body for s in self.sections},
             "attachments": self.attachments,
+            "photos": [photo.model_dump() for photo in self.photos],
         }
 
     def text(self) -> str:

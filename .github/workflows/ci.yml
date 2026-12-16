@@ -26,9 +26,14 @@ jobs:
           python-version: "3.12"
           cache: pip
           cache-dependency-path: backend/requirements*.txt
+      - name: Install Tesseract, for the OCR tests
+        run: sudo apt-get update -q && sudo apt-get install -y -q tesseract-ocr tesseract-ocr-eng
       - run: pip install -r requirements-dev.txt
+      - name: Download the text classifier's model, for the NLI tests (they skip without it)
+        continue-on-error: true
+        run: python -m app.download_model
       - run: ruff check . && ruff format --check .
-      - run: pytest
+      - run: pytest -rs
 
   web:
     name: Web

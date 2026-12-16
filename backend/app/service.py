@@ -4,19 +4,21 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 
 from pydantic import BaseModel
 from sqlalchemy import select as sql_select
 from sqlalchemy.orm import sessionmaker
 
-from app import classifier, engine
+from app import classifier, documents, engine
 from app.config import Settings
-from app.db import CachedResult, StoredReport
+from app.db import CachedExtraction, CachedResult, StoredFile, StoredReport
 from app.judge import PRICES, ClaudeJudge, JudgementModel, OfflineJudge, cost_usd
-from app.reports import Report, load_samples
+from app.reports import Photo, Report, load_samples
 from app.rules import Bucket, Rule, RuleFileError, file_name, load_rules, parse_rule_file, to_markdown
 
 
@@ -33,6 +35,31 @@ class Plan(BaseModel):
     model: str
     batches: list[list[str]]
     llm_rules: int
+
+
+class FileInfo(BaseModel):
+    """A document or photo attached to a report, and what was read from it."""
+
+    id: str
+    report_id: str
+    source: str  # "sample" or "uploaded"
+    kind: str  # "document" or "photo"
+    attachment: str | None = None
+    caption: str = ""
+    filename: str
+    content_type: str
+    size: int
+    method: str = ""
+    pages: int = 0
+    ocr_pages: int = 0
+    text: str = ""
+    date_stamp: str | None = None
+    stamp_text: str = ""
+    notes: list[str] = []
+
+
+class FileError(ValueError):
+    pass
 
 
 class RuleTrial(BaseModel):
@@ -75,6 +102,7 @@ class PreQaService:
         self.settings = settings
         self.sessions = sessions
         self._rules_lock = threading.Lock()
+        self._files_lock = threading.Lock()
         self._load_rules()
         self.samples: dict[str, Report] = load_samples(settings.samples_dir)
         self.judge = judge or make_judge(settings)
@@ -114,6 +142,138 @@ class PreQaService:
                 return False
             session.delete(row)
             return True
+
+    # ---------- Files: documents and photos ----------
+
+    def _sample_files(self, report: Report) -> list[tuple[str, Path, dict]]:
+        """(id, path, meta) for each file a sample lists, only when it sits inside the samples folder."""
+        root = self.settings.samples_dir.resolve()
+        out = []
+        for index, ref in enumerate(report.files):
+            path = (root / ref.path).resolve()
+            if root in path.parents and path.is_file():
+                meta = {"kind": "photo" if ref.photo is not None else "document",
+                        "attachment": ref.attachment, "caption": ref.photo or ""}  # fmt: skip
+                out.append((f"sample-{index}", path, meta))
+        return out
+
+    def _read(self, data: bytes, filename: str, kind: str) -> documents.Extraction:
+        digest = hashlib.sha256(data).hexdigest()
+        ocr = documents.tesseract_version() is not None
+        key = f"{kind}:{documents.EXTRACTOR_VERSION}:{int(ocr)}:{digest}"
+        with self.sessions() as session:
+            hit = session.get(CachedExtraction, key)
+            if hit:
+                return documents.Extraction(**hit.payload)
+        with self._files_lock:
+            read = documents.read_photo if kind == "photo" else lambda d: documents.extract_document(d, filename)
+            result = read(data)
+            with self.sessions.begin() as session:
+                if not session.get(CachedExtraction, key):
+                    session.add(CachedExtraction(key=key, payload=result.__dict__))
+        return result
+
+    def _info(self, file_id, report_id, source, meta, filename, content_type, data) -> FileInfo:
+        read = self._read(data, filename, meta["kind"])
+        return FileInfo(
+            id=file_id, report_id=report_id, source=source, kind=meta["kind"], attachment=meta.get("attachment"),
+            caption=meta.get("caption", ""), filename=filename, content_type=content_type, size=len(data),
+            method=read.method, pages=read.pages, ocr_pages=read.ocr_pages, text=read.text,
+            date_stamp=read.date_stamp, stamp_text=read.stamp_text, notes=read.notes,
+        )  # fmt: skip
+
+    def list_files(self, report: Report) -> list[FileInfo]:
+        infos = []
+        for file_id, path, meta in self._sample_files(report):
+            content_type = documents.DOCUMENT_TYPES.get(path.suffix.lower(), "application/octet-stream")
+            infos.append(self._info(file_id, report.id, "sample", meta, path.name, content_type, path.read_bytes()))
+        with self.sessions() as session:
+            rows = session.scalars(
+                sql_select(StoredFile).where(StoredFile.report_id == report.id).order_by(StoredFile.created_at)
+            ).all()
+        for row in rows:
+            path = self.settings.files_dir / row.id
+            if path.is_file():
+                meta = {"kind": row.kind, "attachment": row.attachment, "caption": row.caption}
+                infos.append(self._info(row.id, report.id, "uploaded", meta, row.filename, row.content_type,
+                                        path.read_bytes()))  # fmt: skip
+        return infos
+
+    def file_content(self, report: Report, file_id: str) -> tuple[bytes, str, str] | None:
+        for sample_id, path, _ in self._sample_files(report):
+            if sample_id == file_id:
+                return (
+                    path.read_bytes(),
+                    documents.DOCUMENT_TYPES.get(path.suffix.lower(), "application/octet-stream"),
+                    path.name,
+                )
+        with self.sessions() as session:
+            row = session.get(StoredFile, file_id)
+            if row is None or row.report_id != report.id:
+                return None
+            return (self.settings.files_dir / row.id).read_bytes(), row.content_type, row.filename
+
+    def add_file(self, report: Report, data: bytes, filename: str, kind: str, attachment: str | None,
+                 caption: str) -> FileInfo:  # fmt: skip
+        suffix = Path(filename).suffix.lower()
+        allowed = documents.IMAGE_TYPES if kind == "photo" else documents.DOCUMENT_TYPES
+        if kind not in ("document", "photo"):
+            raise FileError("kind must be document or photo")
+        if suffix not in allowed:
+            raise FileError(f"a {kind} must be one of {', '.join(sorted(allowed))}")
+        if not data:
+            raise FileError("the file is empty")
+        if len(data) > self.settings.max_upload_mb * 1024 * 1024:
+            raise FileError(f"the file is larger than {self.settings.max_upload_mb} MB")
+        if kind == "document" and not (attachment and re.fullmatch(r"[a-z0-9_]{1,60}", attachment)):
+            raise FileError("a document needs an attachment name: lower-case letters, digits and underscores")
+        row = StoredFile(report_id=report.id, kind=kind, attachment=attachment if kind == "document" else None,
+                         caption=caption[:200], filename=Path(filename).name[:200], content_type=allowed[suffix],
+                         size=len(data), sha256=hashlib.sha256(data).hexdigest())  # fmt: skip
+        with self.sessions.begin() as session:
+            session.add(row)
+            session.flush()
+            file_id = row.id
+        self.settings.files_dir.mkdir(parents=True, exist_ok=True)
+        (self.settings.files_dir / file_id).write_bytes(data)
+        meta = {"kind": kind, "attachment": row.attachment, "caption": row.caption}
+        return self._info(file_id, report.id, "uploaded", meta, row.filename, row.content_type, data)
+
+    def delete_file(self, report: Report, file_id: str) -> bool:
+        with self.sessions.begin() as session:
+            row = session.get(StoredFile, file_id)
+            if row is None or row.report_id != report.id:
+                return False
+            session.delete(row)
+        (self.settings.files_dir / file_id).unlink(missing_ok=True)
+        return True
+
+    def prepared(self, report: Report) -> Report:
+        """The report as the checks see it: text read from its files becomes attachment text, and its
+        photos are listed with the date stamps read from them. When a file couldn't be read in full
+        (a scanned page and no Tesseract), a typed transcription the report already has is kept."""
+        files = self.list_files(report)
+        if not files:
+            return report
+        attachments = dict(report.attachments)
+        read: dict[str, list[str]] = {}
+        photos = list(report.photos)
+        for info in files:
+            if info.kind == "photo":
+                photos.append(Photo(id=info.id, caption=info.caption or info.filename, date_stamp=info.date_stamp,
+                                    stamp_text=info.stamp_text))  # fmt: skip
+            elif info.attachment:
+                read.setdefault(info.attachment, []).append(info)
+        for name, infos in read.items():
+            whole = all(i.text and not i.notes for i in infos)
+            if whole or not attachments.get(name, "").strip():
+                attachments[name] = "\n\n".join(i.text for i in infos if i.text)
+        return report.model_copy(update={"attachments": attachments, "photos": photos})
+
+    def warm(self) -> None:
+        """Read every sample's files once, so the first Analyse doesn't wait for OCR."""
+        for report in self.samples.values():
+            self.list_files(report)
 
     # ---------- Rules ----------
 
@@ -167,6 +327,7 @@ class PreQaService:
     def try_rule(self, draft: Rule, report: Report) -> RuleTrial:
         """Run a draft rule against one report, as Analyse would, without saving anything."""
         rule = draft.model_copy(update={"disabled": False, "pack": draft.pack or "custom"})
+        report = self.prepared(report)
         base = {"report_id": report.id, "model": self.judge.name}
         if not rule.applies(report.type, report.tags):
             return RuleTrial(**base, applies=False)
@@ -187,15 +348,24 @@ class PreQaService:
 
     def quick(self, report: Report) -> list[engine.Finding]:
         """Code and text rules, plus every rule that can't run. No model call."""
+        return self._quick(self.prepared(report))
+
+    def plan(self, report: Report) -> Plan:
+        return self._plan(self.prepared(report))
+
+    def evaluate(self, report: Report, rule_ids: list[str]) -> engine.BatchResult:
+        return self._evaluate(self.prepared(report), rule_ids)
+
+    def _quick(self, report: Report) -> list[engine.Finding]:
         runnable, not_run = engine.select(self.rules, report)
         return engine.quick_checks(report, runnable, self.classifier) + not_run
 
-    def plan(self, report: Report) -> Plan:
+    def _plan(self, report: Report) -> Plan:
         runnable, _ = engine.select(self.rules, report)
         batches = engine.plan_batches(runnable, self.settings.batch_max_rules, self.settings.batch_max_chars)
         return Plan(report_id=report.id, model=self.judge.name, batches=batches, llm_rules=sum(map(len, batches)))
 
-    def evaluate(self, report: Report, rule_ids: list[str]) -> engine.BatchResult:
+    def _evaluate(self, report: Report, rule_ids: list[str]) -> engine.BatchResult:
         runnable, _ = engine.select(self.rules, report)
         allowed = {r.id: r for r in runnable if r.bucket == "llm"}
         unknown = [rid for rid in rule_ids if rid not in allowed]
@@ -228,10 +398,11 @@ class PreQaService:
     def review(self, report: Report, parallel: int = 3) -> Review:
         """The whole pipeline in one call, for the API's /review and the command line."""
         started = time.monotonic()
-        findings = self.quick(report)
-        plan = self.plan(report)
+        report = self.prepared(report)
+        findings = self._quick(report)
+        plan = self._plan(report)
         with ThreadPoolExecutor(max_workers=parallel) as pool:
-            results = list(pool.map(lambda ids: self.evaluate(report, ids), plan.batches))
+            results = list(pool.map(lambda ids: self._evaluate(report, ids), plan.batches))
         for result in results:
             findings += result.findings
         return Review(

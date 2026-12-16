@@ -4,23 +4,26 @@ from __future__ import annotations
 
 import csv
 import io
+import threading
 from contextlib import asynccontextmanager
 from datetime import datetime
-from typing import Literal
+from typing import Annotated, Literal
 
-from fastapi import FastAPI, HTTPException, Query
+from fastapi import FastAPI, File, Form, HTTPException, Query, Response, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field, ValidationError
 from sqlalchemy import select
 
-from app import engine
+from app import documents, engine
 from app.config import Settings, settings
 from app.db import Feedback, Run, make_sessionmaker
 from app.judge import JudgementModel
 from app.reports import Report
 from app.rules import Bucket, Rule, RuleFileError, Severity, ValueCheck, to_markdown
 from app.service import (
+    FileError,
+    FileInfo,
     Plan,
     PreQaService,
     Review,
@@ -53,6 +56,7 @@ class ReportDetail(BaseModel):
     source: Literal["sample", "edited", "uploaded"]
     pages: list[ReportPage]
     inputs: list[str]
+    files: list[FileInfo]
 
 
 class RuleOut(BaseModel):
@@ -178,6 +182,7 @@ class AppInfo(BaseModel):
     report_types: list[str]
     batch_max_rules: int
     classifier: str
+    ocr: str | None
 
 
 def _rule_out(rule: Rule) -> RuleOut:
@@ -228,6 +233,8 @@ def create_app(config: Settings = settings, judge: JudgementModel | None = None)
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         app.state.service = service
+        if config.warm_files:
+            threading.Thread(target=service.warm, name="read-sample-files", daemon=True).start()
         yield
 
     app = FastAPI(
@@ -260,6 +267,7 @@ def create_app(config: Settings = settings, judge: JudgementModel | None = None)
             report_types=sorted({t for r in service.rules for t in r.applies_to}),
             batch_max_rules=config.batch_max_rules,
             classifier=service.classifier.name,
+            ocr=f"tesseract {version}" if (version := documents.tesseract_version()) else None,
         )
 
     # ---------- Reports ----------
@@ -276,7 +284,9 @@ def create_app(config: Settings = settings, judge: JudgementModel | None = None)
         report = report_or_404(report_id)
         source = dict((r.id, s) for r, s in service.list_reports())[report_id]
         pages = [ReportPage(number=n, id=s.id, title=s.title, body=s.body) for n, s in enumerate(report.sections, 1)]
-        return ReportDetail(report=report, source=source, pages=pages, inputs=sorted(report.available_inputs()))
+        files = service.list_files(report)
+        inputs = sorted(service.prepared(report).available_inputs())
+        return ReportDetail(report=report, source=source, pages=pages, inputs=inputs, files=files)
 
     @app.put("/reports/{report_id}", tags=["reports"])
     def put_report(report_id: str, report: Report) -> ReportDetail:
@@ -290,6 +300,46 @@ def create_app(config: Settings = settings, judge: JudgementModel | None = None)
         """Undo edits to a sample, or delete an uploaded report."""
         if not service.reset_report(report_id):
             raise HTTPException(404, f"No saved changes for {report_id}")
+
+    # ---------- Files: documents and photos ----------
+
+    @app.get("/reports/{report_id}/files", tags=["files"])
+    def list_files(report_id: str) -> list[FileInfo]:
+        """A report's documents and photos, with the text and date stamps read from them."""
+        return service.list_files(report_or_404(report_id))
+
+    @app.post("/reports/{report_id}/files", tags=["files"], status_code=201)
+    def upload_file(
+        report_id: str,
+        file: Annotated[UploadFile, File()],
+        kind: Annotated[Literal["document", "photo"], Form()] = "document",
+        attachment: Annotated[str | None, Form()] = None,
+        caption: Annotated[str, Form()] = "",
+    ) -> FileInfo:
+        """Attach a document (PDF, image or text: its text becomes the named attachment) or a photo
+        (its date stamp is read). Scans are read with Tesseract OCR."""
+        report = report_or_404(report_id)
+        try:
+            return service.add_file(report, file.file.read(), file.filename or "upload", kind, attachment, caption)
+        except FileError as error:
+            raise HTTPException(422, str(error)) from error
+
+    @app.get("/reports/{report_id}/files/{file_id}/content", tags=["files"])
+    def file_content(report_id: str, file_id: str) -> Response:
+        """The original file, as uploaded."""
+        found = service.file_content(report_or_404(report_id), file_id)
+        if found is None:
+            raise HTTPException(404, f"No file {file_id} on {report_id}")
+        data, content_type, filename = found
+        safe = "".join(c for c in filename if c.isalnum() or c in "._- ") or "file"
+        return Response(data, media_type=content_type, headers={"Content-Disposition": f'inline; filename="{safe}"'})
+
+    @app.delete("/reports/{report_id}/files/{file_id}", tags=["files"], status_code=204)
+    def delete_file(report_id: str, file_id: str) -> None:
+        if file_id.startswith("sample-"):
+            raise HTTPException(403, "Files that ship with a sample can't be deleted")
+        if not service.delete_file(report_or_404(report_id), file_id):
+            raise HTTPException(404, f"No file {file_id} on {report_id}")
 
     # ---------- Rules ----------
 

@@ -16,6 +16,11 @@ class Settings(BaseSettings):
     rules_dir: Path = DEFAULT_RULES_DIR
     # Rules written in the web app. Inside the data folder, so they survive restarts and rebuilds.
     custom_rules_dir: Path = BACKEND_DIR / "data" / "rules"
+    # Uploaded documents and photos.
+    files_dir: Path = BACKEND_DIR / "data" / "files"
+    max_upload_mb: int = 15
+    # Read the samples' scans and photos in the background at start-up, so the first Analyse is quick.
+    warm_files: bool = True
     samples_dir: Path = SAMPLES_DIR
     web_origins: str = "http://localhost:3200"
 

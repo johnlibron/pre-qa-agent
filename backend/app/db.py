@@ -77,6 +77,33 @@ class CachedResult(Base):
     payload: Mapped[dict] = mapped_column(JSON)
 
 
+class StoredFile(Base):
+    """A document or photo uploaded for a report. The bytes live in FILES_DIR under the file's id."""
+
+    __tablename__ = "files"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_id)
+    report_id: Mapped[str] = mapped_column(String(40), index=True)
+    kind: Mapped[str] = mapped_column(String(10))  # document | photo
+    attachment: Mapped[str | None] = mapped_column(String(60))
+    caption: Mapped[str] = mapped_column(String(200), default="")
+    filename: Mapped[str] = mapped_column(String(200))
+    content_type: Mapped[str] = mapped_column(String(60))
+    size: Mapped[int]
+    sha256: Mapped[str] = mapped_column(String(64))
+    created_at: Mapped[datetime] = mapped_column(default=_now)
+
+
+class CachedExtraction(Base):
+    """What was read from a file, by content hash, so a file is OCR'd once."""
+
+    __tablename__ = "extractions"
+
+    key: Mapped[str] = mapped_column(String(80), primary_key=True)
+    created_at: Mapped[datetime] = mapped_column(default=_now)
+    payload: Mapped[dict] = mapped_column(JSON)
+
+
 def make_sessionmaker(database_url: str) -> sessionmaker:
     if database_url.startswith("sqlite:///"):
         Path(database_url.removeprefix("sqlite:///")).parent.mkdir(parents=True, exist_ok=True)

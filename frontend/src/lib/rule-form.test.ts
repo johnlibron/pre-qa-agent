@@ -10,10 +10,12 @@ test("the starting template for each bucket is already a valid draft", () => {
 });
 
 test("a draft carries parsed JSON and comma lists", () => {
-  const result = toDraft({ ...valid, tags: "a, b ,", requires: "receipts", section: " summary " });
+  const result = toDraft({ ...valid, tags: "a, b ,", clients: "acme-corp", requires: "receipts", section: " summary " });
   if (!("draft" in result)) throw new Error(result.error);
   expect(result.draft.when).toEqual({ gt: ["$.fields.total_claimed", 5000] });
   expect(result.draft.tags).toEqual(["a", "b"]);
+  expect(result.draft.clients).toEqual(["acme-corp"]);
+  expect(toDraft(valid)).toMatchObject({ draft: { clients: null } });
   expect(result.draft.requires).toEqual(["receipts"]);
   expect(result.draft.section).toBe("summary");
 });

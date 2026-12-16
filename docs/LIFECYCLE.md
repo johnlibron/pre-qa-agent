@@ -39,7 +39,7 @@ This document follows one report, **VAL-3001**, a property valuation that fails 
 
 ```mermaid
 flowchart LR
-    R[Report JSON<br/>fields · sections · attachments] --> S{Select rules<br/>type · tags · attachments}
+    R[Report JSON<br/>fields · sections · attachments] --> S{Select rules<br/>type · client · tags · attachments}
     RF[Rule files<br/>Markdown + frontmatter] --> S
     S -- missing attachment --> NR[Could not run<br/>with the reason]
     S --> C[Code rules<br/>expression over the data]
@@ -86,6 +86,7 @@ A report has three parts, and each kind of rule reads a different part. Attachme
   "title": "Valuation: Townhouse 4, 14 Wattle Grove, Riverbend",
   "type": "property_valuation",
   "tags": ["residential", "strata"],
+  "client": "harbour-mutual",
   "fields": {
     "land_area_sqm": 650,
     "inspection_date": "2026-11-12",
@@ -124,7 +125,7 @@ A report has three parts, and each kind of rule reads a different part. Attachme
 Code sees the report through one dictionary, so rules can use paths like `$.fields.market_value` or `$.sections.summary`:
 
 ```python
-{"type": ..., "tags": [...], "fields": {...}, "sections": {"summary": "…", "risks": "…"},
+{"type": ..., "tags": [...], "client": "…", "fields": {...}, "sections": {"summary": "…", "risks": "…"},
  "text": "every section's text, in order", "attachments": {...},
  "photos": [{"id": "sample-4", "caption": "Garage wall, damp staining", "date_stamp": "2025-03-04", "stamp_text": "2025/03/04 14:07"}]}
 ```
@@ -172,7 +173,7 @@ wording: The valuation date is earlier than the inspection, so the value was set
 | `bucket` | who decides it: `code`, `text` (code plus the classifier) or `llm` |
 | `severity` | `critical` or `warning`; sets the card's colour and the command line's exit code |
 | `section` | the page the card points at when there's no quote to locate |
-| `applies_to`, `tags` | which reports the rule runs on |
+| `applies_to`, `clients`, `tags` | which reports the rule runs on |
 | `requires` | attachments it needs; missing means "could not run" |
 | `when` | for `code` and `text` rules: flag when this expression is true |
 | `value_check` | for `llm` rules: a figure the model reads and code compares |
@@ -271,12 +272,13 @@ While the report breaks its schema, the panel lists each problem with its path (
 
 `engine.select()` decides which rules run, in code and never by the model:
 
-1. **Type**: the report's `type` must be in the rule's `applies_to`. VAL-3001 is `property_valuation`, so 15 rules apply and the 25 expense and incident rules don't.
-2. **Tags**: a rule with `tags` runs only on reports carrying one of them. VAL-011 has `tags: [strata]`, and VAL-3001 is tagged `strata`, so it runs.
-3. **Switched off**: `disabled: true` rules never run.
-4. **Attachments**: a rule whose `requires` names an attachment the report lacks becomes a **could not run** finding with the reason, never a silent pass.
+1. **Type**: the report's `type` must be in the rule's `applies_to`. VAL-3001 is `property_valuation`, so 16 rules apply and the 25 expense and incident rules don't.
+2. **Client**: a rule with `clients` runs only on reports for one of them, so one client's stricter requirements don't reach anyone else's reports. HM-001 asks for a comparable sold within 3 months of the valuation, for `harbour-mutual` only (a made-up lender); both sample valuations name it in `client`, so it runs. Every other rule leaves `clients` out and runs for every client, and a report with no `client` gets only those.
+3. **Tags**: a rule with `tags` runs only on reports carrying one of them. VAL-011 has `tags: [strata]`, and VAL-3001 is tagged `strata`, so it runs.
+4. **Switched off**: `disabled: true` rules never run.
+5. **Attachments**: a rule whose `requires` names an attachment the report lacks becomes a **could not run** finding with the reason, never a silent pass.
 
-VAL-3001 carries both attachments, so all 14 run. The sound sample VAL-3002 has no attachments, so three rules are listed as could not run:
+VAL-3001 carries both attachments, so all 16 run. The sound sample VAL-3002 has no attachments, so three rules are listed as could not run:
 
 ```text
 skip critical VAL-008 p.2  The land area matches the title search
@@ -698,7 +700,7 @@ flowchart LR
     MARK -->|wrong too often| W
 ```
 
-1. **Write.** On the Rules page, **New rule** opens a form. Choose who decides it (code, code + classifier or LLM), then fill in an id, a title, a severity, the card text, the report types and optionally a pack, tags, required attachments and a section. Code and classifier rules need a **When to flag** expression, and each bucket starts with a template that already runs. LLM rules may add a value check and an offline approximation. **Copy to a new rule** starts the form from any bundled rule.
+1. **Write.** On the Rules page, **New rule** opens a form. Choose who decides it (code, code + classifier or LLM), then fill in an id, a title, a severity, the card text, the report types and optionally a pack, clients, tags, required attachments and a section. Code and classifier rules need a **When to flag** expression, and each bucket starts with a template that already runs. LLM rules may add a value check and an offline approximation. **Copy to a new rule** starts the form from any bundled rule.
 2. **Try.** **Try it** runs the draft against a report of your choice, exactly as Analyse would (an LLM rule calls the judge), and shows the card it would produce. Nothing is saved.
 3. **Save.** **Save rule** validates the draft with the same checks as start-up (section 5). If it fails, you get the reason, for example `unknown operator 'bogus'`, and nothing is written. If it passes, it's written as Markdown to the working copy, `RULE_DRAFTS_DIR/<pack>/<ID>-<slug>.md`, as a draft. Analyse doesn't use it yet. The Rules page marks it *added, not released* (or *changed* or *deleted*), and lists it under **Releases**.
 4. **Release.** **Publish release** runs the gate (below) on the working copy. If every check passes, the working copy becomes the live rules in `CUSTOM_RULES_DIR`, and the release is recorded with who published it, a note and a snapshot of every custom rule file. If any check fails, nothing changes, and the page lists each failing check with its reasons. **Check** runs the gate without publishing, and **Discard changes** throws the drafts away.

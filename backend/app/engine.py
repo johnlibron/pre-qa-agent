@@ -88,7 +88,7 @@ def select(rules: list[Rule], report: Report) -> tuple[list[Rule], list[Finding]
     available = report.available_inputs()
     runnable, not_run = [], []
     for rule in rules:
-        if not rule.applies(report.type, report.tags):
+        if not rule.applies(report.type, report.tags, report.client):
             continue
         missing = [name for name in rule.requires if name not in available]
         if missing:

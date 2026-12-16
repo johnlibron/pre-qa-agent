@@ -110,6 +110,8 @@ test("a valuation that fails every check, with LLM rules marked as settled offli
   await expect(panel.getByTestId("finding-VAL-007")).toContainText("Code + classifier");
   await expect(panel.getByTestId("finding-VAL-012")).toContainText("985,000.00, but the data on file says 958,000.00");
   await expect(panel.getByTestId("finding-VAL-009")).toContainText("LLM rule · offline");
+  await expect(page.getByTestId("report-client")).toHaveText("· for harbour-mutual");
+  await expect(panel.getByTestId("finding-HM-001")).toHaveAttribute("data-status", "flagged");
   await expect(panel.getByTestId("finding-VAL-009")).not.toContainText("LLM judgement");
 });
 

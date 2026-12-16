@@ -43,6 +43,7 @@ class ReportSummary(BaseModel):
     title: str
     type: str
     tags: list[str]
+    client: str | None = None
     note: str
     source: Literal["sample", "edited", "uploaded"]
 
@@ -71,6 +72,7 @@ class RuleOut(BaseModel):
     section: str | None
     applies_to: list[str]
     tags: list[str] | None
+    clients: list[str] | None
     requires: list[str]
     disabled: bool
     wording: str
@@ -101,6 +103,7 @@ class RuleDraft(BaseModel):
     section: str | None = None
     applies_to: list[str] = Field(min_length=1)
     tags: list[str] | None = None
+    clients: list[str] | None = None
     requires: list[str] = Field(default_factory=list)
     disabled: bool = False
     when: object | None = None
@@ -124,6 +127,7 @@ class CompileRequest(BaseModel):
     body: str = Field(min_length=10, max_length=4000)
     applies_to: list[str] = Field(min_length=1, max_length=10)
     tags: list[str] | None = None
+    clients: list[str] | None = None
     model: str | None = Field(None, description="A model from /info's models; the default when left out.")
     requires: list[str] = Field(default_factory=list)
     severity: Severity = Severity.WARNING
@@ -371,6 +375,7 @@ def _rule_out(rule: Rule, release: str = "live") -> RuleOut:
                 "section",
                 "applies_to",
                 "tags",
+                "clients",
                 "requires",
                 "disabled",
                 "wording",
@@ -514,7 +519,7 @@ def create_app(config: Settings = settings, judge: JudgementModel | None = None)
     @app.get("/reports", tags=["reports"])
     def list_reports() -> list[ReportSummary]:
         return [
-            ReportSummary(id=r.id, title=r.title, type=r.type, tags=r.tags, note=r.note, source=source)
+            ReportSummary(id=r.id, title=r.title, type=r.type, tags=r.tags, client=r.client, note=r.note, source=source)
             for r, source in service.list_reports()
         ]
 
@@ -633,9 +638,10 @@ def create_app(config: Settings = settings, judge: JudgementModel | None = None)
         kinds = {c.rule_id: c.kind for c in service.pending()}
         working = service.draft_rules()
         deleted = [r for r in service.rules if kinds.get(r.id) == "deleted"]
+        live_order = {r.id: i for i, r in enumerate(service.rules)}
         return [
             _rule_out(r, kinds.get(r.id, "live"))
-            for r in sorted(working + deleted, key=lambda r: r.id)
+            for r in sorted(working + deleted, key=lambda r: (live_order.get(r.id, len(live_order)), r.id))
             if report_type is None or report_type in r.applies_to
         ]
 

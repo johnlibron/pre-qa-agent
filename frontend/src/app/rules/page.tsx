@@ -176,6 +176,12 @@ function RuleRow({ rule, onEdit, onCopy, onDelete }: RowProps) {
           <dl className="grid grid-cols-[max-content_1fr] gap-x-4 gap-y-1 text-xs">
             <dt className="text-slate-500">Report types</dt>
             <dd>{rule.applies_to.map(humanize).join(", ")}</dd>
+            {rule.clients && (
+              <>
+                <dt className="text-slate-500">Only for clients</dt>
+                <dd className="font-mono">{rule.clients.join(", ")}</dd>
+              </>
+            )}
             {rule.tags && (
               <>
                 <dt className="text-slate-500">Only with tags</dt>

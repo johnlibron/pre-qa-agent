@@ -6,6 +6,7 @@
     "residential",
     "strata"
   ],
+  "client": "harbour-mutual",
   "note": "A sound report on a strata apartment. Every check passes, but the strata report wasn't attached, so the strata check can't run.",
   "fields": {
     "address": "Unit 7, 22 Harbour Street, Northport",

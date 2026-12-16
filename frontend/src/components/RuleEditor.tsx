@@ -223,6 +223,10 @@ export function RuleEditor({ title, initial, editingId, reportTypes, packs, repo
               <input className={input} value={form.tags} placeholder="strata, public-sector" onChange={(e) => set({ tags: e.target.value })} />
             </label>
             <label className="space-y-1">
+              <span className="block font-medium">Only for clients (optional, comma-separated)</span>
+              <input className={`${input} font-mono`} value={form.clients} placeholder="harbour-mutual" onChange={(e) => set({ clients: e.target.value })} />
+            </label>
+            <label className="space-y-1">
               <span className="block font-medium">Needs attachments (optional, comma-separated)</span>
               <input className={input} value={form.requires} placeholder="receipts" onChange={(e) => set({ requires: e.target.value })} />
             </label>
@@ -346,7 +350,7 @@ export function RuleEditor({ title, initial, editingId, reportTypes, packs, repo
               </Button>
               {!matching.length && <span className="text-xs text-slate-500">Choose a report type that has reports.</span>}
             </div>
-            {trial && !trial.applies && <p className="text-slate-600">This rule doesn&apos;t apply to {trial.report_id} (its type or tags don&apos;t match).</p>}
+            {trial && !trial.applies && <p className="text-slate-600">This rule doesn&apos;t apply to {trial.report_id} (its type, tags or client don&apos;t match).</p>}
             {trial?.finding && (
               <div data-testid="rule-trial">
                 <ul>

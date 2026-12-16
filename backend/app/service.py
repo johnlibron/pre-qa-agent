@@ -495,7 +495,7 @@ class PreQaService:
         rule = draft.model_copy(update={"disabled": False, "pack": draft.pack or "custom"})
         report = self.prepared(report)
         base = {"report_id": report.id, "model": judge.name}
-        if not rule.applies(report.type, report.tags):
+        if not rule.applies(report.type, report.tags, report.client):
             return RuleTrial(**base, applies=False)
         runnable, not_run = engine.select([rule], report)
         if not_run:

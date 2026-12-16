@@ -1,0 +1,41 @@
+from tests.test_custom_rules import LATE_RECEIPT, publish
+
+
+def quick(client, report_id):
+    return {
+        f["rule_id"]: f for f in client.post("/evaluations/quick", json={"report_id": report_id}).json()["findings"]
+    }
+
+
+def test_a_client_rule_runs_only_on_that_clients_reports(client):
+    rule = client.get("/rules/HM-001").json()
+    assert rule["clients"] == ["harbour-mutual"]
+    valuations = {r["id"]: r for r in client.get("/reports").json() if r["type"] == "property_valuation"}
+    assert {r["client"] for r in valuations.values()} == {"harbour-mutual"}
+
+    stale = quick(client, "VAL-3001")
+    assert stale["HM-001"]["status"] == "flagged"  # newest sale is 142 days before the valuation
+    assert quick(client, "VAL-3002")["HM-001"]["status"] == "passed"  # one sold 65 days before
+
+    report = client.get("/reports/VAL-3001").json()["report"]
+    assert client.put("/reports/VAL-3001", json=report | {"client": "another-lender"}).status_code == 200
+    assert "HM-001" not in quick(client, "VAL-3001")
+    assert client.put("/reports/VAL-3001", json=report | {"client": None}).status_code == 200
+    without = quick(client, "VAL-3001")
+    assert "HM-001" not in without and without["VAL-003"]["status"] == "flagged"  # every client's rules still run
+
+
+def test_a_custom_rule_can_name_its_clients(client):
+    created = client.post("/rules", json={**LATE_RECEIPT, "clients": ["acme-corp"]})
+    assert created.status_code == 201 and created.json()["clients"] == ["acme-corp"]
+    assert "clients:\n- acme-corp\n" in created.json()["markdown"]
+    publish(client)
+    assert "ACME-001" not in quick(client, "EXP-1002")
+    report = client.get("/reports/EXP-1002").json()["report"]
+    client.put("/reports/EXP-1002", json=report | {"client": "acme-corp"})
+    assert "ACME-001" in quick(client, "EXP-1002")
+
+
+def test_a_badly_formed_client_is_refused(client):
+    report = client.get("/reports/VAL-3001").json()["report"]
+    assert client.put("/reports/VAL-3001", json=report | {"client": "Harbour Mutual"}).status_code == 422

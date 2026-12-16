@@ -86,6 +86,11 @@ export default function ReviewPage() {
                 <h1 className="text-xl font-semibold">{detail.data.report.title}</h1>
                 <p className="mt-1 flex flex-wrap items-center gap-1.5 text-sm text-slate-500">
                   <span className="font-mono">{detail.data.report.id}</span>· {humanize(detail.data.report.type)}
+                  {detail.data.report.client && (
+                    <span data-testid="report-client">
+                      · for <span className="font-mono text-slate-700">{detail.data.report.client}</span>
+                    </span>
+                  )}
                   {detail.data.report.tags.map((t) => (
                     <Badge key={t}>{t}</Badge>
                   ))}

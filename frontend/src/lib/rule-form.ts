@@ -12,6 +12,7 @@ export type RuleForm = {
   section: string;
   appliesTo: string[];
   tags: string;
+  clients: string;
   requires: string;
   disabled: boolean;
   when: string;
@@ -68,6 +69,7 @@ export function emptyForm(appliesTo: string[] = []): RuleForm {
     section: "",
     appliesTo,
     tags: "",
+    clients: "",
     requires: "",
     disabled: false,
     when: TEMPLATES.code.when,
@@ -92,6 +94,7 @@ export function formFromRule(rule: Rule, offline: unknown = null, copy = false):
     section: rule.section ?? "",
     appliesTo: rule.applies_to,
     tags: rule.tags?.join(", ") ?? "",
+    clients: rule.clients?.join(", ") ?? "",
     requires: rule.requires.join(", "),
     disabled: rule.disabled,
     when: rule.when === null || rule.when === undefined ? "" : json(rule.when),
@@ -162,6 +165,7 @@ export function toDraft(form: RuleForm): { draft: RuleDraft } | { error: string 
       throw new Error("A value check needs a label and a data path starting with $.");
     }
     const tags = list(form.tags);
+    const clients = list(form.clients);
     return {
       draft: {
         id: form.id,
@@ -172,6 +176,7 @@ export function toDraft(form: RuleForm): { draft: RuleDraft } | { error: string 
         section: form.section.trim() || null,
         applies_to: form.appliesTo,
         tags: tags.length ? tags : null,
+        clients: clients.length ? clients : null,
         requires: list(form.requires),
         disabled: form.disabled,
         when: isLlm ? null : parseJson("When to flag", form.when),

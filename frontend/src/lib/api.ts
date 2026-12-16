@@ -39,6 +39,7 @@ export const ReportSummarySchema = z.object({
   title: z.string(),
   type: z.string(),
   tags: z.array(z.string()),
+  client: z.string().nullable().default(null),
   note: z.string(),
   source: Source,
 });
@@ -49,6 +50,7 @@ export const ReportSchema = z.object({
   title: z.string(),
   type: z.string(),
   tags: z.array(z.string()),
+  client: z.string().nullish(),
   note: z.string(),
   fields: z.record(z.string(), z.unknown()),
   sections: z.array(z.object({ id: z.string(), title: z.string(), body: z.string() })),
@@ -107,6 +109,7 @@ export const RuleSchema = z.object({
   section: z.string().nullable(),
   applies_to: z.array(z.string()),
   tags: z.array(z.string()).nullable(),
+  clients: z.array(z.string()).nullable().default(null),
   requires: z.array(z.string()),
   disabled: z.boolean(),
   wording: z.string(),
@@ -158,6 +161,7 @@ export type RuleDraft = {
   section: string | null;
   applies_to: string[];
   tags: string[] | null;
+  clients: string[] | null;
   requires: string[];
   disabled: boolean;
   when: unknown;

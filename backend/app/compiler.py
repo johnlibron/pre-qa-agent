@@ -282,7 +282,7 @@ def compile_rule(draft: Rule, judge: ModelJudge, reports: list[Report], bundled:
         rule = draft.model_copy(update={"bucket": bucket, "when": when, "wording": answer.wording or draft.wording,
                                         "value_check": None, "offline": None, "disabled": False})  # fmt: skip
         for report in for_type:
-            if not rule.applies(report.type, report.tags):
+            if not rule.applies(report.type, report.tags, report.client):
                 trials.append(Trial(report_id=report.id, title=report.title, status="doesn't apply"))
                 continue
             runnable, not_run = engine.select([rule], report)

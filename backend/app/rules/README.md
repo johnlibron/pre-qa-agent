@@ -13,6 +13,7 @@ severity: critical          # critical | warning
 section: expense_notes      # the report section the finding points at (its page in the preview)
 applies_to: [expense_claim] # report types
 tags: [public-sector]       # optional: only reports carrying one of these tags
+clients: [harbour-mutual]   # optional: only reports for these clients (the report's `client`)
 requires: [receipts]        # optional: attachments the rule needs; missing = "could not run"
 disabled: false             # optional: keep the rule in the pack without running it
 when: ...                   # code and text rules: flagged when this expression is true

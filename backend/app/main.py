@@ -1,0 +1,374 @@
+"""HTTP API for the Pre-QA agent."""
+
+from __future__ import annotations
+
+import csv
+import io
+from contextlib import asynccontextmanager
+from datetime import datetime
+from typing import Literal
+
+from fastapi import FastAPI, HTTPException, Query
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import StreamingResponse
+from pydantic import BaseModel, Field
+from sqlalchemy import select
+
+from app import engine
+from app.config import Settings, settings
+from app.db import Feedback, Run, make_sessionmaker
+from app.judge import JudgementModel
+from app.reports import Report
+from app.rules import Rule
+from app.service import Plan, PreQaService, Review, result_hash, sort_findings
+
+
+class ReportSummary(BaseModel):
+    id: str
+    title: str
+    type: str
+    tags: list[str]
+    note: str
+    source: Literal["sample", "edited", "uploaded"]
+
+
+class ReportPage(BaseModel):
+    number: int
+    id: str
+    title: str
+    body: str
+
+
+class ReportDetail(BaseModel):
+    report: Report
+    source: Literal["sample", "edited", "uploaded"]
+    pages: list[ReportPage]
+    inputs: list[str]
+
+
+class RuleOut(BaseModel):
+    id: str
+    title: str
+    bucket: str
+    severity: str
+    pack: str
+    section: str | None
+    applies_to: list[str]
+    tags: list[str] | None
+    requires: list[str]
+    disabled: bool
+    wording: str
+    when: object | None
+    value_check: dict | None
+    has_offline: bool
+    body: str
+    file: str
+    prose_hash: str
+
+
+class EvaluateRequest(BaseModel):
+    report_id: str
+    rule_ids: list[str] = Field(min_length=1, max_length=50)
+
+
+class ReportRef(BaseModel):
+    report_id: str
+
+
+class QuickResult(BaseModel):
+    report_id: str
+    findings: list[engine.Finding]
+
+
+class SaveRun(BaseModel):
+    report_id: str
+    model: str
+    findings: list[engine.Finding]
+    input_tokens: int = 0
+    output_tokens: int = 0
+    cost_usd: float = 0
+    duration_ms: int = 0
+
+
+class FeedbackIn(BaseModel):
+    rule_id: str
+    mark: Literal["wrong", "fixed", "useful"]
+    note: str | None = Field(None, max_length=500)
+
+
+class FeedbackOut(FeedbackIn):
+    id: str
+    created_at: datetime
+
+
+class RunOut(BaseModel):
+    id: str
+    created_at: datetime
+    report_id: str
+    report_title: str
+    model: str
+    flagged_critical: int
+    flagged_warning: int
+    passed: int
+    not_run: int
+    input_tokens: int
+    output_tokens: int
+    cost_usd: float
+    duration_ms: int
+    duplicate: bool = False
+    findings: list[engine.Finding]
+    feedback: list[FeedbackOut]
+
+
+class AppInfo(BaseModel):
+    model: str
+    offline: bool
+    rules: int
+    llm_rules: int
+    packs: list[str]
+    report_types: list[str]
+    batch_max_rules: int
+
+
+def _rule_out(rule: Rule) -> RuleOut:
+    return RuleOut(
+        **rule.model_dump(
+            include={
+                "id",
+                "title",
+                "pack",
+                "section",
+                "applies_to",
+                "tags",
+                "requires",
+                "disabled",
+                "wording",
+                "when",
+                "body",
+                "file",
+            }
+        ),  # fmt: skip
+        bucket=rule.bucket,
+        severity=rule.severity,
+        value_check=rule.value_check.model_dump() if rule.value_check else None,
+        has_offline=rule.offline is not None,
+        prose_hash=rule.prose_hash,
+    )
+
+
+def _run_out(run: Run, duplicate: bool = False) -> RunOut:
+    return RunOut(
+        **{c: getattr(run, c) for c in RunOut.model_fields if c not in {"duplicate", "findings", "feedback"}},
+        duplicate=duplicate,
+        findings=[engine.Finding(**f) for f in run.findings],
+        feedback=[
+            FeedbackOut(id=fb.id, created_at=fb.created_at, rule_id=fb.rule_id, mark=fb.mark, note=fb.note)
+            for fb in run.feedback
+        ],  # fmt: skip
+    )
+
+
+def create_app(config: Settings = settings, judge: JudgementModel | None = None) -> FastAPI:
+    sessions = make_sessionmaker(config.database_url)
+    service = PreQaService(config, sessions, judge)
+
+    @asynccontextmanager
+    async def lifespan(app: FastAPI):
+        app.state.service = service
+        yield
+
+    app = FastAPI(
+        title="Pre-QA Agent API",
+        version="0.1.0",
+        lifespan=lifespan,
+        description="Checks a report against compliance rules before a reviewer sees it: "
+        "code first, a text classifier for yes/no questions, and an LLM only where judgement is needed.",
+    )
+    app.add_middleware(CORSMiddleware, allow_origins=config.cors_origins, allow_methods=["*"], allow_headers=["*"])
+
+    def report_or_404(report_id: str) -> Report:
+        report = service.get_report(report_id)
+        if report is None:
+            raise HTTPException(404, f"No report {report_id}")
+        return report
+
+    @app.get("/up", tags=["meta"])
+    def up() -> dict:
+        return {"status": "ok"}
+
+    @app.get("/info", tags=["meta"])
+    def info() -> AppInfo:
+        return AppInfo(
+            model=service.judge.name,
+            offline=service.judge.name == "offline",
+            rules=len(service.rules),
+            llm_rules=sum(r.bucket == "llm" for r in service.rules),
+            packs=sorted({r.pack for r in service.rules if r.pack}),
+            report_types=sorted({t for r in service.rules for t in r.applies_to}),
+            batch_max_rules=config.batch_max_rules,
+        )
+
+    # ---------- Reports ----------
+
+    @app.get("/reports", tags=["reports"])
+    def list_reports() -> list[ReportSummary]:
+        return [
+            ReportSummary(id=r.id, title=r.title, type=r.type, tags=r.tags, note=r.note, source=source)
+            for r, source in service.list_reports()
+        ]
+
+    @app.get("/reports/{report_id}", tags=["reports"])
+    def get_report(report_id: str) -> ReportDetail:
+        report = report_or_404(report_id)
+        source = dict((r.id, s) for r, s in service.list_reports())[report_id]
+        pages = [ReportPage(number=n, id=s.id, title=s.title, body=s.body) for n, s in enumerate(report.sections, 1)]
+        return ReportDetail(report=report, source=source, pages=pages, inputs=sorted(report.available_inputs()))
+
+    @app.put("/reports/{report_id}", tags=["reports"])
+    def put_report(report_id: str, report: Report) -> ReportDetail:
+        if report.id != report_id:
+            raise HTTPException(422, "The report id in the body must match the URL")
+        service.save_report(report)
+        return get_report(report_id)
+
+    @app.delete("/reports/{report_id}", tags=["reports"], status_code=204)
+    def reset_report(report_id: str) -> None:
+        """Undo edits to a sample, or delete an uploaded report."""
+        if not service.reset_report(report_id):
+            raise HTTPException(404, f"No saved changes for {report_id}")
+
+    # ---------- Rules ----------
+
+    @app.get("/rules", tags=["rules"])
+    def list_rules(report_type: str | None = None) -> list[RuleOut]:
+        return [_rule_out(r) for r in service.rules if report_type is None or report_type in r.applies_to]
+
+    @app.get("/rules/{rule_id}", tags=["rules"])
+    def get_rule(rule_id: str) -> RuleOut:
+        rule = service.rules_by_id.get(rule_id)
+        if rule is None:
+            raise HTTPException(404, f"No rule {rule_id}")
+        return _rule_out(rule)
+
+    # ---------- Evaluation ----------
+
+    @app.post("/evaluations/quick", tags=["evaluation"])
+    def quick(body: ReportRef) -> QuickResult:
+        """Decide every code and text rule, and list the rules that can't run. No model call."""
+        report = report_or_404(body.report_id)
+        return QuickResult(report_id=report.id, findings=sort_findings(service.quick(report)))
+
+    @app.post("/evaluations/plan", tags=["evaluation"])
+    def plan(body: ReportRef) -> Plan:
+        """Which LLM rules apply, split into batches. Calls no model."""
+        return service.plan(report_or_404(body.report_id))
+
+    @app.post("/evaluations", tags=["evaluation"])
+    def evaluate(body: EvaluateRequest) -> engine.BatchResult:
+        """Judge one batch of LLM rules. Identical requests come from the result cache."""
+        report = report_or_404(body.report_id)
+        try:
+            return service.evaluate(report, body.rule_ids)
+        except ValueError as error:
+            raise HTTPException(422, str(error)) from error
+
+    @app.post("/review", tags=["evaluation"])
+    def review(body: ReportRef) -> Review:
+        """Every check in one call: quick checks, then the LLM batches in parallel."""
+        return service.review(report_or_404(body.report_id))
+
+    @app.post("/review/inline", tags=["evaluation"])
+    def review_inline(report: Report) -> Review:
+        """Review a report sent in the body, without storing it."""
+        return service.review(report)
+
+    # ---------- Runs ----------
+
+    @app.post("/runs", tags=["runs"], status_code=201)
+    def save_run(body: SaveRun) -> RunOut:
+        """Save a finished run. An identical result to the report's last run adds nothing new."""
+        report = report_or_404(body.report_id)
+        findings = sort_findings(body.findings)
+        digest = result_hash(findings)
+        with sessions.begin() as session:
+            last = session.scalars(
+                select(Run).where(Run.report_id == report.id).order_by(Run.created_at.desc()).limit(1)
+            ).first()
+            if last and last.result_hash == digest:
+                return _run_out(last, duplicate=True)
+            flagged = [f for f in findings if f.status == "flagged"]
+            run = Run(
+                report_id=report.id,
+                report_title=report.title,
+                model=body.model,
+                result_hash=digest,
+                flagged_critical=sum(f.severity == "critical" for f in flagged),
+                flagged_warning=sum(f.severity == "warning" for f in flagged),
+                passed=sum(f.status == "passed" for f in findings),
+                not_run=sum(f.status == "not_run" for f in findings),
+                input_tokens=body.input_tokens,
+                output_tokens=body.output_tokens,
+                cost_usd=body.cost_usd,
+                duration_ms=body.duration_ms,
+                findings=[f.model_dump(mode="json") for f in findings],
+            )
+            session.add(run)
+            session.flush()
+            session.refresh(run)
+            return _run_out(run)
+
+    @app.get("/runs", tags=["runs"])
+    def list_runs(report_id: str | None = None, limit: int = Query(50, ge=1, le=500)) -> list[RunOut]:
+        with sessions() as session:
+            query = select(Run).order_by(Run.created_at.desc()).limit(limit)
+            if report_id:
+                query = query.where(Run.report_id == report_id)
+            return [_run_out(run) for run in session.scalars(query)]
+
+    @app.get("/runs/export.csv", tags=["runs"])
+    def export_runs() -> StreamingResponse:
+        """One row per finding of every saved run, with the latest reviewer mark."""
+        buffer = io.StringIO()
+        writer = csv.writer(buffer)
+        writer.writerow(["run_id", "run_at", "report_id", "model", "rule_id", "severity", "status",
+                         "decided_by", "page", "message", "reason", "evidence", "reviewer_mark"])  # fmt: skip
+        with sessions() as session:
+            for run in session.scalars(select(Run).order_by(Run.created_at)):
+                marks = {fb.rule_id: fb.mark for fb in run.feedback}
+                for f in run.findings:
+                    writer.writerow([run.id, run.created_at.isoformat(), run.report_id, run.model, f["rule_id"],
+                                     f["severity"], f["status"], f.get("decided_by") or "", f.get("page") or "",
+                                     f["message"], f.get("reason", ""), f.get("evidence", ""),
+                                     marks.get(f["rule_id"], "")])  # fmt: skip
+        return StreamingResponse(
+            iter([buffer.getvalue()]),
+            media_type="text/csv",
+            headers={"Content-Disposition": 'attachment; filename="preqa-runs.csv"'},
+        )
+
+    @app.get("/runs/{run_id}", tags=["runs"])
+    def get_run(run_id: str) -> RunOut:
+        with sessions() as session:
+            run = session.get(Run, run_id)
+            if run is None:
+                raise HTTPException(404, f"No run {run_id}")
+            return _run_out(run)
+
+    @app.post("/runs/{run_id}/feedback", tags=["runs"], status_code=201)
+    def add_feedback(run_id: str, body: FeedbackIn) -> FeedbackOut:
+        """A reviewer's mark on one finding: wrong (false alarm or miss), fixed, or useful."""
+        with sessions.begin() as session:
+            run = session.get(Run, run_id)
+            if run is None:
+                raise HTTPException(404, f"No run {run_id}")
+            if body.rule_id not in {f["rule_id"] for f in run.findings}:
+                raise HTTPException(422, f"Run {run_id} has no finding for {body.rule_id}")
+            fb = Feedback(run_id=run_id, rule_id=body.rule_id, mark=body.mark, note=body.note)
+            session.add(fb)
+            session.flush()
+            return FeedbackOut(id=fb.id, created_at=fb.created_at, rule_id=fb.rule_id, mark=fb.mark, note=fb.note)
+
+    return app
+
+
+app = create_app()

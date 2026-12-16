@@ -1,0 +1,32 @@
+from pathlib import Path
+
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+from app.reports import SAMPLES_DIR
+from app.rules import DEFAULT_RULES_DIR
+
+BACKEND_DIR = Path(__file__).resolve().parent.parent
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(env_file=BACKEND_DIR.parent / ".env", extra="ignore")
+
+    database_url: str = f"sqlite:///{BACKEND_DIR / 'data' / 'preqa.db'}"
+    rules_dir: Path = DEFAULT_RULES_DIR
+    samples_dir: Path = SAMPLES_DIR
+    web_origins: str = "http://localhost:3200"
+
+    # "offline" runs with no API key. Set a Claude model id (and ANTHROPIC_API_KEY) to use the model.
+    preqa_model: str = "offline"
+    preqa_effort: str = "medium"
+    batch_max_rules: int = 3
+    batch_max_chars: int = 24_000
+    # Pause per offline batch, so the UI shows batches arriving one by one as they would from a model.
+    offline_delay_seconds: float = 0.6
+
+    @property
+    def cors_origins(self) -> list[str]:
+        return [o.strip() for o in self.web_origins.split(",") if o.strip()]
+
+
+settings = Settings()

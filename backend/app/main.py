@@ -9,16 +9,16 @@ from contextlib import asynccontextmanager
 from datetime import datetime
 from typing import Annotated, Literal
 
-from fastapi import FastAPI, File, Form, HTTPException, Query, Response, UploadFile
+from fastapi import FastAPI, File, Form, HTTPException, Query, Request, Response, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import StreamingResponse
+from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel, Field, ValidationError
 from sqlalchemy import select
 
 from app import documents, engine
 from app.config import Settings, settings
 from app.db import Feedback, Run, make_sessionmaker
-from app.judge import JudgementModel
+from app.judge import SYSTEM_PROMPT, JudgementModel, JudgeUnavailable
 from app.reports import Report
 from app.rules import Bucket, Rule, RuleFileError, Severity, ValueCheck, to_markdown
 from app.service import (
@@ -183,6 +183,7 @@ class AppInfo(BaseModel):
     batch_max_rules: int
     classifier: str
     ocr: str | None
+    system_prompt: str
 
 
 def _rule_out(rule: Rule) -> RuleOut:
@@ -244,6 +245,11 @@ def create_app(config: Settings = settings, judge: JudgementModel | None = None)
         description="Checks a report against compliance rules before a reviewer sees it: "
         "code first, a text classifier for yes/no questions, and an LLM only where judgement is needed.",
     )
+
+    @app.exception_handler(JudgeUnavailable)
+    async def judge_unavailable(_: Request, error: JudgeUnavailable) -> JSONResponse:
+        return JSONResponse(status_code=503, content={"detail": str(error)})
+
     app.add_middleware(CORSMiddleware, allow_origins=config.cors_origins, allow_methods=["*"], allow_headers=["*"])
 
     def report_or_404(report_id: str) -> Report:
@@ -268,6 +274,7 @@ def create_app(config: Settings = settings, judge: JudgementModel | None = None)
             batch_max_rules=config.batch_max_rules,
             classifier=service.classifier.name,
             ocr=f"tesseract {version}" if (version := documents.tesseract_version()) else None,
+            system_prompt=SYSTEM_PROMPT,
         )
 
     # ---------- Reports ----------

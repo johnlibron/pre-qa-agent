@@ -93,10 +93,10 @@ export default function HowItWorksPage() {
       <Card title="The LLM call">
         <div className="space-y-3 text-sm text-slate-700">
           <p>
-            Every LLM batch, whichever model judges it (Claude or a local Ollama model), is one request with three parts:
+            Every LLM batch, whichever model judges it (Claude, Gemini or a local Ollama model), is one request with three parts:
             this system prompt, the report as one block (its pages with <code>=== Page N ===</code> markers, its data, its
-            attachments and its photo date stamps) and the batch&apos;s rules as another. The report block is cached, so later
-            batches of the same report pay a fraction for it.
+            attachments and its photo date stamps) and the batch&apos;s rules as another. With Claude, the report block is
+            cached, so later batches of the same report pay a fraction for it.
           </p>
           {info.data?.system_prompt && (
             <pre className="rounded bg-slate-50 p-4 text-xs whitespace-pre-wrap text-slate-800" data-testid="system-prompt">

@@ -350,7 +350,9 @@ class GeminiJudge(ModelJudge):
         quota = _gemini_quota(response) if response.status_code == 429 else {"per_day": False}
         if quota["per_day"]:
             limit = f" of {quota['limit']} requests" if quota["limit"] else ""
-            hours = f" It resets in about {quota['delay'] / 3600:.0f} h." if quota["delay"] else ""
+            delay = quota["delay"]
+            hours = f"{delay / 3600:.0f} h" if delay >= 5400 else f"{max(delay / 60, 1):.0f} min"
+            hours = f" It resets in about {hours}." if delay else ""
             raise JudgeUnavailable(
                 f"Gemini's free daily quota{limit} for {self.model} is used up.{hours} "
                 "Set PREQA_MODEL to another Gemini model (each has its own quota) or to ollama:<model>."
@@ -359,8 +361,12 @@ class GeminiJudge(ModelJudge):
             raise JudgeUnavailable("Gemini's rate limit was reached (the free tier allows a few requests a minute). "
                                    "Wait a minute and Analyse again.")  # fmt: skip
         if response.is_error:
-            message = response.json().get("error", {}).get("message", response.text[:300]) if response.content else ""
-            raise JudgeUnavailable(f"Gemini answered {response.status_code}: {message}")
+            try:
+                error = response.json().get("error")
+                message = error.get("message") if isinstance(error, dict) else None
+            except (ValueError, AttributeError):
+                message = None
+            raise JudgeUnavailable(f"Gemini answered {response.status_code}: {message or response.text[:300]}")
         body = response.json()
         meta = body.get("usageMetadata", {})
         usage = Usage(

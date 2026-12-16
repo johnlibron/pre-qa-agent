@@ -119,6 +119,34 @@ def test_a_quote_that_is_not_in_the_report_is_not_shown_as_evidence(samples):
     assert from_attachment.evidence == "drainage easement 2 m wide"
 
 
+def test_a_quote_from_the_report_data_is_found_whatever_its_characters(samples):
+    fields = {"street": "Café Road – East", "note": "line one\nline two", "q": 'He said "hi"', "n": [{"x": "Ünit 7"}]}
+    report = samples["VAL-3001"].model_copy(update={"fields": fields})
+    for quote in ["Café Road – East", "line one line two", 'He said "hi"', "ünit 7"]:
+        assert report.contains_quote(quote), quote
+    assert not report.contains_quote("Café Road West")
+
+
+def test_a_retry_the_judge_cannot_answer_is_not_run_and_keeps_the_first_call_tokens(samples):
+    from app.judge import JudgeResult, JudgeUnavailable
+
+    class FirstOnly:
+        name = "x"
+
+        def __init__(self):
+            self.calls = 0
+
+        def judge(self, report, rules):
+            self.calls += 1
+            if self.calls > 1:
+                raise JudgeUnavailable("Gemini's free daily quota is used up.")
+            return JudgeResult(judgements=[], usage=Usage(input_tokens=1000, output_tokens=50), model="x")
+
+    findings, usage, _ = engine.judge_batch(samples["VAL-3001"], [RULES["VAL-012"]], FirstOnly())
+    assert findings[0].status == "not_run" and "daily quota" in findings[0].reason
+    assert usage.input_tokens == 1000
+
+
 def test_every_judgement_is_advisory_never_a_pass_or_fail():
     from typing import get_args
 

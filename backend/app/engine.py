@@ -20,7 +20,7 @@ from typing import Literal
 from pydantic import BaseModel, Field
 
 from app import classifier, expr
-from app.judge import Judgement, JudgementModel, RecordedValue, Usage
+from app.judge import Judgement, JudgementModel, JudgeUnavailable, RecordedValue, Usage
 from app.reports import Report
 from app.rules import Bucket, Rule
 
@@ -239,8 +239,13 @@ def judge_batch(report: Report, rules: list[Rule], judge: JudgementModel) -> tup
     model = result.model or judge.name
     got = {j.rule_id: j for j in result.judgements if j.rule_id in by_id}
 
+    unavailable: dict[str, str] = {}
     for rule_id in [rid for rid in by_id if rid not in got]:
-        retry = judge.judge(report, [by_id[rule_id]])
+        try:
+            retry = judge.judge(report, [by_id[rule_id]])
+        except JudgeUnavailable as error:
+            unavailable[rule_id] = str(error)
+            continue
         usage.add(retry.usage)
         got.update({j.rule_id: j for j in retry.judgements if j.rule_id == rule_id})
 
@@ -248,6 +253,9 @@ def judge_batch(report: Report, rules: list[Rule], judge: JudgementModel) -> tup
     for rule in rules:
         if rule.id in got:
             findings.append(to_finding(rule, report, got[rule.id], offline=judge.name == "offline"))
+        elif rule.id in unavailable:
+            reason = f"The model couldn't be asked again: {unavailable[rule.id]}"
+            findings.append(_finding(rule, report, "not_run", reason=f"Not assessed: {reason}"))
         else:
             reason = "The model declined this batch." if result.refused else "The model didn't assess it, twice."
             findings.append(_finding(rule, report, "not_run", reason=f"Not assessed: {reason}"))
@@ -255,7 +263,7 @@ def judge_batch(report: Report, rules: list[Rule], judge: JudgementModel) -> tup
 
 
 # Bump when the shape or wording of findings changes, so cached results from older code aren't replayed.
-FINDINGS_VERSION = 4
+FINDINGS_VERSION = 5
 
 
 def request_key(report: Report, rules: list[Rule], model: str) -> str:

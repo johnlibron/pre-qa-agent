@@ -14,7 +14,8 @@ RULES = {r.id: r for r in load_rules()}
 
 
 def gemini(handler) -> GeminiJudge:
-    return GeminiJudge("gemini-3.8-flash", "test-key", client=httpx.Client(transport=httpx.MockTransport(handler)))
+    client = httpx.Client(transport=httpx.MockTransport(handler))
+    return GeminiJudge("gemini-3.8-flash", "test-key", client=client, sleep=lambda seconds: None)
 
 
 def answer(payload: dict | str, **extra) -> dict:
@@ -65,6 +66,24 @@ def test_rate_limits_bad_keys_and_blocked_prompts_are_explained(samples):
     blocked = gemini(lambda r: httpx.Response(200, json={"promptFeedback": {"blockReason": "SAFETY"}}))
     findings, _, _ = engine.judge_batch(report, rules, blocked)
     assert findings[0].status == "not_run" and "declined" in findings[0].reason
+
+
+def test_a_busy_or_rate_limited_gemini_is_tried_again_before_giving_up(samples):
+    report, rules = samples["VAL-3001"], [RULES["VAL-012"]]
+    replies = [httpx.Response(503, json={"error": {"message": "high demand"}}),
+               httpx.Response(429, json={}, headers={"retry-after": "7"}),
+               httpx.Response(200, json=answer({"judgements": []}))]  # fmt: skip
+    waits = []
+    judge = gemini(lambda r: replies.pop(0))
+    judge.sleep = waits.append
+    judge.structured("s", ["b"], AssessmentPayload)
+    assert waits == [5.0, 7.0] and not replies
+
+    calls = []
+    busy = gemini(lambda r: calls.append(r) or httpx.Response(503, json={"error": {"message": "high demand"}}))
+    with pytest.raises(JudgeUnavailable, match="busy and still was after two retries"):
+        busy.judge(report, rules)
+    assert len(calls) == 3
 
 
 def test_thought_parts_are_ignored_and_a_garbled_answer_is_retried(samples):

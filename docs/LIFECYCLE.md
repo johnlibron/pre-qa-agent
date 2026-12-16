@@ -662,7 +662,7 @@ The runner calls the judge directly, without the result cache, and prints each r
 
 ## 19. Offline stand-in, a local model, Gemini or Claude
 
-| | Offline stand-in (`offline`) | Local model (`ollama:qwen2.5:7b`) | Gemini (`gemini:gemini-3.8-flash`) | Claude (`claude-opus-5-5`) |
+| | Offline stand-in (`offline`) | Local model (`ollama:qwen2.5:7b`) | Gemini (`gemini:gemini-3.5-flash-lite`) | Claude (`claude-opus-5-5`) |
 |---|---|---|---|---|
 | Needs | nothing | `make ollama` once (Docker; ~4.7 GB model) | `GEMINI_API_KEY` from Google AI Studio | `ANTHROPIC_API_KEY` |
 | Decides LLM rules by | each rule's `offline` expression: a rough approximation in code | an open model reading the report and the rule's body | Gemini reading them | Claude reading them |

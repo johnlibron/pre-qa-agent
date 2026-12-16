@@ -245,3 +245,35 @@ test("critical findings block the release until each is overridden with a reason
     "Released by Sam Reviewer · 4 overrides",
   );
 });
+
+test("switches: Pre-QA rolled out to expense claims first, and overrides turned off", async ({ page }) => {
+  async function setSwitch(name: string, scope: "Off" | "Every report" | "Only these report types", types: string[] = []) {
+    await page.goto("/switches");
+    await page.getByRole("textbox", { name: "Your name" }).fill("Sam Admin");
+    const row = page.getByTestId(`switch-${name}`);
+    await row.getByRole("radio", { name: scope }).check();
+    for (const t of types) await row.getByRole("checkbox", { name: t }).check();
+    await row.getByRole("button", { name: "Save" }).click();
+    await expect(page.getByTestId(`switch-${name}`)).toContainText("changed by Sam Admin");
+  }
+
+  await setSwitch("pre_qa", "Only these report types", ["Expense claim"]);
+  await openReport(page, "Forklift collision in Warehouse 3");
+  const panel = page.getByRole("complementary", { name: "Pre-QA review" });
+  await expect(panel.getByTestId("pre-qa-off")).toBeVisible();
+  await expect(panel.getByRole("button", { name: "Analyse" })).toBeDisabled();
+  await openReport(page, "Client visit to Chicago");
+  await expect(panel.getByRole("button", { name: /Analyse/ })).toBeEnabled();
+
+  await setSwitch("pre_qa", "Every report");
+  await setSwitch("release_override", "Off");
+  await openReport(page, "Valuation: Townhouse 4, 14 Wattle Grove, Riverbend");
+  await analyse(page);
+  await expect(panel.getByRole("region", { name: "Release gate" })).toHaveAttribute("data-state", "blocked");
+  await expect(panel.getByTestId("finding-VAL-001").getByRole("button", { name: "Override" })).toHaveCount(0);
+
+  await setSwitch("release_override", "Every report");
+  await openReport(page, "Valuation: Townhouse 4, 14 Wattle Grove, Riverbend");
+  await analyse(page);
+  await expect(panel.getByTestId("finding-VAL-001").getByRole("button", { name: "Override" })).toBeVisible();
+});

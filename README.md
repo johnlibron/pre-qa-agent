@@ -43,6 +43,7 @@ It works for any kind of report. Rules are Markdown files in packs, and a report
 - **Learns from reviewers:** each run is saved. Reviewers mark findings as useful, fixed or wrong, and the Runs page exports every finding and mark as CSV.
 - **Lets you add rules, through a release gate:** write a new rule on the Rules page and try it on a report before saving. It's saved as the same Markdown file as the bundled rules, as a draft. **Publish release** makes the drafts live only if every rule loads, no code or classifier rule catches less on the reports, and the model rule tests pass. Every release is kept, and any earlier one can be rolled back to.
 - **Lets you try fixes:** edit a report's JSON (or copy it to a new one), analyse again and watch the finding clear. Identical requests come back from a cache at no cost.
+- **Has feature switches:** turn the Pre-QA panel, overrides or model choice off, or on only for some report types, from the Switches page, with who changed what.
 - **Lets you pick the model per analysis:** list the models people may choose in `PREQA_MODELS`, and the panel shows a picker next to Analyse. Each request can name its model; the default is `PREQA_MODEL`.
 - **Runs without a key:** with no API key, each LLM rule's rough offline approximation stands in for the model, so the whole pipeline runs locally. Set `PREQA_MODEL` to a free local model through Ollama, or to Claude.
 - **Guards the model's answer:** the reply must fit a schema, the reason comes before the flag, a quote is shown only if it's really in the report, code settles figures, skipped rules are asked again, and every verdict is advisory.
@@ -178,6 +179,7 @@ Load reports through the web app (**New report from this one**), `PUT /reports/{
 | `GET /reports`, `GET/PUT/DELETE /reports/{id}` | List, read, edit or upload, and reset reports. |
 | `GET/POST /reports/{id}/files`, `GET /reports/{id}/files/{file}/content`, `DELETE /reports/{id}/files/{file}` | A report's documents and photos with the text and date stamps read from them; upload (multipart: `file`, `kind`, `attachment` or `caption`); the original; remove. |
 | `GET /reports/{id}/validation` | Whether the report keeps to its type's schema. Analysis of one that doesn't is refused (409) unless it carries a `validation_override` with a name and reason. |
+| `GET /switches`, `PUT /switches/{name}`, `GET /reports/{id}/features` | Feature switches: list, change (`on`, `report_types`, `by`), and which apply to a report. |
 | `GET /rules`, `GET /rules/{id}`, `POST/PUT/DELETE /rules…`, `POST /rules/try` | The live rules (`?view=draft` for the working copy); draft edits; try a draft on a report. |
 | `GET /releases`, `POST /releases/check`, `POST /releases`, `POST /releases/{id}/rollback`, `DELETE /releases/pending` | Rule releases: history and unreleased changes, the gate, publish, roll back, discard. |
 | `POST /runs`, `GET /runs`, `POST /runs/{id}/feedback`, `GET /runs/export.csv` | Saved runs, reviewer marks and the CSV export. |

@@ -40,8 +40,14 @@ export function PreQaPanel({ reportId, onSelect }: Props) {
     refetchOnWindowFocus: true,
   });
   const validation = validationQuery.data;
-  const info = useQuery({ queryKey: ["info"], queryFn: api.info });
-  const models = info.data?.models ?? [];
+  const features = useQuery({
+    queryKey: ["features", reportId],
+    queryFn: () => api.features(reportId),
+    staleTime: 0,
+    refetchOnWindowFocus: true,
+  });
+  const models = features.data?.models ?? [];
+  const switchedOff = features.data?.pre_qa === false;
   const [chosen, setChosen] = useState<string | undefined>();
   const model = chosen ?? savedModel(models);
   function chooseModel(name: string) {
@@ -79,7 +85,7 @@ export function PreQaPanel({ reportId, onSelect }: Props) {
     if (!gate || !blocker) return undefined;
     return {
       current: blocker.override,
-      open: canChange(gate),
+      open: canChange(gate) && gate.can_override,
       reviewer,
       minReason: gate.override_min_reason,
       onSave: (reason) =>
@@ -137,13 +143,19 @@ export function PreQaPanel({ reportId, onSelect }: Props) {
           <Button
             onClick={() => analyse()}
             loading={busy}
-            disabled={invalid || validation === undefined}
+            disabled={invalid || validation === undefined || features.data === undefined || switchedOff}
             title={invalid ? "Fix the validation problems first, or override" : undefined}
           >
             {state.phase === "idle" ? "Analyse" : busy ? "Analysing" : "Analyse again"}
           </Button>
         </div>
-        <Status state={state} />
+        {switchedOff ? (
+          <p className="mt-2 text-sm text-slate-600" data-testid="pre-qa-off">
+            Pre-QA is switched off for this kind of report. It can be turned on from the Switches page.
+          </p>
+        ) : (
+          <Status state={state} />
+        )}
         {state.run?.validation_override && (
           <p className="mt-2 text-xs text-amber-800" data-testid="validation-override">
             Analysed despite {state.run.validation_override.problems.length} validation problems: overridden by{" "}
@@ -151,7 +163,8 @@ export function PreQaPanel({ reportId, onSelect }: Props) {
           </p>
         )}
       </div>
-      {invalid && (
+      {features.error && <ErrorNote error={features.error} />}
+      {invalid && !switchedOff && (
         <ValidationGate
           validation={validation}
           reviewer={reviewer}

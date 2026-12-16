@@ -22,6 +22,7 @@ const gate = (over: Partial<Gate> = {}): Gate => ({
   open: 1,
   released: null,
   override_min_reason: 20,
+  can_override: true,
   ...over,
 });
 

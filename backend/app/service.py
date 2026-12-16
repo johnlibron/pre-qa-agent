@@ -9,16 +9,17 @@ import tempfile
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
+from datetime import UTC, datetime
 from pathlib import Path
 
 from pydantic import BaseModel
 from sqlalchemy import select as sql_select
 from sqlalchemy.orm import sessionmaker
 
-from app import classifier, compiler, documents, engine, gate, releases, validation
+from app import classifier, compiler, documents, engine, gate, releases, switches, validation
 from app import judge as judges
 from app.config import Settings
-from app.db import CachedExtraction, CachedResult, RuleRelease, StoredFile, StoredReport
+from app.db import CachedExtraction, CachedResult, RuleRelease, StoredFile, StoredReport, SwitchState
 from app.judge import PRICES, ClaudeJudge, GeminiJudge, JudgementModel, OfflineJudge, OllamaJudge, cost_usd
 from app.reports import Photo, Report, load_samples
 from app.rules import Bucket, Rule, RuleFileError, file_name, load_rules, parse_rule_file, to_markdown
@@ -318,6 +319,34 @@ class PreQaService:
     def _load_rules(self) -> None:
         self.rules: list[Rule] = load_rules(self.settings.rules_dir, self.settings.custom_rules_dir)
         self.rules_by_id = {r.id: r for r in self.rules}
+
+    # ---------- Feature switches ----------
+
+    def switches(self) -> list[switches.Switch]:
+        with self.sessions() as session:
+            stored = {row.name: row for row in session.scalars(sql_select(SwitchState))}
+        out = []
+        for d in switches.definitions(self.settings).values():
+            row = stored.get(d.name)
+            out.append(
+                switches.Switch(
+                    name=d.name, title=d.title, description=d.description, default=d.default,
+                    on=row.on if row else d.default, report_types=row.report_types if row else None,
+                    changed_by=row.changed_by if row else None, changed_at=row.changed_at if row else None,
+                )
+            )  # fmt: skip
+        return out
+
+    def switch_on(self, name: str, report_type: str | None = None) -> bool:
+        return switches.applies(next(s for s in self.switches() if s.name == name), report_type)
+
+    def set_switch(self, name: str, on: bool, report_types: list[str] | None, by: str) -> switches.Switch:
+        if name not in switches.definitions(self.settings):
+            raise KeyError(name)
+        with self.sessions.begin() as session:
+            session.merge(SwitchState(name=name, on=on, report_types=report_types, changed_by=by,
+                                      changed_at=datetime.now(UTC)))  # fmt: skip
+        return next(s for s in self.switches() if s.name == name)
 
     def judge_for(self, model: str | None) -> JudgementModel:
         """The judge a request asked for, by name; the default when it asked for none."""

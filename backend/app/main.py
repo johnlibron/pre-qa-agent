@@ -16,7 +16,7 @@ from pydantic import BaseModel, Field, StringConstraints, ValidationError
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
-from app import documents, engine, gate, releases, validation
+from app import documents, engine, gate, releases, switches, validation
 from app.compiler import Compiled, CompileError
 from app.config import Settings, settings
 from app.db import Feedback, Override, Release, RuleRelease, Run, RunCheck, ValidationOverride, make_sessionmaker
@@ -287,6 +287,25 @@ class GateOut(BaseModel):
     open: int = Field(description="Blocking findings not yet overridden.")
     released: ReleaseOut | None = None
     override_min_reason: int
+    can_override: bool = Field(True, description="Whether the release-override switch is on for this report.")
+
+
+class SwitchIn(BaseModel):
+    on: bool
+    report_types: list[Annotated[str, StringConstraints(pattern=r"^[a-z0-9_]+$")]] | None = Field(
+        None, min_length=1, description="On only for these report types; leave out for every report."
+    )
+    by: Name
+
+
+class Features(BaseModel):
+    """The switches as they apply to one report, for the panel."""
+
+    report_id: str
+    pre_qa: bool
+    release_override: bool
+    validation_override: bool
+    models: list[str] = Field(description="The models an analysis of this report may choose; the default first.")
 
 
 class AppInfo(BaseModel):
@@ -451,13 +470,24 @@ def create_app(config: Settings = settings, judge: JudgementModel | None = None)
                 f"{report.id} has {len(problems)} validation {'problem' if len(problems) == 1 else 'problems'}: "
                 f"{first}{more}. Fix the report, or override with a reason.",
             )
-        if not config.validation_override:
+        if not service.switch_on("validation_override", report.type):
             raise HTTPException(403, "Overriding validation is switched off: fix the report first.")
         if len(override.reason) < config.override_min_reason:
             raise HTTPException(
                 422, f"Say why it's safe to analyse anyway, in at least {config.override_min_reason} characters."
             )
         return problems
+
+    def switched_on(report: Report) -> Report:
+        if not service.switch_on("pre_qa", report.type):
+            raise HTTPException(403, f"Pre-QA is switched off for {report.type.replace('_', ' ')} reports.")
+        return report
+
+    def model_allowed(report_types: list[str], model: str | None) -> str | None:
+        chosen = model is not None and model != service.judge.name
+        if chosen and not any(service.switch_on("model_choice", t) for t in report_types):
+            raise HTTPException(403, f"Choosing the model is switched off here: leave it out for {service.judge.name}.")
+        return model
 
     @app.get("/up", tags=["meta"])
     def up() -> dict:
@@ -564,9 +594,35 @@ def create_app(config: Settings = settings, judge: JudgementModel | None = None)
             report_id=report_id,
             valid=not problems,
             problems=problems,
-            can_override=config.validation_override,
+            can_override=service.switch_on("validation_override", service.get_report(report_id).type),
             override_min_reason=config.override_min_reason,
         )
+
+    @app.get("/reports/{report_id}/features", tags=["switches"])
+    def features(report_id: str) -> Features:
+        """Which switched parts of the app are on for this report."""
+        kind = report_or_404(report_id).type
+        on = {s.name: switches.applies(s, kind) for s in service.switches()}
+        return Features(
+            report_id=report_id,
+            pre_qa=on["pre_qa"],
+            release_override=on["release_override"],
+            validation_override=on["validation_override"],
+            models=list(service.judges) if on["model_choice"] else [service.judge.name],
+        )
+
+    @app.get("/switches", tags=["switches"])
+    def list_switches() -> list[switches.Switch]:
+        """Every feature switch, as it is now, with who changed it last."""
+        return service.switches()
+
+    @app.put("/switches/{name}", tags=["switches"])
+    def set_switch(name: str, body: SwitchIn) -> switches.Switch:
+        """Turn a switch on or off, for every report or only some report types."""
+        try:
+            return service.set_switch(name, body.on, body.report_types, body.by)
+        except KeyError as error:
+            raise HTTPException(404, f"No switch {name}") from error
 
     @app.get("/rules", tags=["rules"])
     def list_rules(report_type: str | None = None, view: Literal["live", "draft"] = "live") -> list[RuleOut]:
@@ -606,14 +662,15 @@ def create_app(config: Settings = settings, judge: JudgementModel | None = None)
         """Turn a rule written in words into an expression, with the model, and try it on the sample
         reports. Saves nothing: review the expression, then save the rule."""
         try:
-            return service.compile_rule(body.to_rule(), body.model)
+            return service.compile_rule(body.to_rule(), model_allowed(body.applies_to, body.model))
         except CompileError as error:
             raise HTTPException(422, f"The rule couldn't be compiled: {error}") from error
 
     @app.post("/rules/try", tags=["rules"])
     def try_rule(body: TryRule) -> RuleTrial:
         """Run a draft rule against one report without saving it. An LLM rule calls the judge."""
-        return service.try_rule(body.rule.to_rule(), report_or_404(body.report_id), body.model)
+        report = report_or_404(body.report_id)
+        return service.try_rule(body.rule.to_rule(), report, model_allowed([report.type], body.model))
 
     @app.put("/rules/{rule_id}", tags=["rules"])
     def update_rule(rule_id: str, draft: RuleDraft) -> RuleOut:
@@ -688,7 +745,7 @@ def create_app(config: Settings = settings, judge: JudgementModel | None = None)
     @app.post("/evaluations/quick", tags=["evaluation"])
     def quick(body: ReportRef) -> QuickResult:
         """Decide every code and text rule, and list the rules that can't run. No model call."""
-        report = report_or_404(body.report_id)
+        report = switched_on(report_or_404(body.report_id))
         admitted(report, body.validation_override)
         findings, checked = service.quick_checked(report)
         return QuickResult(report_id=report.id, findings=sort_findings(findings), checked=checked)
@@ -696,24 +753,25 @@ def create_app(config: Settings = settings, judge: JudgementModel | None = None)
     @app.post("/evaluations/plan", tags=["evaluation"])
     def plan(body: ReportRef) -> Plan:
         """Which LLM rules apply, split into batches. Calls no model."""
-        return service.plan(report_or_404(body.report_id), body.model)
+        report = switched_on(report_or_404(body.report_id))
+        return service.plan(report, model_allowed([report.type], body.model))
 
     @app.post("/evaluations", tags=["evaluation"])
     def evaluate(body: EvaluateRequest) -> engine.BatchResult:
         """Judge one batch of LLM rules. Identical requests come from the result cache."""
-        report = report_or_404(body.report_id)
+        report = switched_on(report_or_404(body.report_id))
         admitted(report, body.validation_override)
         try:
-            return service.evaluate(report, body.rule_ids, body.model)
+            return service.evaluate(report, body.rule_ids, model_allowed([report.type], body.model))
         except ValueError as error:
             raise HTTPException(422, str(error)) from error
 
     @app.post("/review", tags=["evaluation"])
     def review(body: ReportRef) -> Review:
         """Every check in one call: quick checks, then the LLM batches in parallel."""
-        report = report_or_404(body.report_id)
+        report = switched_on(report_or_404(body.report_id))
         admitted(report, body.validation_override)
-        return service.review(report, model=body.model)
+        return service.review(report, model=model_allowed([report.type], body.model))
 
     @app.post("/review/inline", tags=["evaluation"])
     def review_inline(
@@ -727,15 +785,16 @@ def create_app(config: Settings = settings, judge: JudgementModel | None = None)
         override = None
         if override_by is not None or override_reason is not None:
             override = ValidationOverrideIn(by=override_by or "", reason=override_reason or "")
+        switched_on(report)
         admitted(report, override)
-        return service.review(report, model=model)
+        return service.review(report, model=model_allowed([report.type], model))
 
     # ---------- Runs ----------
 
     @app.post("/runs", tags=["runs"], status_code=201)
     def save_run(body: SaveRun) -> RunOut:
         """Save a finished run. An identical result to the report's last run adds nothing new."""
-        report = report_or_404(body.report_id)
+        report = switched_on(report_or_404(body.report_id))
         problems = admitted(report, body.validation_override)
         findings = sort_findings(body.findings)
         digest = result_hash(findings)
@@ -887,7 +946,12 @@ def create_app(config: Settings = settings, judge: JudgementModel | None = None)
             open=sum(f["rule_id"] not in overrides for f in found),
             released=ReleaseOut(by=run.release.by, released_at=run.release.released_at) if run.release else None,
             override_min_reason=config.override_min_reason,
+            can_override=service.switch_on("release_override", run_type(run)),
         )
+
+    def run_type(run: Run) -> str | None:
+        report = service.get_report(run.report_id)
+        return report.type if report else None
 
     def run_or_404(session, run_id: str) -> Run:
         run = session.get(Run, run_id)
@@ -915,6 +979,8 @@ def create_app(config: Settings = settings, judge: JudgementModel | None = None)
             refuse_if_closed(session, run)
             if body.rule_id not in {f["rule_id"] for f in gate.blockers(run.findings, config.gate_blocks_not_run)}:
                 raise HTTPException(422, f"{body.rule_id} isn't blocking this run, so there's nothing to override.")
+            if not service.switch_on("release_override", run_type(run)):
+                raise HTTPException(403, "Overriding critical findings is switched off: fix the report instead.")
             if len(body.reason) < config.override_min_reason:
                 raise HTTPException(
                     422, f"Say why it's safe to release anyway, in at least {config.override_min_reason} characters."

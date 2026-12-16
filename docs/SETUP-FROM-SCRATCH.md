@@ -350,7 +350,7 @@ environment:
 | `GATE_BLOCKS_NOT_RUN` | `true` | whether a critical check that couldn't run blocks the release |
 | `OVERRIDE_MIN_REASON` | 20 | the shortest reason an override accepts, in characters (release and validation overrides) |
 | `SCHEMAS_DIR` | `backend/app/schemas` | the report schemas checked before analysis |
-| `VALIDATION_OVERRIDE` | `true` | whether a reviewer may analyse a report that breaks its schema, with a reason |
+| `VALIDATION_OVERRIDE` | `true` | whether a reviewer may analyse a report that breaks its schema, with a reason (the default of the `validation_override` switch) |
 | `CLASSIFIER` | `auto` | `auto` (the NLI model if downloaded, else phrases), `nli` or `phrases` |
 | `CLASSIFIER_MODEL_DIR` | `backend/models/nli-deberta-v3-base` | where `make classifier-model` puts the model |
 | `WEB_ORIGINS` | `http://localhost:3200` | CORS origins, comma-separated |

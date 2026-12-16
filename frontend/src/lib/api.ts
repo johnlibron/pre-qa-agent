@@ -262,6 +262,7 @@ export const GateSchema = z.object({
   open: z.number(),
   released: ReleaseSchema.nullable(),
   override_min_reason: z.number(),
+  can_override: z.boolean().default(true),
 });
 export type Gate = z.infer<typeof GateSchema>;
 
@@ -306,6 +307,26 @@ export const ValidationSchema = z.object({
 });
 export type Validation = z.infer<typeof ValidationSchema>;
 export type ValidationOverride = { by: string; reason: string };
+
+export const SwitchSchema = z.object({
+  name: z.string(),
+  title: z.string(),
+  description: z.string(),
+  on: z.boolean(),
+  report_types: z.array(z.string()).nullable(),
+  default: z.boolean(),
+  changed_by: z.string().nullable(),
+  changed_at: z.string().nullable(),
+});
+export type Switch = z.infer<typeof SwitchSchema>;
+export const FeaturesSchema = z.object({
+  report_id: z.string(),
+  pre_qa: z.boolean(),
+  release_override: z.boolean(),
+  validation_override: z.boolean(),
+  models: z.array(z.string()),
+});
+export type Features = z.infer<typeof FeaturesSchema>;
 
 export type FileUpload = { file: File; kind: "document" | "photo"; attachment: string; caption: string };
 
@@ -384,6 +405,10 @@ export const api = {
   compileRule: (req: CompileRequest) => request("/rules/compile", CompiledSchema, post(req)),
   tryRule: (draft: RuleDraft, reportId: string, model?: string) =>
     request("/rules/try", RuleTrialSchema, post({ rule: draft, report_id: reportId, model })),
+  switches: () => request("/switches", z.array(SwitchSchema)),
+  setSwitch: (name: string, body: { on: boolean; report_types: string[] | null; by: string }) =>
+    request(`/switches/${encodeURIComponent(name)}`, SwitchSchema, { method: "PUT", body: JSON.stringify(body) }),
+  features: (reportId: string) => request(`/reports/${encodeURIComponent(reportId)}/features`, FeaturesSchema),
   validation: (reportId: string) => request(`/reports/${encodeURIComponent(reportId)}/validation`, ValidationSchema),
   quick: (reportId: string, override?: ValidationOverride) =>
     request("/evaluations/quick", QuickSchema, post({ report_id: reportId, validation_override: override })),

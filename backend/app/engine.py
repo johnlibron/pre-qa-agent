@@ -186,7 +186,10 @@ def _apply_value_check(
     read = _number(recorded.value)
     if read is None:
         return judgement, False
-    expected = float(expected)
+    try:
+        expected = float(expected)
+    except (TypeError, ValueError):  # the data on file isn't a number (a report analysed past validation)
+        return judgement, False
     if abs(read - expected) <= check.tolerance:
         reason = f"{check.label} as read by {reader} ({read:,.2f}) matches the data on file."
         return judgement.model_copy(update={"flagged": False, "reason": reason}), True

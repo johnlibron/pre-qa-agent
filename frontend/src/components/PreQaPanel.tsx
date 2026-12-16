@@ -108,7 +108,7 @@ export function PreQaPanel({ reportId, onSelect }: Props) {
           <Button
             onClick={() => analyse()}
             loading={busy}
-            disabled={invalid || validation === undefined}
+            disabled={invalid || (validation === undefined && !validationQuery.error)}
             title={invalid ? "Fix the validation problems first, or override" : undefined}
           >
             {state.phase === "idle" ? "Analyse" : busy ? "Analysing" : "Analyse again"}
@@ -117,7 +117,8 @@ export function PreQaPanel({ reportId, onSelect }: Props) {
         <Status state={state} />
         {state.run?.validation_override && (
           <p className="mt-2 text-xs text-amber-800" data-testid="validation-override">
-            Analysed despite {state.run.validation_override.problems.length} validation problems: overridden by{" "}
+            Analysed despite {state.run.validation_override.problems.length} validation problem
+            {state.run.validation_override.problems.length === 1 ? "" : "s"}: overridden by{" "}
             {state.run.validation_override.by}: {state.run.validation_override.reason}
           </p>
         )}

@@ -14,7 +14,7 @@ from pydantic import BaseModel
 from sqlalchemy import select as sql_select
 from sqlalchemy.orm import sessionmaker
 
-from app import classifier, documents, engine
+from app import classifier, compiler, documents, engine
 from app import judge as judges
 from app.config import Settings
 from app.db import CachedExtraction, CachedResult, StoredFile, StoredReport
@@ -335,6 +335,12 @@ class PreQaService:
                 raise RuleReadOnly(f"{rule_id} is a bundled rule and can't be deleted here")
             (self.settings.custom_rules_dir / rule.pack / rule.file).unlink(missing_ok=True)
             self._load_rules()
+
+    def compile_rule(self, draft: Rule) -> compiler.Compiled:
+        """The model's expression for a rule written in words, tried on every report of its type."""
+        reports = [self.prepared(r) for r, _ in self.list_reports()]
+        bundled = [r for r in self.rules if r.source == "bundled"]
+        return compiler.compile_rule(draft, self.judge, reports, bundled, self.classifier)
 
     def try_rule(self, draft: Rule, report: Report) -> RuleTrial:
         """Run a draft rule against one report, as Analyse would, without saving anything."""

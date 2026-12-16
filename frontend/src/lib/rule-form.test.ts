@@ -1,4 +1,4 @@
-import { emptyForm, switchBucket, TEMPLATES, toDraft } from "./rule-form";
+import { emptyForm, isCompiled, switchBucket, TEMPLATES, toDraft } from "./rule-form";
 
 const valid = { ...emptyForm(["expense_claim"]), id: "ACME-001", title: "Big claims", wording: "A big claim." };
 
@@ -35,4 +35,25 @@ test("switching bucket keeps edited expressions but swaps untouched templates", 
   const llm = toDraft(switchBucket(edited, "llm"));
   if (!("draft" in llm)) throw new Error(llm.error);
   expect(llm.draft.when).toBeNull();
+});
+
+test("a compiled expression keeps the hash of its text, and an LLM rule never sends one", () => {
+  const compiled = { ...valid, compiledFrom: "abc123def456", compiledBody: valid.body.trim(), compiledWhen: valid.when };
+  const code = toDraft(compiled);
+  expect("draft" in code && code.draft.compiled_from).toBe("abc123def456");
+  const llm = toDraft({ ...switchBucket(compiled, "llm"), wording: "x" });
+  expect("draft" in llm && llm.draft.compiled_from).toBeNull();
+});
+
+test("an expression the compiler didn't write never claims to be compiled", () => {
+  const compiled = { ...valid, compiledFrom: "abc123def456", compiledBody: valid.body.trim(), compiledWhen: valid.when };
+  const reformatted = toDraft({ ...compiled, when: JSON.stringify(JSON.parse(valid.when)) });
+  expect("draft" in reformatted && reformatted.draft.compiled_from).toBe("abc123def456");
+  const edited = toDraft({ ...compiled, when: '{"present": "$.fields.total_claimed"}' });
+  expect("draft" in edited && edited.draft.compiled_from).toBeNull();
+  const roundTrip = switchBucket(switchBucket(compiled, "llm"), "code");
+  const back = toDraft({ ...roundTrip, when: '{"present": "$.fields.total_claimed"}' });
+  expect("draft" in back && back.draft.compiled_from).toBeNull();
+  expect(isCompiled(compiled)).toBe(true);
+  expect(isCompiled({ ...compiled, when: '{"present": "$.fields.total_claimed"}' })).toBe(false);
 });

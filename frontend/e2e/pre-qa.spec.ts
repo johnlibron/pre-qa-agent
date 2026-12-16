@@ -148,3 +148,14 @@ test("adding a rule: try it on a report, save it, and see it in the next analysi
   await page.getByTestId("rule-ACME-001").getByRole("button", { name: "Delete" }).click();
   await expect(page.getByTestId("rule-ACME-001")).toHaveCount(0);
 });
+
+test("compiling a rule from its text needs a model, and says so", async ({ page }) => {
+  await page.goto("/rules");
+  await page.getByRole("button", { name: "New rule" }).click();
+  const dialog = page.getByRole("dialog", { name: "New rule" });
+  await dialog.getByLabel("Title").fill("Recent sales");
+  await dialog.getByLabel("Property valuation").check();
+  await dialog.getByLabel("Rule body").fill("Flag the valuation when fewer than four comparable sales are listed.");
+  await dialog.getByRole("button", { name: "Compile from the text" }).click();
+  await expect(dialog.getByRole("alert")).toContainText("The rule compiler needs a model");
+});

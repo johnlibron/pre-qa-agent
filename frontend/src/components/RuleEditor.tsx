@@ -1,9 +1,9 @@
 "use client";
 
-import { useState } from "react";
-import { api, type ReportSummary, type RuleDraft, type RuleTrial } from "@/lib/api";
+import { useEffect, useRef, useState } from "react";
+import { api, type Compiled, type ReportSummary, type RuleDraft, type RuleTrial } from "@/lib/api";
 import { BUCKET_LABEL, humanize, usd } from "@/lib/format";
-import { type Bucket, type RuleForm, switchBucket, toDraft } from "@/lib/rule-form";
+import { type Bucket, isCompiled, json, list, type RuleForm, switchBucket, toDraft } from "@/lib/rule-form";
 import { Button } from "./Button";
 import { FindingCard } from "./FindingCard";
 
@@ -29,10 +29,17 @@ const mono = "w-full rounded-md border border-slate-300 p-2 font-mono text-xs";
 
 export function RuleEditor({ title, initial, editingId, reportTypes, packs, reports, onSave, onClose }: Props) {
   const [form, setForm] = useState(initial);
+  const latest = useRef(form);
+  useEffect(() => {
+    latest.current = form;
+  }, [form]);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [trying, setTrying] = useState(false);
   const [trial, setTrial] = useState<RuleTrial | null>(null);
+  const [compiling, setCompiling] = useState(false);
+  const [compiled, setCompiled] = useState<Compiled | null>(null);
+  const stale = isCompiled(form) && form.compiledBody !== form.body.trim();
   const matching = reports.filter((r) => form.appliesTo.includes(r.type));
   const [reportId, setReportId] = useState(matching[0]?.id ?? "");
   const tryOn = matching.some((r) => r.id === reportId) ? reportId : (matching[0]?.id ?? "");
@@ -40,6 +47,7 @@ export function RuleEditor({ title, initial, editingId, reportTypes, packs, repo
   const set = (patch: Partial<RuleForm>) => {
     setForm((f) => ({ ...f, ...patch }));
     setTrial(null);
+    if ("body" in patch || "appliesTo" in patch || "when" in patch) setCompiled(null);
   };
 
   function draftOrError(): RuleDraft | null {
@@ -62,6 +70,48 @@ export function RuleEditor({ title, initial, editingId, reportTypes, packs, repo
       setError((e as Error).message);
     } finally {
       setTrying(false);
+    }
+  }
+
+  async function compile() {
+    setError(null);
+    if (!form.title.trim() || form.body.trim().length < 10 || !form.appliesTo.length) {
+      setError("To compile, give the rule a title, a report type and the check in plain words.");
+      return;
+    }
+    setCompiling(true);
+    try {
+      const tags = list(form.tags);
+      const body = form.body.trim();
+      const sent = { types: form.appliesTo.join(), when: form.when };
+      const result = await api.compileRule({
+        title: form.title.trim(),
+        body,
+        applies_to: form.appliesTo,
+        tags: tags.length ? tags : null,
+        requires: list(form.requires),
+      });
+      if (latest.current.appliesTo.join() !== sent.types || latest.current.when !== sent.when) {
+        setError("The report types or the expression changed while compiling, so the result was dropped. Compile again.");
+        return;
+      }
+      setCompiled(result);
+      if (result.bucket !== "llm") {
+        setForm((f) => ({
+          ...f,
+          bucket: result.bucket,
+          when: json(result.when),
+          wording: f.wording.trim() ? f.wording : result.wording,
+          compiledFrom: result.compiled_from,
+          compiledBody: body,
+          compiledWhen: json(result.when),
+        }));
+        setTrial(null);
+      }
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setCompiling(false);
     }
   }
 
@@ -238,6 +288,43 @@ export function RuleEditor({ title, initial, editingId, reportTypes, packs, repo
             </span>
             <textarea aria-label="Rule body" className={`${mono} h-28`} value={form.body} onChange={(e) => set({ body: e.target.value })} />
           </label>
+
+          <section className="space-y-2 rounded-md border border-violet-200 bg-violet-50/60 p-3" aria-label="Compile the rule">
+            <div className="flex flex-wrap items-center gap-3">
+              <Button variant="secondary" onClick={compile} loading={compiling}>
+                Compile from the text
+              </Button>
+              <span className="text-xs text-slate-600">
+                The model turns the plain words above into a “When to flag” expression, using the report&apos;s real fields. Review it,
+                try it, then save.
+              </span>
+            </div>
+            {stale && (
+              <p className="text-xs font-medium text-amber-800" role="status">
+                The text has changed since the expression was compiled from it. Compile again, or check the expression still matches.
+              </p>
+            )}
+            {compiled && (
+              <div className="space-y-1 text-xs text-slate-700" data-testid="compiled">
+                <p>
+                  <strong>{compiled.model}</strong> read it as a <strong>{BUCKET_LABEL[compiled.bucket]}</strong> rule
+                  {compiled.attempts > 1 && " (its first answer was rejected and sent back)"}: {compiled.explanation}
+                </p>
+                {compiled.bucket === "llm" ? (
+                  <p>It needs a reader, so keep it as an LLM rule and let the model judge it.</p>
+                ) : (
+                  <ul className="list-disc pl-5">
+                    {compiled.trials.map((t) => (
+                      <li key={t.report_id}>
+                        {t.title}: <strong>{humanize(t.status)}</strong>
+                        {t.reason && ` (${t.reason})`}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            )}
+          </section>
 
           <label className="flex items-center gap-2">
             <input type="checkbox" checked={form.disabled} onChange={(e) => set({ disabled: e.target.checked })} />

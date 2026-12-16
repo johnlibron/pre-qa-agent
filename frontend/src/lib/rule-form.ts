@@ -19,9 +19,14 @@ export type RuleForm = {
   offline: string;
   wording: string;
   body: string;
+  /** The hash of the body the expression was compiled from, and that body, to spot later edits. */
+  compiledFrom: string | null;
+  compiledBody: string | null;
+  /** The expression the compiler wrote; the rule counts as compiled only while it's unchanged. */
+  compiledWhen: string | null;
 };
 
-const json = (value: unknown) => JSON.stringify(value, null, 2);
+export const json = (value: unknown) => JSON.stringify(value, null, 2);
 
 /** A working starting point for each bucket, so a new rule runs before anything is changed. */
 export const TEMPLATES: Record<Bucket, { when: string; offline: string; body: string }> = {
@@ -70,6 +75,9 @@ export function emptyForm(appliesTo: string[] = []): RuleForm {
     offline: "",
     wording: "",
     body: TEMPLATES.code.body,
+    compiledFrom: null,
+    compiledBody: null,
+    compiledWhen: null,
   };
 }
 
@@ -93,6 +101,9 @@ export function formFromRule(rule: Rule, offline: unknown = null, copy = false):
     offline: offline ? json(offline) : "",
     wording: rule.wording,
     body: rule.body,
+    compiledFrom: rule.compiled_from,
+    compiledBody: rule.compiled_from && !rule.stale ? rule.body : null,
+    compiledWhen: rule.compiled_from ? json(rule.when) : null,
   };
 }
 
@@ -109,7 +120,7 @@ export function switchBucket(form: RuleForm, bucket: Bucket): RuleForm {
   };
 }
 
-const list = (text: string) =>
+export const list = (text: string) =>
   text
     .split(",")
     .map((s) => s.trim())
@@ -121,6 +132,19 @@ function parseJson(label: string, text: string): unknown {
   } catch (e) {
     throw new Error(`${label} isn't valid JSON: ${(e as Error).message}`);
   }
+}
+
+function sameJson(a: string, b: string): boolean {
+  try {
+    return JSON.stringify(JSON.parse(a)) === JSON.stringify(JSON.parse(b));
+  } catch {
+    return false;
+  }
+}
+
+/** Whether the form's expression is still the one the compiler wrote from the rule's text. */
+export function isCompiled(form: RuleForm): boolean {
+  return form.bucket !== "llm" && form.compiledFrom !== null && form.compiledWhen !== null && sameJson(form.when, form.compiledWhen);
 }
 
 /** The draft the API takes, or an error a person can act on. The API then validates it fully. */
@@ -155,6 +179,7 @@ export function toDraft(form: RuleForm): { draft: RuleDraft } | { error: string 
         offline: isLlm && form.offline.trim() ? (parseJson("Offline approximation", form.offline) as Record<string, unknown>) : null,
         wording: form.wording.trim(),
         body: form.body.trim(),
+        compiled_from: isCompiled(form) ? form.compiledFrom : null,
       },
     };
   } catch (e) {

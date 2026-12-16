@@ -73,6 +73,7 @@ class Rule(BaseModel):
     value_check: ValueCheck | None = None
     offline: Offline | None = None
     disabled: bool = False
+    compiled_from: str | None = Field(None, description="Hash of the body the `when` was compiled from.")
     pack: str = ""
     body: str = ""
     file: str = ""
@@ -103,6 +104,11 @@ class Rule(BaseModel):
     def prose_hash(self) -> str:
         return hashlib.sha256(self.body.encode()).hexdigest()[:12]
 
+    @property
+    def stale(self) -> bool:
+        """The body changed after the expression was compiled from it."""
+        return self.compiled_from is not None and self.compiled_from != self.prose_hash
+
     def applies(self, report_type: str, tags: list[str]) -> bool:
         if self.disabled or report_type not in self.applies_to:
             return False
@@ -115,7 +121,7 @@ class RuleFileError(RuntimeError):
 
 FRONTMATTER_ORDER = [
     "id", "title", "bucket", "severity", "section", "applies_to", "tags", "requires", "disabled",
-    "when", "value_check", "offline", "wording",
+    "when", "compiled_from", "value_check", "offline", "wording",
 ]  # fmt: skip
 
 

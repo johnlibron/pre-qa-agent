@@ -862,6 +862,25 @@ Each is set up at start-up the same way as `PREQA_MODEL`, so a model with no pri
 
 A request names its model with `model`: `POST /evaluations/plan`, `/evaluations`, `/review`, `/rules/try` and `/rules/compile` in the body, `POST /review/inline` as a query parameter. Leave it out for the default. A model that isn't offered answers 422 and lists the ones that are. Each model has its own result-cache entries (the model's name is part of the key), and the panel saves the run under the model it chose. The Rules page (**Try it**, **Compile**) uses the default model.
 
+### A fallback model
+
+`PREQA_FALLBACK_MODEL` names a model to answer when the chosen one can't be reached: its quota is spent, it is rate limited, the network is down, or its key is missing. A free Gemini key runs out of requests within the day, so a local Ollama model is the natural stand-in:
+
+```bash
+PREQA_MODEL=gemini:gemini-3.5-flash-lite
+PREQA_FALLBACK_MODEL=ollama:qwen2.5:7b
+COMPOSE_PROFILES=ollama          # start the ollama service with the stack; `make ollama` pulls the model
+```
+
+- It stands in for every model on offer except `offline` and itself.
+- When the chosen model can't be reached, that call goes to the fallback, and the chosen model then rests for `PREQA_FALLBACK_MINUTES` (10 by default), so later batches don't wait out its retries first. After the rest it is tried again.
+- A batch the fallback answered names it as its `model` and says why in `fallback`. The panel shows a notice, and the run is saved under the fallback's name.
+- Its cost is priced as the fallback (Ollama is free), and its results are cached under the fallback's name, never under the chosen model's.
+- When the fallback can't be reached either, the request answers 503 and names both reasons.
+- `GET /info` gives it as `fallback_model`.
+
+The fallback is a weaker reader than Gemini or Claude (see above), and on a laptop CPU a batch takes minutes, not seconds. It keeps Analyse working; it doesn't make the answers as good.
+
 ## 20. Cost and time
 
 | | Offline | Claude Opus 5.5 |

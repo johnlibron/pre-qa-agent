@@ -19,7 +19,7 @@ from __future__ import annotations
 
 import json
 import time
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any, Protocol
 
 import httpx
@@ -69,6 +69,45 @@ class UnavailableJudge:
         raise JudgeUnavailable(self.reason)
 
 
+class FallbackJudge:
+    """A model with a stand-in for when it can't be reached (PREQA_FALLBACK_MODEL): a spent quota, a rate
+    limit, a network error or a missing key. The stand-in answers that call, and the main model then
+    rests for ``rest_seconds`` so later calls don't wait out its retries first. Results name the model
+    that answered and why, so they are priced, cached and shown as that model's."""
+
+    def __init__(self, main: JudgementModel, fallback: JudgementModel, rest_seconds: float) -> None:
+        self.name = main.name
+        self.main = main
+        self.fallback = fallback
+        self.rest_seconds = rest_seconds
+        self.until = 0.0  # time.monotonic() before which the main model rests
+        self.reason = ""
+
+    def _call(self, method: str, *args):
+        if time.monotonic() >= self.until:
+            try:
+                return getattr(self.main, method)(*args), ""
+            except JudgeUnavailable as error:
+                self.reason = f"{self.main.name} is unavailable: {error}"
+                self.until = time.monotonic() + self.rest_seconds
+        try:
+            return getattr(self.fallback, method)(*args), self.reason
+        except JudgeUnavailable as error:
+            raise JudgeUnavailable(
+                f"{self.reason} The fallback, {self.fallback.name}, is unavailable too: {error}"
+            ) from error
+
+    def judge(self, report: Report, rules: list[Rule]) -> JudgeResult:
+        result, reason = self._call("judge", report, rules)
+        if reason:
+            result = replace(result, model=self.fallback.name, fallback=reason)
+        return result
+
+    def structured(self, system: str, blocks: list[str], schema: type[BaseModel]) -> Structured:
+        result, reason = self._call("structured", system, blocks, schema)
+        return replace(result, model=self.fallback.name) if reason else result
+
+
 class RecordedValue(BaseModel):
     label: str
     value: str
@@ -107,6 +146,7 @@ class JudgeResult:
     usage: Usage = field(default_factory=Usage)
     model: str = ""
     refused: bool = False
+    fallback: str = ""  # why the fallback model answered instead of the one asked; empty when it didn't
 
 
 class JudgementModel(Protocol):

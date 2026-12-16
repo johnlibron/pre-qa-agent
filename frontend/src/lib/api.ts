@@ -207,6 +207,7 @@ export type RuleTrial = z.infer<typeof RuleTrialSchema>;
 export const InfoSchema = z.object({
   model: z.string(),
   models: z.array(z.string()).default([]),
+  fallback_model: z.string().nullable().default(null),
   offline: z.boolean(),
   rules: z.number(),
   llm_rules: z.number(),
@@ -233,6 +234,7 @@ export type Plan = z.infer<typeof PlanSchema>;
 export const BatchSchema = z.object({
   findings: z.array(FindingSchema),
   model: z.string(),
+  fallback: z.string().nullable().default(null),
   input_tokens: z.number(),
   output_tokens: z.number(),
   cache_read_tokens: z.number(),

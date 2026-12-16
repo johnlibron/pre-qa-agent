@@ -15,12 +15,12 @@ from __future__ import annotations
 import hashlib
 import json
 import re
-from typing import Literal
+from typing import Literal, NamedTuple
 
 from pydantic import BaseModel, Field
 
 from app import classifier, expr
-from app.judge import Judgement, JudgementModel, JudgeUnavailable, RecordedValue, Usage
+from app.judge import Judgement, JudgementModel, JudgeUnavailable, RecordedValue, Usage, cost_usd
 from app.reports import Report
 from app.rules import Bucket, Rule
 
@@ -233,6 +233,7 @@ def to_finding(rule: Rule, report: Report, judgement: Judgement, offline: bool =
 class BatchResult(BaseModel):
     findings: list[Finding]
     model: str
+    fallback: str | None = Field(None, description="Why the fallback model answered instead, when it did.")
     input_tokens: int = 0
     output_tokens: int = 0
     cache_read_tokens: int = 0
@@ -241,11 +242,21 @@ class BatchResult(BaseModel):
     cached: bool = False
 
 
-def judge_batch(report: Report, rules: list[Rule], judge: JudgementModel) -> tuple[list[Finding], Usage, str]:
+class Judged(NamedTuple):
+    findings: list[Finding]
+    usage: Usage
+    model: str  # the model that answered: the fallback's name when it stood in
+    cost_usd: float
+    fallback: str = ""  # why the fallback answered, when it did
+
+
+def judge_batch(report: Report, rules: list[Rule], judge: JudgementModel) -> Judged:
     by_id = {r.id: r for r in rules}
     usage = Usage()
     result = judge.judge(report, rules)
     usage.add(result.usage)
+    cost = cost_usd(result.model if result.fallback else judge.name, result.usage)
+    fallback = result.fallback
     model = result.model or judge.name
     got = {j.rule_id: j for j in result.judgements if j.rule_id in by_id}
 
@@ -259,6 +270,9 @@ def judge_batch(report: Report, rules: list[Rule], judge: JudgementModel) -> tup
             unavailable = {rid: str(error) for rid in missing if rid not in got}
             break
         usage.add(retry.usage)
+        cost += cost_usd(retry.model if retry.fallback else judge.name, retry.usage)
+        if retry.fallback and not fallback:
+            fallback, model = retry.fallback, retry.model
         got.update({j.rule_id: j for j in retry.judgements if j.rule_id == rule_id})
 
     findings = []
@@ -271,7 +285,7 @@ def judge_batch(report: Report, rules: list[Rule], judge: JudgementModel) -> tup
         else:
             reason = "The model declined this batch." if result.refused else "The model didn't assess it, twice."
             findings.append(_finding(rule, report, "not_run", reason=f"Not assessed: {reason}"))
-    return findings, usage, model
+    return Judged(findings, usage, model, cost, fallback)
 
 
 # Bump when the shape or wording of findings changes, so cached results from older code aren't replayed.

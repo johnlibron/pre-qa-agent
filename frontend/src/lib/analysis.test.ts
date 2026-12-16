@@ -95,3 +95,17 @@ test("a group's count says how many are still open, counting only findings that 
   ];
   expect(countLabel(critical, blockers)).toBe("1 open, 1 overridden");
 });
+
+test("a batch the fallback answered names it and says why", async () => {
+  const { api } = fakeApi([["EXP-009"], ["EXP-010"]]);
+  const reason = "gemini:flash is unavailable: the daily quota is spent.";
+  api.evaluate.mockImplementation(async (_id: string, ids: string[]) =>
+    batch(ids.map((id) => finding({ rule_id: id, bucket: "llm", status: "passed", decided_by: "model" })), {
+      model: ids[0] === "EXP-010" ? "ollama:qwen2.5:7b" : "gemini:flash",
+      fallback: ids[0] === "EXP-010" ? reason : null,
+    }),
+  );
+  const final = await runAnalysis(api, "EXP-1002", () => {});
+  expect(final.fallback).toBe(reason);
+  expect(api.saveRun).toHaveBeenCalledWith(expect.objectContaining({ model: "ollama:qwen2.5:7b" }));
+});

@@ -62,7 +62,7 @@ def test_a_skipped_rule_is_asked_again_on_its_own(samples):
         JudgeResult([Judgement(rule_id="EXP-009", reason="fine", flagged=False)], Usage(10, 5)),
         JudgeResult([Judgement(rule_id="EXP-010", reason="hmm", flagged=True)], Usage(3, 2)),
     )
-    findings, usage, _ = engine.judge_batch(report, rules, judge)
+    findings, usage, *_ = engine.judge_batch(report, rules, judge)
     assert judge.calls == [["EXP-009", "EXP-010"], ["EXP-010"]]
     assert by_id(findings)["EXP-010"].status == "flagged"
     assert (usage.input_tokens, usage.output_tokens) == (13, 7)
@@ -71,7 +71,7 @@ def test_a_skipped_rule_is_asked_again_on_its_own(samples):
 def test_still_missing_after_retry_is_not_assessed(samples):
     rules = [r for r in RULES if r.id == "EXP-009"]
     judge = ScriptedJudge(JudgeResult([], Usage()), JudgeResult([], Usage()))
-    findings, _, _ = engine.judge_batch(samples["EXP-1001"], rules, judge)
+    findings, *_ = engine.judge_batch(samples["EXP-1001"], rules, judge)
     assert findings[0].status == "not_run"
     assert findings[0].reason.startswith("Not assessed")
 

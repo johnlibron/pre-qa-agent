@@ -46,6 +46,7 @@ It works for any kind of report. Rules are Markdown files in packs, and a report
 - **Knows who a report is for:** a report can name its `client`, and a rule can list the `clients` it applies to, so one client's own requirements (a stricter sales-evidence window, say) run only on that client's reports. Rules that name no client run for everyone.
 - **Has feature switches:** turn the Pre-QA panel, overrides or model choice off, or on only for some report types, from the Switches page, with who changed what.
 - **Lets you pick the model per analysis:** list the models people may choose in `PREQA_MODELS`, and the panel shows a picker next to Analyse. Each request can name its model; the default is `PREQA_MODEL`.
+- **Falls back when a model can't be reached:** set `PREQA_FALLBACK_MODEL` (for example a local Ollama model), and a spent quota or a network error is answered by it instead, with a notice on the panel.
 - **Runs without a key:** with no API key, each LLM rule's rough offline approximation stands in for the model, so the whole pipeline runs locally. Set `PREQA_MODEL` to a free local model through Ollama, or to Claude.
 - **Guards the model's answer:** the reply must fit a schema, the reason comes before the flag, a quote is shown only if it's really in the report, code settles figures, skipped rules are asked again, and every verdict is advisory.
 

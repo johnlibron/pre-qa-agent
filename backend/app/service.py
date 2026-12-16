@@ -24,13 +24,13 @@ from app.db import CachedExtraction, CachedResult, RuleRelease, StoredFile, Stor
 from app.judge import (
     PRICES,
     ClaudeJudge,
+    FallbackJudge,
     GeminiJudge,
     JudgementModel,
     MissingKey,
     OfflineJudge,
     OllamaJudge,
     UnavailableJudge,
-    cost_usd,
 )
 from app.reports import Photo, Report, load_samples
 from app.rules import Bucket, Rule, RuleFileError, file_name, load_rules, parse_rule_file, to_markdown
@@ -153,6 +153,7 @@ class PreQaService:
             except MissingKey as error:  # one optional model without its key mustn't stop the rest
                 extra = UnavailableJudge(spec, str(error))
             self.judges.setdefault(extra.name, extra)
+        self.fallback = self._with_fallback(settings)
         self.classifier = classifier.make_classifier(settings.classifier, settings.classifier_model_dir)
         self._start_releases()
 
@@ -381,6 +382,19 @@ class PreQaService:
             ) from error
         return next(s for s in self.switches() if s.name == name)
 
+    def _with_fallback(self, settings: Settings) -> JudgementModel | None:
+        """Wrap every model but the offline stand-in and the fallback itself with PREQA_FALLBACK_MODEL."""
+        spec = settings.preqa_fallback_model.strip()
+        if not spec:
+            return None
+        fallback = self.judges.get(spec) or make_judge(settings, spec)
+        rest = settings.preqa_fallback_minutes * 60
+        for name, judge in list(self.judges.items()):
+            if name not in ("offline", fallback.name):
+                self.judges[name] = FallbackJudge(judge, fallback, rest)
+        self.judge = self.judges[self.judge.name]
+        return fallback
+
     def judge_for(self, model: str | None) -> JudgementModel:
         """The judge a request asked for, by name; the default when it asked for none."""
         if model is None:
@@ -542,12 +556,12 @@ class PreQaService:
             return RuleTrial(**base, applies=True, finding=not_run[0])
         if rule.bucket != Bucket.LLM:
             return RuleTrial(**base, applies=True, finding=engine.quick_checks(report, runnable, self.classifier)[0])
-        findings, usage, model = engine.judge_batch(report, runnable, judge)
+        judged = engine.judge_batch(report, runnable, judge)
         return RuleTrial(
-            **{**base, "model": model},
+            **{**base, "model": judged.model},
             applies=True,
-            finding=findings[0],
-            cost_usd=round(cost_usd(judge.name, usage), 6),
+            finding=judged.findings[0],
+            cost_usd=round(judged.cost_usd, 6),
         )
 
     # ---------- Evaluation ----------
@@ -591,17 +605,21 @@ class PreQaService:
             if hit:
                 return engine.BatchResult(**{**hit.payload, "cached": True, "cost_usd": 0})
 
-        findings, usage, model = engine.judge_batch(report, rules, judge)
+        judged = engine.judge_batch(report, rules, judge)
+        usage = judged.usage
         result = engine.BatchResult(
-            findings=findings,
-            model=model,
+            findings=judged.findings,
+            model=judged.model,
+            fallback=judged.fallback or None,
             input_tokens=usage.input_tokens,
             output_tokens=usage.output_tokens,
             cache_read_tokens=usage.cache_read_tokens,
             cache_write_tokens=usage.cache_write_tokens,
-            cost_usd=round(cost_usd(judge.name, usage), 6),
+            cost_usd=round(judged.cost_usd, 6),
         )
-        if not any(f.status == "not_run" for f in findings):
+        if judged.fallback:  # cached as the model that answered, never as the one asked
+            key = engine.request_key(report, rules, judged.model)
+        if not any(f.status == "not_run" for f in judged.findings):
             with self.sessions.begin() as session:
                 if not session.get(CachedResult, key):
                     session.add(CachedResult(key=key, payload=result.model_dump(mode="json")))

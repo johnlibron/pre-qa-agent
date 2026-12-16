@@ -9,6 +9,7 @@ export type AnalysisState = {
   batchesDone: number;
   batchesTotal: number;
   model: string | null;
+  fallback: string | null; // why the fallback model answered a batch, when it did
   inputTokens: number;
   outputTokens: number;
   costUsd: number;
@@ -25,6 +26,7 @@ export const IDLE: AnalysisState = {
   batchesDone: 0,
   batchesTotal: 0,
   model: null,
+  fallback: null,
   inputTokens: 0,
   outputTokens: 0,
   costUsd: 0,
@@ -105,7 +107,9 @@ export async function runAnalysis(
         findings: sortFindings([...state.findings, ...batch.findings]),
         pending: state.pending.filter((id) => !ruleIds.includes(id)),
         batchesDone: state.batchesDone + 1,
-        model: batch.model,
+        // once the fallback has answered, the run is saved under its name
+        model: state.fallback && !batch.fallback ? state.model : batch.model,
+        fallback: batch.fallback ?? state.fallback,
         inputTokens: state.inputTokens + batch.input_tokens,
         outputTokens: state.outputTokens + batch.output_tokens,
         costUsd: state.costUsd + batch.cost_usd,

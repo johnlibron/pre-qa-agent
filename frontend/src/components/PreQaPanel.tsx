@@ -281,6 +281,11 @@ function Status({ state }: { state: AnalysisState }) {
           {state.run?.duplicate && " · same result as the last run"}
         </p>
       )}
+      {state.fallback && (
+        <p role="status" className="rounded bg-amber-50 px-2 py-1 text-amber-900">
+          Answered by the fallback model, <span className="font-mono">{state.model}</span>. {state.fallback}
+        </p>
+      )}
     </div>
   );
 }

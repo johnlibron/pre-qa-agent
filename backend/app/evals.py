@@ -162,7 +162,7 @@ def evaluate(
                 if not_run:
                     raise ValueError(f"{rule.id} case {case.name!r} can't run: {not_run[0].reason}")
                 try:
-                    findings, used, _ = engine.judge_batch(report, [rule], judge)
+                    findings, used, *_ = engine.judge_batch(report, [rule], judge)
                     usage.add(used)
                     if findings[0].status == "not_run" and UNAVAILABLE in findings[0].reason:
                         raise JudgeUnavailable(findings[0].reason.split(UNAVAILABLE, 1)[1].strip())

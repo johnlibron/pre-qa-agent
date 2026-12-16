@@ -330,6 +330,8 @@ environment:
 | `API_PORT`, `WEB_PORT` | 8200, 3200 | host ports for Docker and `make api`/`make web` |
 | `PREQA_MODEL` | `offline` | `offline`, `ollama:<model>`, `gemini:<model>`, `claude-opus-5-5`, `claude-sonnet-5-5` or `claude-haiku-5-5` |
 | `PREQA_MODELS` | – | other models a request may choose, comma-separated (the panel shows a picker) |
+| `PREQA_FALLBACK_MODEL` | – | a model to answer when the chosen one can't be reached, e.g. `ollama:qwen2.5:7b` |
+| `PREQA_FALLBACK_MINUTES` | `10` | how long the chosen model rests after it couldn't be reached |
 | `ANTHROPIC_API_KEY` | – | needed for any Claude model |
 | `PREQA_EFFORT` | `medium` | how hard Claude thinks: `low` to `max` |
 | `OLLAMA_URL` | `http://localhost:11434` (Docker: `http://ollama:11434`) | where Ollama listens, for `PREQA_MODEL=ollama:<model>` |

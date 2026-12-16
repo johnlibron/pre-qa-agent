@@ -315,6 +315,7 @@ class Features(BaseModel):
 class AppInfo(BaseModel):
     model: str
     models: list[str] = Field(description="Every model a request may choose; the first is the default.")
+    fallback_model: str | None = Field(None, description="Answers when the chosen model can't be reached.")
     offline: bool
     rules: int
     llm_rules: int
@@ -510,6 +511,7 @@ def create_app(config: Settings = settings, judge: JudgementModel | None = None)
         return AppInfo(
             model=service.judge.name,
             models=list(service.judges),
+            fallback_model=service.fallback.name if service.fallback else None,
             offline=service.judge.name == "offline",
             rules=len(service.rules),
             llm_rules=sum(r.bucket == "llm" for r in service.rules),

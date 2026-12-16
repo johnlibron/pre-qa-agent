@@ -36,6 +36,7 @@ export const batch = (findings: Finding[], overrides: Partial<Batch> = {}): Batc
   cache_write_tokens: 0,
   cost_usd: 0.001,
   cached: false,
+  fallback: null,
   ...overrides,
 });
 

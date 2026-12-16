@@ -633,17 +633,18 @@ curl -s -X DELETE localhost:8200/rules/ACME-001
 
 A saved rule is an ordinary rule file. Commit the folder to version control and point `RULES_DIR` at it, and it becomes a bundled pack.
 
-## 19. Offline stand-in or Claude
+## 19. Offline stand-in, a local model, Gemini or Claude
 
-| | Offline stand-in (`PREQA_MODEL=offline`) | Claude (`PREQA_MODEL=claude-opus-5-5`) |
-|---|---|---|
-| Needs | nothing | `ANTHROPIC_API_KEY` |
-| Decides LLM rules by | each rule's `offline` expression: a rough approximation in code | reading the report and the rule's body |
-| Rules without `offline` | pass, with the reason "No offline approximation; a model would judge this rule." | judged normally |
-| Card badge | **LLM rule · offline** (grey) | **LLM judgement** (purple) |
-| `decided_by` | `offline`, `offline+code` | `model`, `model+code` |
-| Value check reason | "as read by the offline stand-in" | "as read by the model" |
-| Cost | $0 | per token (section 20) |
+| | Offline stand-in (`offline`) | Local model (`ollama:qwen2.5:7b`) | Gemini (`gemini:gemini-3.8-flash`) | Claude (`claude-opus-5-5`) |
+|---|---|---|---|---|
+| Needs | nothing | `make ollama` once (Docker; ~4.7 GB model) | `GEMINI_API_KEY` from Google AI Studio | `ANTHROPIC_API_KEY` |
+| Decides LLM rules by | each rule's `offline` expression: a rough approximation in code | an open model reading the report and the rule's body | Gemini reading them | Claude reading them |
+| Rules without `offline` | pass, with the reason "No offline approximation; a model would judge this rule." | judged normally | judged normally | judged normally |
+| Card badge | **LLM rule · offline** (grey) | **LLM judgement** (purple) | **LLM judgement** (purple) | **LLM judgement** (purple) |
+| `decided_by` | `offline`, `offline+code` | `model`, `model+code` | `model`, `model+code` | `model`, `model+code` |
+| Speed | instant | 151 s for a batch of three rules on a 12-core CPU with no GPU; seconds with a GPU | seconds per batch | seconds per batch |
+| Cost | $0 | $0: it runs on your machine, and nothing leaves it | $0 on the free tier (rate limited; Google may use the prompts) | per token (section 20) |
+| The answer is held to the schema by | – | Ollama's `format` | `responseJsonSchema` | structured output |
 
 The stand-in exists so the whole pipeline (batches, retries, value checks, caching, saving, marks) runs on any machine and in CI without a key. **It isn't a model.** VAL-010's offline approximation looks for words like *crack* and *damp* near *"no significant risks"*. Claude reads the report and would also notice a defect described in other words. The header shows which judge is active, and the How it works page warns when no model is configured.
 
@@ -656,6 +657,22 @@ PREQA_EFFORT=medium             # optional: low | medium | high | xhigh | max
 ```
 
 The service refuses to start with a model that has no price row, so a run is never reported as free by mistake.
+
+**A free local model.** `ollama:<model>` sends the same request to an open model served by [Ollama](https://ollama.com): the same system prompt, the report block and the rules block, with Ollama's `format` set to the answer's JSON schema so the reply has to fit it, and temperature 0. `OLLAMA_NUM_CTX` (16384 by default) must hold the whole report, because Ollama's own default context is small and would cut it off silently. A reply that doesn't parse counts as no answer, so each rule is asked again on its own. Docker runs Ollama for you:
+
+```bash
+make ollama                      # starts the ollama service and pulls qwen2.5:7b (OLLAMA_MODEL=... for another)
+```
+
+```bash
+# .env
+PREQA_MODEL=ollama:qwen2.5:7b
+COMPOSE_PROFILES=ollama          # so `make up` starts the ollama service too
+```
+
+**Gemini.** `gemini:<model>` calls the Gemini API's `generateContent` with the key in an `x-goog-api-key` header, the system prompt as `systemInstruction`, the two blocks as parts, temperature 0 and `responseJsonSchema` set to the answer schema (with every `$ref` expanded). A rate limit (429) answers 503 with "wait a minute and Analyse again"; a bad key answers 503 with Google's message; a blocked prompt counts as a declined batch. The free tier costs nothing, so runs show $0. If your project is billed, set `GEMINI_PRICE_IN` and `GEMINI_PRICE_OUT` (US$ per million tokens) so the cost shown is right.
+
+A 7B model is a weaker reader than Claude: it misses more and invents more. The guardrails matter more with it. Quotes that aren't really in the report are dropped, value checks let code settle figures, and every flag stays advisory. If Ollama is down, Analyse answers 503 with the reason, for example "Can't reach Ollama at http://ollama:11434".
 
 ## 20. Cost and time
 

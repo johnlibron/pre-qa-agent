@@ -200,6 +200,13 @@ def to_finding(rule: Rule, report: Report, judgement: Judgement, offline: bool =
     judgement, by_code = _apply_value_check(rule, report, judgement, reader)
     judged_by = "offline" if offline else "model"
     page = judgement.page if judgement.page and 1 <= judgement.page <= len(report.sections) else None
+    if judgement.evidence and not report.contains_quote(judgement.evidence):
+        # A guardrail against invented quotes: only text that is really in the report is shown as evidence.
+        judgement = judgement.model_copy(update={
+            "evidence": "",
+            "reason": f"{judgement.reason} (The quote {reader} gave isn't in the report, so it isn't shown.)",
+        })  # fmt: skip
+        page = None
     return _finding(
         rule,
         report,
@@ -248,7 +255,7 @@ def judge_batch(report: Report, rules: list[Rule], judge: JudgementModel) -> tup
 
 
 # Bump when the shape or wording of findings changes, so cached results from older code aren't replayed.
-FINDINGS_VERSION = 3
+FINDINGS_VERSION = 4
 
 
 def request_key(report: Report, rules: list[Rule], model: str) -> str:

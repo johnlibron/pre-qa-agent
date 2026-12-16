@@ -3,6 +3,7 @@
 import type { Finding, Mark } from "@/lib/api";
 import { BUCKET_LABEL, classifierLabel, DECIDED_BY, isOffline } from "@/lib/format";
 import { Badge, BUCKET_TONE } from "./Badge";
+import { OverrideControl, type OverrideProps } from "./OverrideControl";
 
 const MARKS: { mark: Mark; label: string }[] = [
   { mark: "useful", label: "Useful" },
@@ -15,16 +16,26 @@ type Props = {
   onSelect?: (finding: Finding) => void;
   mark?: Mark;
   onMark?: (finding: Finding, mark: Mark) => void;
+  /** Set when this finding blocks the release of a saved run. */
+  override?: OverrideProps;
 };
 
-export function FindingCard({ finding, onSelect, mark, onMark }: Props) {
-  const tone = finding.status !== "flagged" ? "border-slate-200" : finding.severity === "critical" ? "border-l-red-600" : "border-l-amber-500";
+export function FindingCard({ finding, onSelect, mark, onMark, override }: Props) {
+  const overridden = Boolean(override?.current);
+  const tone = overridden
+    ? "border-l-slate-300 bg-slate-50"
+    : finding.status !== "flagged"
+      ? "border-slate-200"
+      : finding.severity === "critical"
+        ? "border-l-red-600"
+        : "border-l-amber-500";
   const clickable = Boolean(onSelect && finding.page);
   return (
     <li
-      className={`rounded-md border border-slate-200 border-l-4 bg-white p-3 text-sm shadow-xs ${tone}`}
+      className={`rounded-md border border-slate-200 border-l-4 p-3 text-sm shadow-xs ${overridden ? "" : "bg-white"} ${tone}`}
       data-testid={`finding-${finding.rule_id}`}
       data-status={finding.status}
+      data-overridden={overridden || undefined}
     >
       <button
         type="button"
@@ -41,8 +52,9 @@ export function FindingCard({ finding, onSelect, mark, onMark }: Props) {
           ) : (
             <Badge tone={BUCKET_TONE[finding.bucket]}>{BUCKET_LABEL[finding.bucket]}</Badge>
           )}
+          {overridden && <Badge tone="amber">Overridden</Badge>}
         </div>
-        <p className="font-medium text-slate-900">{finding.message}</p>
+        <p className={`font-medium ${overridden ? "text-slate-500" : "text-slate-900"}`}>{finding.message}</p>
         {finding.reason && finding.reason !== finding.message && (
           <p className="mt-1 text-slate-600">{finding.reason}</p>
         )}
@@ -86,6 +98,7 @@ export function FindingCard({ finding, onSelect, mark, onMark }: Props) {
           ))}
         </div>
       )}
+      {override && <OverrideControl ruleId={finding.rule_id} {...override} />}
     </li>
   );
 }

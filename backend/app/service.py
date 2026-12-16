@@ -14,7 +14,7 @@ from pydantic import BaseModel
 from sqlalchemy import select as sql_select
 from sqlalchemy.orm import sessionmaker
 
-from app import classifier, compiler, documents, engine
+from app import classifier, compiler, documents, engine, gate
 from app import judge as judges
 from app.config import Settings
 from app.db import CachedExtraction, CachedResult, StoredFile, StoredReport
@@ -282,6 +282,9 @@ class PreQaService:
                 attachments[name] = "\n\n".join(i.text for i in infos if i.text)
         return report.model_copy(update={"attachments": attachments, "photos": photos})
 
+    def checked(self, report: Report) -> gate.Checked:
+        return gate.checked(self.prepared(report), self.rules)
+
     def warm(self) -> None:
         """Read every sample's files once, so the first Analyse doesn't wait for OCR."""
         for report in self.samples.values():
@@ -367,6 +370,12 @@ class PreQaService:
     def quick(self, report: Report) -> list[engine.Finding]:
         """Code and text rules, plus every rule that can't run. No model call."""
         return self._quick(self.prepared(report))
+
+    def quick_checked(self, report: Report) -> tuple[list[engine.Finding], gate.Checked]:
+        """The quick findings and what they were worked out from, read from the report once."""
+        prepared = self.prepared(report)
+        checked = gate.checked(prepared, self.rules)
+        return self._quick(prepared), checked
 
     def plan(self, report: Report) -> Plan:
         return self._plan(self.prepared(report))

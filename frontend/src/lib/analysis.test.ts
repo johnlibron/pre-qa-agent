@@ -1,10 +1,12 @@
-import { groupFindings, runAnalysis, sortFindings, type AnalysisState } from "./analysis";
+import { countLabel, groupFindings, runAnalysis, sortFindings, type AnalysisState } from "./analysis";
 import { batch, finding, plan, run } from "@/test/fixtures";
+
+const CHECKED = { report: "r-hash", rules: "u-hash" };
 
 function fakeApi(batches: string[][]) {
   const calls: string[][] = [];
   const api = {
-    quick: jest.fn().mockResolvedValue({ report_id: "EXP-1002", findings: [finding()] }),
+    quick: jest.fn().mockResolvedValue({ report_id: "EXP-1002", findings: [finding()], checked: CHECKED }),
     plan: jest.fn().mockResolvedValue(plan(batches)),
     evaluate: jest.fn(async (_id: string, ids: string[]) => {
       calls.push(ids);
@@ -33,7 +35,7 @@ test("quick cards first, then the first batch alone, then the rest in parallel, 
   expect(final.batchesDone).toBe(4);
   expect(final.inputTokens).toBe(400);
   expect(final.cachedBatches).toBe(1);
-  expect(api.saveRun).toHaveBeenCalledWith(expect.objectContaining({ report_id: "EXP-1002", input_tokens: 400 }));
+  expect(api.saveRun).toHaveBeenCalledWith(expect.objectContaining({ report_id: "EXP-1002", input_tokens: 400, checked: CHECKED }));
   expect(final.run?.id).toBe("run-1");
 });
 
@@ -63,4 +65,22 @@ test("findings sort flagged critical first, could-not-run before passed", () => 
   expect(sorted.map((f) => f.rule_id)).toEqual(["A-001", "A-004", "A-002", "A-003"]);
   const groups = groupFindings(sorted);
   expect([groups.critical.length, groups.warning.length, groups.notRun.length, groups.passed.length]).toEqual([1, 1, 1, 1]);
+});
+
+test("a group's count says how many are still open, counting only findings that block", () => {
+  const override = { rule_id: "VAL-008", by: "Sam", reason: "Checked by phone.", created_at: "2026-12-16T01:00:00Z" };
+  const notRun = [
+    finding({ rule_id: "VAL-008", severity: "critical", status: "not_run" }),
+    finding({ rule_id: "VAL-010", severity: "warning", status: "not_run" }),
+  ];
+  const blocker = { title: "", message: "", status: "not_run" };
+  expect(countLabel(notRun, [])).toBe("2");
+  expect(countLabel(notRun, [{ ...blocker, rule_id: "VAL-008", override: null }])).toBe("2");
+  expect(countLabel(notRun, [{ ...blocker, rule_id: "VAL-008", override }])).toBe("0 open, 1 overridden, 1 not blocking");
+  const critical = [finding({ rule_id: "A", severity: "critical" }), finding({ rule_id: "B", severity: "critical" })];
+  const blockers = [
+    { ...blocker, rule_id: "A", override: null },
+    { ...blocker, rule_id: "B", override: { ...override, rule_id: "B" } },
+  ];
+  expect(countLabel(critical, blockers)).toBe("1 open, 1 overridden");
 });

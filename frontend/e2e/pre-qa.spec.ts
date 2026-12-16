@@ -159,3 +159,36 @@ test("compiling a rule from its text needs a model, and says so", async ({ page 
   await dialog.getByRole("button", { name: "Compile from the text" }).click();
   await expect(dialog.getByRole("alert")).toContainText("The rule compiler needs a model");
 });
+
+test("critical findings block the release until each is overridden with a reason", async ({ page }) => {
+  await openReport(page, "Forklift collision in Warehouse 3");
+  await analyse(page);
+  const panel = page.getByRole("complementary", { name: "Pre-QA review" });
+  const gate = panel.getByRole("region", { name: "Release gate" });
+  await expect(gate).toHaveAttribute("data-state", "blocked");
+  await expect(gate).toContainText("Blocked: 4 critical findings to fix or override.");
+  await gate.getByRole("textbox", { name: "Your name" }).fill("Sam Reviewer");
+  await expect(gate.getByRole("button", { name: "Release" })).toBeDisabled();
+
+  for (const ruleId of ["INC-001", "INC-003", "INC-006", "INC-008"]) {
+    const card = panel.getByTestId(`finding-${ruleId}`);
+    await card.getByRole("button", { name: "Override" }).click();
+    await card
+      .getByRole("textbox", { name: /safe to release anyway/ })
+      .fill("Checked with the site manager; recorded on file.");
+    await card.getByRole("button", { name: "Save override" }).click();
+    await expect(card.getByTestId(`override-${ruleId}`)).toContainText("Overridden by Sam Reviewer");
+    await expect(card).toHaveAttribute("data-overridden", "true");
+  }
+  await expect(gate).toHaveAttribute("data-state", "ready");
+  await expect(panel.getByRole("heading", { name: /Critical/ })).toContainText("0 open, 4 overridden");
+  await gate.getByRole("button", { name: "Release" }).click();
+  await expect(gate).toHaveAttribute("data-state", "released");
+  await expect(gate).toContainText("Released by Sam Reviewer");
+  await expect(panel.getByRole("button", { name: "Override" })).toHaveCount(0);
+
+  await page.getByRole("link", { name: "Runs" }).click();
+  await expect(page.getByRole("row", { name: /Forklift collision/ })).toContainText(
+    "Released by Sam Reviewer · 4 overrides",
+  );
+});

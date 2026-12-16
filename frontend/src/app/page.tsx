@@ -34,6 +34,7 @@ export default function ReviewPage() {
   async function save(report: Report) {
     const saved = await api.saveReport(report);
     await queryClient.invalidateQueries({ queryKey: ["reports"] });
+    await queryClient.invalidateQueries({ queryKey: ["gate"] });
     queryClient.setQueryData(["report", saved.report.id], saved);
     select(saved.report.id);
   }
@@ -42,6 +43,7 @@ export default function ReviewPage() {
     await api.resetReport(id);
     await queryClient.invalidateQueries({ queryKey: ["reports"] });
     await queryClient.invalidateQueries({ queryKey: ["report", id] });
+    await queryClient.invalidateQueries({ queryKey: ["gate"] });
     if (detail.data?.source === "uploaded") setChosen(null);
   }
 

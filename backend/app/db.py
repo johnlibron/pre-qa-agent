@@ -4,7 +4,7 @@ import uuid
 from datetime import UTC, datetime
 from pathlib import Path
 
-from sqlalchemy import JSON, ForeignKey, String, create_engine
+from sqlalchemy import JSON, ForeignKey, String, UniqueConstraint, create_engine
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship, sessionmaker
 
 
@@ -52,6 +52,10 @@ class Run(Base):
     feedback: Mapped[list["Feedback"]] = relationship(
         back_populates="run", order_by="Feedback.created_at", lazy="selectin"
     )
+    overrides: Mapped[list["Override"]] = relationship(
+        back_populates="run", order_by="Override.created_at", lazy="selectin"
+    )
+    release: Mapped["Release | None"] = relationship(back_populates="run", lazy="selectin")
 
 
 class Feedback(Base):
@@ -65,6 +69,45 @@ class Feedback(Base):
     note: Mapped[str | None] = mapped_column(String(500))
 
     run: Mapped[Run] = relationship(back_populates="feedback")
+
+
+class RunCheck(Base):
+    """What a run's findings were worked out from, as hashes, so the gate can tell if it changed since:
+    the report as the checks saw it (its files' text and photos included) and the rules for its type."""
+
+    __tablename__ = "run_checks"
+
+    run_id: Mapped[str] = mapped_column(ForeignKey("runs.id"), primary_key=True)
+    report_hash: Mapped[str] = mapped_column(String(64))
+    rules_hash: Mapped[str] = mapped_column(String(64))
+
+
+class Override(Base):
+    """A reviewer's decision to release a report despite one blocking finding, with the reason."""
+
+    __tablename__ = "overrides"
+    __table_args__ = (UniqueConstraint("run_id", "rule_id"),)
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_id)
+    run_id: Mapped[str] = mapped_column(ForeignKey("runs.id"), index=True)
+    rule_id: Mapped[str] = mapped_column(String(20))
+    by: Mapped[str] = mapped_column(String(80))
+    reason: Mapped[str] = mapped_column(String(1000))
+    created_at: Mapped[datetime] = mapped_column(default=_now)
+
+    run: Mapped[Run] = relationship(back_populates="overrides")
+
+
+class Release(Base):
+    """The run a report was released on: once written, the run's gate is closed for good."""
+
+    __tablename__ = "releases"
+
+    run_id: Mapped[str] = mapped_column(ForeignKey("runs.id"), primary_key=True)
+    by: Mapped[str] = mapped_column(String(80))
+    released_at: Mapped[datetime] = mapped_column(default=_now)
+
+    run: Mapped[Run] = relationship(back_populates="release")
 
 
 class CachedResult(Base):

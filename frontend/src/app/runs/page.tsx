@@ -16,8 +16,9 @@ export default function RunsPage() {
         <div>
           <h1 className="text-xl font-semibold">Runs</h1>
           <p className="mt-1 text-sm text-slate-600">
-            Every Analyse is saved with what the reviewer saw. Marks on findings ({marks.length} so far, {wrong} “wrong”) are the
-            data for tuning rules and prompts. An identical result to the report&apos;s previous run isn&apos;t saved twice.
+            Every Analyse is saved with what the reviewer saw. Marks on findings ({marks.length} so far, {wrong}{" "}
+            “wrong”) are the data for tuning rules and prompts. An identical result to the report&apos;s previous run
+            isn&apos;t saved twice.
           </p>
         </div>
         <a
@@ -28,7 +29,9 @@ export default function RunsPage() {
         </a>
       </header>
       {runs.error && <ErrorNote error={runs.error} />}
-      {runs.data?.length === 0 && <p className="text-sm text-slate-500">No runs yet. Open a report and press Analyse.</p>}
+      {runs.data?.length === 0 && (
+        <p className="text-sm text-slate-500">No runs yet. Open a report and press Analyse.</p>
+      )}
       {runs.data && runs.data.length > 0 && (
         <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white shadow-sm">
           <table className="w-full text-sm">
@@ -44,6 +47,7 @@ export default function RunsPage() {
                 <th className="px-3 py-2 text-right font-medium">Time</th>
                 <th className="px-3 py-2 text-right font-medium">Cost</th>
                 <th className="px-3 py-2 font-medium">Marks</th>
+                <th className="px-3 py-2 font-medium">Release</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
@@ -62,6 +66,11 @@ export default function RunsPage() {
                   <td className="px-3 py-2 text-right tabular-nums">{usd(run.cost_usd)}</td>
                   <td className="px-3 py-2 text-xs text-slate-600">
                     {run.feedback.map((f) => `${f.rule_id} ${f.mark}`).join(", ") || "—"}
+                  </td>
+                  <td className="px-3 py-2 text-xs text-slate-600">
+                    {run.released ? `Released by ${run.released.by}` : "—"}
+                    {run.overrides.length > 0 &&
+                      ` · ${run.overrides.length} override${run.overrides.length === 1 ? "" : "s"}`}
                   </td>
                 </tr>
               ))}

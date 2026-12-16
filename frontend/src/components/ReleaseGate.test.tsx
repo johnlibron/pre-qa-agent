@@ -1,0 +1,141 @@
+import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import type { Gate } from "@/lib/api";
+import { finding } from "@/test/fixtures";
+import { FindingCard } from "./FindingCard";
+import { ReleaseGate } from "./ReleaseGate";
+
+const gate = (over: Partial<Gate> = {}): Gate => ({
+  run_id: "run-1",
+  report_id: "EXP-1002",
+  state: "blocked",
+  reason: "",
+  blockers: [
+    {
+      rule_id: "EXP-001",
+      title: "t",
+      message: "m",
+      status: "flagged",
+      override: null,
+    },
+  ],
+  open: 1,
+  released: null,
+  override_min_reason: 20,
+  ...over,
+});
+
+test("a blocked gate says how many findings hold it and won't release", () => {
+  render(<ReleaseGate gate={gate()} reviewer="Sam Reviewer" onReviewer={jest.fn()} onRelease={jest.fn()} />);
+  expect(screen.getByText("Blocked: 1 critical finding to fix or override.")).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Release" })).toBeDisabled();
+});
+
+test("a ready gate releases once a name is given, and shows the API's refusal", async () => {
+  const onRelease = jest.fn().mockRejectedValue(new Error("A newer analysis of this report exists."));
+  const { rerender } = render(
+    <ReleaseGate gate={gate({ state: "ready", open: 0 })} reviewer="" onReviewer={jest.fn()} onRelease={onRelease} />,
+  );
+  expect(screen.getByRole("button", { name: "Release" })).toBeDisabled();
+  rerender(
+    <ReleaseGate
+      gate={gate({ state: "ready", open: 0 })}
+      reviewer="Sam"
+      onReviewer={jest.fn()}
+      onRelease={onRelease}
+    />,
+  );
+  await userEvent.click(screen.getByRole("button", { name: "Release" }));
+  expect(onRelease).toHaveBeenCalled();
+  expect(await screen.findByRole("alert")).toHaveTextContent("A newer analysis");
+});
+
+test("released and stale gates take no more changes", () => {
+  const { rerender } = render(
+    <ReleaseGate
+      gate={gate({
+        state: "released",
+        released: { by: "Sam", released_at: "2026-12-16T01:00:00Z" },
+      })}
+      reviewer="Sam"
+      onReviewer={jest.fn()}
+      onRelease={jest.fn()}
+    />,
+  );
+  expect(screen.getByText("Released by Sam")).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Release" })).not.toBeInTheDocument();
+  rerender(
+    <ReleaseGate
+      gate={gate({
+        state: "stale",
+        reason: "The report changed after this run. Analyse again.",
+      })}
+      reviewer="Sam"
+      onReviewer={jest.fn()}
+      onRelease={jest.fn()}
+    />,
+  );
+  expect(screen.getByText(/The report changed after this run/)).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Release" })).not.toBeInTheDocument();
+});
+
+test("a blocking finding is overridden with a reason long enough, signed by the reviewer", async () => {
+  const onSave = jest.fn().mockResolvedValue(undefined);
+  const props = {
+    current: null,
+    open: true,
+    reviewer: "Sam Reviewer",
+    minReason: 20,
+    onSave,
+    onWithdraw: jest.fn(),
+  };
+  render(<FindingCard finding={finding({ severity: "critical" })} override={props} />);
+  await userEvent.click(screen.getByRole("button", { name: "Override" }));
+  const save = screen.getByRole("button", { name: "Save override" });
+  await userEvent.type(screen.getByRole("textbox", { name: /safe to release anyway/ }), "too short");
+  expect(save).toBeDisabled();
+  await userEvent.type(screen.getByRole("textbox"), ", but the manager signed it off");
+  expect(screen.getByText("Signed as Sam Reviewer.")).toBeInTheDocument();
+  await userEvent.click(save);
+  expect(onSave).toHaveBeenCalledWith("too short, but the manager signed it off");
+});
+
+test("an override shows who made it and can be withdrawn while the gate is open", async () => {
+  const onWithdraw = jest.fn().mockResolvedValue(undefined);
+  const current = {
+    rule_id: "EXP-001",
+    by: "Sam",
+    reason: "Signed off by phone.",
+    created_at: "2026-12-16T01:00:00Z",
+  };
+  const props = {
+    current,
+    open: true,
+    reviewer: "Sam",
+    minReason: 20,
+    onSave: jest.fn(),
+    onWithdraw,
+  };
+  const { rerender } = render(<FindingCard finding={finding()} override={props} />);
+  expect(screen.getByText(/Overridden by Sam:/)).toBeInTheDocument();
+  await userEvent.click(screen.getByRole("button", { name: "Withdraw override" }));
+  expect(onWithdraw).toHaveBeenCalled();
+  rerender(<FindingCard finding={finding()} override={{ ...props, open: false }} />);
+  expect(screen.queryByRole("button", { name: "Withdraw override" })).not.toBeInTheDocument();
+});
+
+test("an overridden finding is greyed out with an Overridden badge", () => {
+  const current = { rule_id: "EXP-001", by: "Sam", reason: "Signed off by phone.", created_at: "2026-12-16T01:00:00Z" };
+  const props = { current: null, open: true, reviewer: "Sam", minReason: 20, onSave: jest.fn(), onWithdraw: jest.fn() };
+  const { rerender } = render(<FindingCard finding={finding({ severity: "critical" })} override={props} />);
+  expect(screen.queryByText("Overridden")).not.toBeInTheDocument();
+  expect(screen.getByTestId("finding-EXP-001")).not.toHaveAttribute("data-overridden");
+  rerender(<FindingCard finding={finding({ severity: "critical" })} override={{ ...props, current }} />);
+  expect(screen.getByText("Overridden")).toBeInTheDocument();
+  expect(screen.getByTestId("finding-EXP-001")).toHaveAttribute("data-overridden", "true");
+  expect(screen.getByTestId("finding-EXP-001")).toHaveClass("bg-slate-50");
+  rerender(<FindingCard finding={finding({ severity: "critical" })} override={props} />);
+  expect(screen.queryByText("Overridden")).not.toBeInTheDocument();
+  expect(screen.getByTestId("finding-EXP-001")).not.toHaveAttribute("data-overridden");
+  expect(screen.getByTestId("finding-EXP-001")).not.toHaveClass("bg-slate-50");
+});

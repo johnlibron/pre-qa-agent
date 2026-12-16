@@ -181,7 +181,9 @@ export const InfoSchema = z.object({
 });
 export type Info = z.infer<typeof InfoSchema>;
 
-export const QuickSchema = z.object({ report_id: z.string(), findings: z.array(FindingSchema) });
+const CheckedSchema = z.object({ report: z.string(), rules: z.string() });
+export type Checked = z.infer<typeof CheckedSchema>;
+export const QuickSchema = z.object({ report_id: z.string(), findings: z.array(FindingSchema), checked: CheckedSchema });
 export const PlanSchema = z.object({
   report_id: z.string(),
   model: z.string(),
@@ -212,6 +214,30 @@ const FeedbackSchema = z.object({
 export type Feedback = z.infer<typeof FeedbackSchema>;
 export type Mark = Feedback["mark"];
 
+const OverrideSchema = z.object({ rule_id: z.string(), by: z.string(), reason: z.string(), created_at: z.string() });
+export type Override = z.infer<typeof OverrideSchema>;
+const ReleaseSchema = z.object({ by: z.string(), released_at: z.string() });
+
+export const GateSchema = z.object({
+  run_id: z.string(),
+  report_id: z.string(),
+  state: z.enum(["blocked", "ready", "released", "stale"]),
+  reason: z.string(),
+  blockers: z.array(
+    z.object({
+      rule_id: z.string(),
+      title: z.string(),
+      message: z.string(),
+      status: z.string(),
+      override: OverrideSchema.nullable(),
+    }),
+  ),
+  open: z.number(),
+  released: ReleaseSchema.nullable(),
+  override_min_reason: z.number(),
+});
+export type Gate = z.infer<typeof GateSchema>;
+
 export const RunSchema = z.object({
   id: z.string(),
   created_at: z.string(),
@@ -229,6 +255,8 @@ export const RunSchema = z.object({
   duplicate: z.boolean(),
   findings: z.array(FindingSchema),
   feedback: z.array(FeedbackSchema),
+  overrides: z.array(OverrideSchema).default([]),
+  released: ReleaseSchema.nullable().default(null),
 });
 export type Run = z.infer<typeof RunSchema>;
 
@@ -311,6 +339,7 @@ export const api = {
     report_id: string;
     model: string;
     findings: Finding[];
+    checked: Checked;
     input_tokens: number;
     output_tokens: number;
     cost_usd: number;
@@ -320,6 +349,14 @@ export const api = {
     request(`/runs${reportId ? `?report_id=${encodeURIComponent(reportId)}` : ""}`, z.array(RunSchema)),
   feedback: (runId: string, ruleId: string, mark: Mark) =>
     request(`/runs/${runId}/feedback`, FeedbackSchema, post({ rule_id: ruleId, mark })),
+  gate: (runId: string) => request(`/runs/${encodeURIComponent(runId)}/gate`, GateSchema),
+  override: (runId: string, body: { rule_id: string; by: string; reason: string }) =>
+    request(`/runs/${encodeURIComponent(runId)}/overrides`, GateSchema, post(body)),
+  withdrawOverride: (runId: string, ruleId: string) =>
+    request(`/runs/${encodeURIComponent(runId)}/overrides/${encodeURIComponent(ruleId)}`, GateSchema, {
+      method: "DELETE",
+    }),
+  release: (runId: string, by: string) => request(`/runs/${encodeURIComponent(runId)}/release`, GateSchema, post({ by })),
   exportUrl: () => `${API_URL}/runs/export.csv`,
 };
 

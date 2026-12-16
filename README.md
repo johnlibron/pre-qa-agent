@@ -38,6 +38,7 @@ It works for any kind of report. Rules are Markdown files in packs, and a report
 - **Reads scans and photos:** upload a PDF, a scan or a photo to a report. A PDF's text layer is used where it has one; scanned pages and images are read with Tesseract OCR. The text becomes the attachment the rules and the model read, and each photo's burned-in date stamp is read and checked against the inspection date. The original stays viewable next to what was read from it.
 - **Uses a real text classifier:** yes/no questions about free text are answered by a zero-shot NLI model ([DeBERTa-v3 base](https://huggingface.co/cross-encoder/nli-deberta-v3-base), quantized ONNX, on the CPU, about 20 ms a question) that scores whether the text entails a statement. No key or network is needed once it's downloaded. A phrase matcher is the fallback.
 - **Never drops a rule silently:** a rule that needs an attachment the report lacks is listed under "Checks that could not run", with the reason. So is a rule the model skips twice.
+- **Gates the release:** critical findings block a report's release until each is fixed or overridden by a named reviewer with a written reason. Every override and release is recorded with the run.
 - **Learns from reviewers:** each run is saved. Reviewers mark findings as useful, fixed or wrong, and the Runs page exports every finding and mark as CSV.
 - **Lets you add rules:** write a new rule on the Rules page, try it on a report before saving, and it's used from the next Analyse. It's saved as the same Markdown file as the bundled rules.
 - **Lets you try fixes:** edit a report's JSON (or copy it to a new one), analyse again and watch the finding clear. Identical requests come back from a cache at no cost.
@@ -176,3 +177,4 @@ Load reports through the web app (**New report from this one**), `PUT /reports/{
 | `GET/POST /reports/{id}/files`, `GET /reports/{id}/files/{file}/content`, `DELETE /reports/{id}/files/{file}` | A report's documents and photos with the text and date stamps read from them; upload (multipart: `file`, `kind`, `attachment` or `caption`); the original; remove. |
 | `GET /rules`, `GET /rules/{id}` | The loaded rules. |
 | `POST /runs`, `GET /runs`, `POST /runs/{id}/feedback`, `GET /runs/export.csv` | Saved runs, reviewer marks and the CSV export. |
+| `GET /runs/{id}/gate`, `POST /runs/{id}/overrides`, `DELETE /runs/{id}/overrides/{rule_id}`, `POST /runs/{id}/release` | The release gate: what blocks a run, overrides with a reason, and the release. |

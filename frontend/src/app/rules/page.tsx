@@ -30,6 +30,7 @@ export default function RulesPage() {
     Promise.all([
       queryClient.invalidateQueries({ queryKey: ["rules"] }),
       queryClient.invalidateQueries({ queryKey: ["info"] }),
+      queryClient.invalidateQueries({ queryKey: ["gate"] }),
     ]);
   const save = async (draft: RuleDraft) => {
     if (editing?.id) await api.updateRule(editing.id, draft);

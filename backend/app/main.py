@@ -12,13 +12,14 @@ from typing import Annotated, Literal
 from fastapi import FastAPI, File, Form, HTTPException, Query, Request, Response, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, StreamingResponse
-from pydantic import BaseModel, Field, ValidationError
+from pydantic import BaseModel, Field, StringConstraints, ValidationError
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 
 from app import documents, engine, gate
 from app.compiler import Compiled, CompileError
 from app.config import Settings, settings
-from app.db import Feedback, Override, Release, Run, RunReport, make_sessionmaker
+from app.db import Feedback, Override, Release, Run, RunCheck, make_sessionmaker
 from app.judge import SYSTEM_PROMPT, JudgementModel, JudgeUnavailable
 from app.reports import Report
 from app.rules import Bucket, Rule, RuleFileError, Severity, ValueCheck, to_markdown
@@ -151,12 +152,16 @@ class ReportRef(BaseModel):
 class QuickResult(BaseModel):
     report_id: str
     findings: list[engine.Finding]
+    checked: gate.Checked = Field(description="What these findings were worked out from; send it back with the run.")
 
 
 class SaveRun(BaseModel):
     report_id: str
     model: str
     findings: list[engine.Finding]
+    checked: gate.Checked | None = Field(
+        None, description="From the quick checks that began this run; without it, the report as it is now."
+    )
     input_tokens: int = 0
     output_tokens: int = 0
     cost_usd: float = 0
@@ -195,12 +200,23 @@ class RunOut(BaseModel):
     released: ReleaseOut | None = None
 
 
+Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=2, max_length=80)]
+
+
+def committed(session, conflict: str) -> None:
+    """Write now; a row another request wrote after this one's checks ran becomes a 409, not a 500."""
+    try:
+        session.flush()
+    except IntegrityError:
+        raise HTTPException(409, conflict) from None
+
+
 class OverrideIn(BaseModel):
     """Release despite one blocking finding: who decides, and why it's safe."""
 
     rule_id: str
-    by: str = Field(min_length=2, max_length=80)
-    reason: str = Field(max_length=1000)
+    by: Name
+    reason: Annotated[str, StringConstraints(strip_whitespace=True, max_length=1000)]
 
 
 class OverrideOut(BaseModel):
@@ -211,7 +227,7 @@ class OverrideOut(BaseModel):
 
 
 class ReleaseIn(BaseModel):
-    by: str = Field(min_length=2, max_length=80)
+    by: Name
 
 
 class ReleaseOut(BaseModel):
@@ -492,7 +508,9 @@ def create_app(config: Settings = settings, judge: JudgementModel | None = None)
     def quick(body: ReportRef) -> QuickResult:
         """Decide every code and text rule, and list the rules that can't run. No model call."""
         report = report_or_404(body.report_id)
-        return QuickResult(report_id=report.id, findings=sort_findings(service.quick(report)))
+        return QuickResult(
+            report_id=report.id, findings=sort_findings(service.quick(report)), checked=service.checked(report)
+        )
 
     @app.post("/evaluations/plan", tags=["evaluation"])
     def plan(body: ReportRef) -> Plan:
@@ -530,10 +548,15 @@ def create_app(config: Settings = settings, judge: JudgementModel | None = None)
             last = session.scalars(
                 select(Run).where(Run.report_id == report.id).order_by(Run.created_at.desc()).limit(1)
             ).first()
+            checked = body.checked or service.checked(report)
             if last and last.result_hash == digest:
-                if last.release is None:  # the same result holds for the report as it is now
-                    session.merge(RunReport(run_id=last.id, report_hash=gate.report_hash(report)))
-                return _run_out(last, duplicate=True)
+                before = session.get(RunCheck, last.id)
+                if last.release is None:  # the same result holds for what was checked this time
+                    session.merge(RunCheck(run_id=last.id, report_hash=checked.report, rules_hash=checked.rules))
+                    return _run_out(last, duplicate=True)
+                if before and (before.report_hash, before.rules_hash) == (checked.report, checked.rules):
+                    return _run_out(last, duplicate=True)
+                # released, and the report or its rules changed since: this is a new run
             flagged = [f for f in findings if f.status == "flagged"]
             run = Run(
                 report_id=report.id,
@@ -552,7 +575,7 @@ def create_app(config: Settings = settings, judge: JudgementModel | None = None)
             )
             session.add(run)
             session.flush()
-            session.add(RunReport(run_id=run.id, report_hash=gate.report_hash(report)))
+            session.add(RunCheck(run_id=run.id, report_hash=checked.report, rules_hash=checked.rules))
             session.flush()
             session.refresh(run)
             return _run_out(run)
@@ -614,8 +637,8 @@ def create_app(config: Settings = settings, judge: JudgementModel | None = None)
             return FeedbackOut(id=fb.id, created_at=fb.created_at, rule_id=fb.rule_id, mark=fb.mark, note=fb.note)
 
     def stale_reason(session, run: Run) -> str:
-        checked = session.get(RunReport, run.id)
-        if checked is None:
+        recorded = session.get(RunCheck, run.id)
+        if recorded is None:
             return "This run was saved before the release gate existed. Analyse again to use it."
         latest = session.scalars(
             select(Run).where(Run.report_id == run.report_id).order_by(Run.created_at.desc()).limit(1)
@@ -623,8 +646,13 @@ def create_app(config: Settings = settings, judge: JudgementModel | None = None)
         if latest is not None and latest.id != run.id:
             return "A newer analysis of this report exists. Use that one."
         report = service.get_report(run.report_id)
-        if report is None or gate.report_hash(report) != checked.report_hash:
-            return "The report changed after this run. Analyse again."
+        if report is None:
+            return "The report no longer exists."
+        now = service.checked(report)
+        if now.report != recorded.report_hash:
+            return "The report or its files changed after this run. Analyse again."
+        if now.rules != recorded.rules_hash:
+            return "The rules for this report changed after this run. Analyse again."
         return ""
 
     def gate_out(session, run: Run) -> GateOut:
@@ -677,24 +705,23 @@ def create_app(config: Settings = settings, judge: JudgementModel | None = None)
             refuse_if_closed(session, run)
             if body.rule_id not in {f["rule_id"] for f in gate.blockers(run.findings, config.gate_blocks_not_run)}:
                 raise HTTPException(422, f"{body.rule_id} isn't blocking this run, so there's nothing to override.")
-            if len(body.reason.strip()) < config.override_min_reason:
+            if len(body.reason) < config.override_min_reason:
                 raise HTTPException(
                     422, f"Say why it's safe to release anyway, in at least {config.override_min_reason} characters."
                 )
             if any(o.rule_id == body.rule_id for o in run.overrides):
                 raise HTTPException(409, f"{body.rule_id} is already overridden on this run.")
-            session.add(Override(run_id=run.id, rule_id=body.rule_id, by=body.by.strip(), reason=body.reason.strip()))
-            session.flush()
+            session.add(Override(run_id=run.id, rule_id=body.rule_id, by=body.by, reason=body.reason))
+            committed(session, f"{body.rule_id} is already overridden on this run.")
             session.refresh(run)
             return gate_out(session, run)
 
     @app.delete("/runs/{run_id}/overrides/{rule_id}", tags=["gate"])
     def withdraw_override(run_id: str, rule_id: str) -> GateOut:
-        """Take an override back, until the report is released."""
+        """Take an override back, while the gate is open."""
         with sessions.begin() as session:
             run = run_or_404(session, run_id)
-            if run.release is not None:
-                raise HTTPException(409, f"Run {run.id} was released; its overrides can't change.")
+            refuse_if_closed(session, run)
             override = next((o for o in run.overrides if o.rule_id == rule_id), None)
             if override is None:
                 raise HTTPException(404, f"{rule_id} isn't overridden on this run.")
@@ -713,8 +740,8 @@ def create_app(config: Settings = settings, judge: JudgementModel | None = None)
             if current.state != "ready":
                 names = ", ".join(b.rule_id for b in current.blockers if b.override is None)
                 raise HTTPException(409, f"Not released: {current.open} blocking finding(s) still open ({names}).")
-            session.add(Release(run_id=run.id, by=body.by.strip()))
-            session.flush()
+            session.add(Release(run_id=run.id, by=body.by))
+            committed(session, f"Run {run.id} was just released by someone else.")
             session.refresh(run)
             return gate_out(session, run)
 

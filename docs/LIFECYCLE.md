@@ -597,19 +597,24 @@ A report is released on one saved run, and only when nothing critical stands in 
 | **Blocked** | a critical rule flagged, or a critical check couldn't run | fix the report and analyse again, or **Override** each blocking finding |
 | **Ready** | no blocking findings, or every one is overridden | **Release** |
 | **Released** | released on this run | nothing: the run's gate is closed for good |
-| **Stale** | a newer run of the report exists, or the report changed after this run | analyse again |
+| **Stale** | a newer run of the report exists, or the report, its files or the rules for its type changed after the run began | analyse again |
 
 Warnings never block. A critical check that couldn't run (a required attachment is missing, so the rule wasn't checked) blocks too, unless `GATE_BLOCKS_NOT_RUN=false`.
 
-**Override** is a reviewer's decision to release despite one blocking finding. It needs the reviewer's name and a reason of at least `OVERRIDE_MIN_REASON` characters (20 by default), and is stored with the run: who, why and when. An override can be withdrawn until the report is released. The reviewer's name is remembered in the browser.
+**Override** is a reviewer's decision to release despite one blocking finding. It needs the reviewer's name and a reason of at least `OVERRIDE_MIN_REASON` characters (20 by default), and is stored with the run: who, why and when. An override can be withdrawn while the gate is open. The reviewer's name is remembered in the browser.
 
-The checks on the API side, so a stale page can't get around them:
+The quick checks return `checked`: hashes of the report as the checks read it (the text read from its files and its photos included) and of the rules for its type. The browser sends it back with `POST /runs`, so a run records what it was worked out from, not what the report looks like when the last LLM batch comes back.
+
+The API checks these itself, so a page left open on an old run can't get around them:
 
 * `POST /runs/{id}/overrides` takes only a finding that blocks this run (422 otherwise), once per finding (409), with a long enough reason (422).
-* `POST /runs/{id}/release` refuses (409) while any blocking finding is open, when a newer run of the report exists, or when the report changed after the run. The run stores a hash of the exact report it checked, so any edit, or undoing edits, makes it stale.
-* A released run takes no more overrides, withdrawals or releases (409).
+* `POST /runs/{id}/release` refuses (409) while any blocking finding is open, when a newer run of the report exists, or when the report, its files or its rules changed since the run's `checked`. Any edit, undoing edits, an upload or a deleted file makes the run stale.
+* A released or stale run takes no more overrides, withdrawals or releases (409). Two requests racing for the same write get one 201 and one 409.
+* Names are trimmed first, so a blank name is refused (422).
 
-Overrides belong to the run. Analysing again after a fix starts from that run's findings. If the result is identical, the same run comes back, with its overrides, and is checked against the report as it is now.
+What the gate doesn't do: the findings of a run come from the browser, and the app has no sign-in. The gate keeps honest reviewers from releasing on an old or incomplete picture; it isn't a control against someone posting made-up findings to the API.
+
+Overrides belong to the run. Analysing again after a fix starts from that run's findings. If the result is identical, the same run comes back, with its overrides, and now records what this analysis checked. A released run is never reused for a report that changed since: that analysis is a new run.
 
 `GET /runs/{id}/gate` returns the state, each blocker with its override, the count still open and the release. The Runs page shows who released each run and how many overrides it carries, and the CSV export has a column for each.
 

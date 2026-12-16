@@ -130,7 +130,10 @@ function DeleteButton({ file, reportId, client }: { file: FileInfo; reportId: st
   const queryClient = useQueryClient();
   const remove = useMutation({
     mutationFn: () => client.deleteFile(reportId, file.id),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["report", reportId] }),
+    onSuccess: () =>
+      queryClient
+        .invalidateQueries({ queryKey: ["report", reportId] })
+        .then(() => queryClient.invalidateQueries({ queryKey: ["gate"] })),
   });
   return (
     <button
@@ -161,7 +164,9 @@ function UploadForm({ reportId, client }: { reportId: string; client: Api }) {
       setFile(null);
       setCaption("");
       setInputKey((k) => k + 1);
-      await queryClient.invalidateQueries({ queryKey: ["report", reportId] });
+      await queryClient
+        .invalidateQueries({ queryKey: ["report", reportId] })
+        .then(() => queryClient.invalidateQueries({ queryKey: ["gate"] }));
     },
   });
   const submit = (event: FormEvent) => {

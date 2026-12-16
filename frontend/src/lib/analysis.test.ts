@@ -1,10 +1,12 @@
 import { groupFindings, runAnalysis, sortFindings, type AnalysisState } from "./analysis";
 import { batch, finding, plan, run } from "@/test/fixtures";
 
+const CHECKED = { report: "r-hash", rules: "u-hash" };
+
 function fakeApi(batches: string[][]) {
   const calls: string[][] = [];
   const api = {
-    quick: jest.fn().mockResolvedValue({ report_id: "EXP-1002", findings: [finding()] }),
+    quick: jest.fn().mockResolvedValue({ report_id: "EXP-1002", findings: [finding()], checked: CHECKED }),
     plan: jest.fn().mockResolvedValue(plan(batches)),
     evaluate: jest.fn(async (_id: string, ids: string[]) => {
       calls.push(ids);
@@ -33,7 +35,7 @@ test("quick cards first, then the first batch alone, then the rest in parallel, 
   expect(final.batchesDone).toBe(4);
   expect(final.inputTokens).toBe(400);
   expect(final.cachedBatches).toBe(1);
-  expect(api.saveRun).toHaveBeenCalledWith(expect.objectContaining({ report_id: "EXP-1002", input_tokens: 400 }));
+  expect(api.saveRun).toHaveBeenCalledWith(expect.objectContaining({ report_id: "EXP-1002", input_tokens: 400, checked: CHECKED }));
   expect(final.run?.id).toBe("run-1");
 });
 

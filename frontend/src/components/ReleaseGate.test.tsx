@@ -26,31 +26,15 @@ const gate = (over: Partial<Gate> = {}): Gate => ({
 });
 
 test("a blocked gate says how many findings hold it and won't release", () => {
-  render(
-    <ReleaseGate
-      gate={gate()}
-      reviewer="Sam Reviewer"
-      onReviewer={jest.fn()}
-      onRelease={jest.fn()}
-    />,
-  );
-  expect(
-    screen.getByText("Blocked: 1 critical finding to fix or override."),
-  ).toBeInTheDocument();
+  render(<ReleaseGate gate={gate()} reviewer="Sam Reviewer" onReviewer={jest.fn()} onRelease={jest.fn()} />);
+  expect(screen.getByText("Blocked: 1 critical finding to fix or override.")).toBeInTheDocument();
   expect(screen.getByRole("button", { name: "Release" })).toBeDisabled();
 });
 
 test("a ready gate releases once a name is given, and shows the API's refusal", async () => {
-  const onRelease = jest
-    .fn()
-    .mockRejectedValue(new Error("A newer analysis of this report exists."));
+  const onRelease = jest.fn().mockRejectedValue(new Error("A newer analysis of this report exists."));
   const { rerender } = render(
-    <ReleaseGate
-      gate={gate({ state: "ready", open: 0 })}
-      reviewer=""
-      onReviewer={jest.fn()}
-      onRelease={onRelease}
-    />,
+    <ReleaseGate gate={gate({ state: "ready", open: 0 })} reviewer="" onReviewer={jest.fn()} onRelease={onRelease} />,
   );
   expect(screen.getByRole("button", { name: "Release" })).toBeDisabled();
   rerender(
@@ -63,9 +47,7 @@ test("a ready gate releases once a name is given, and shows the API's refusal", 
   );
   await userEvent.click(screen.getByRole("button", { name: "Release" }));
   expect(onRelease).toHaveBeenCalled();
-  expect(await screen.findByRole("alert")).toHaveTextContent(
-    "A newer analysis",
-  );
+  expect(await screen.findByRole("alert")).toHaveTextContent("A newer analysis");
 });
 
 test("released and stale gates take no more changes", () => {
@@ -81,9 +63,7 @@ test("released and stale gates take no more changes", () => {
     />,
   );
   expect(screen.getByText("Released by Sam")).toBeInTheDocument();
-  expect(
-    screen.queryByRole("button", { name: "Release" }),
-  ).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Release" })).not.toBeInTheDocument();
   rerender(
     <ReleaseGate
       gate={gate({
@@ -95,12 +75,8 @@ test("released and stale gates take no more changes", () => {
       onRelease={jest.fn()}
     />,
   );
-  expect(
-    screen.getByText(/The report changed after this run/),
-  ).toBeInTheDocument();
-  expect(
-    screen.queryByRole("button", { name: "Release" }),
-  ).not.toBeInTheDocument();
+  expect(screen.getByText(/The report changed after this run/)).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Release" })).not.toBeInTheDocument();
 });
 
 test("a blocking finding is overridden with a reason long enough, signed by the reviewer", async () => {
@@ -113,28 +89,15 @@ test("a blocking finding is overridden with a reason long enough, signed by the 
     onSave,
     onWithdraw: jest.fn(),
   };
-  render(
-    <FindingCard
-      finding={finding({ severity: "critical" })}
-      override={props}
-    />,
-  );
+  render(<FindingCard finding={finding({ severity: "critical" })} override={props} />);
   await userEvent.click(screen.getByRole("button", { name: "Override" }));
   const save = screen.getByRole("button", { name: "Save override" });
-  await userEvent.type(
-    screen.getByRole("textbox", { name: /safe to release anyway/ }),
-    "too short",
-  );
+  await userEvent.type(screen.getByRole("textbox", { name: /safe to release anyway/ }), "too short");
   expect(save).toBeDisabled();
-  await userEvent.type(
-    screen.getByRole("textbox"),
-    ", but the manager signed it off",
-  );
+  await userEvent.type(screen.getByRole("textbox"), ", but the manager signed it off");
   expect(screen.getByText("Signed as Sam Reviewer.")).toBeInTheDocument();
   await userEvent.click(save);
-  expect(onSave).toHaveBeenCalledWith(
-    "too short, but the manager signed it off",
-  );
+  expect(onSave).toHaveBeenCalledWith("too short, but the manager signed it off");
 });
 
 test("an override shows who made it and can be withdrawn while the gate is open", async () => {
@@ -153,18 +116,10 @@ test("an override shows who made it and can be withdrawn while the gate is open"
     onSave: jest.fn(),
     onWithdraw,
   };
-  const { rerender } = render(
-    <FindingCard finding={finding()} override={props} />,
-  );
+  const { rerender } = render(<FindingCard finding={finding()} override={props} />);
   expect(screen.getByText(/Overridden by Sam:/)).toBeInTheDocument();
-  await userEvent.click(
-    screen.getByRole("button", { name: "Withdraw override" }),
-  );
+  await userEvent.click(screen.getByRole("button", { name: "Withdraw override" }));
   expect(onWithdraw).toHaveBeenCalled();
-  rerender(
-    <FindingCard finding={finding()} override={{ ...props, open: false }} />,
-  );
-  expect(
-    screen.queryByRole("button", { name: "Withdraw override" }),
-  ).not.toBeInTheDocument();
+  rerender(<FindingCard finding={finding()} override={{ ...props, open: false }} />);
+  expect(screen.queryByRole("button", { name: "Withdraw override" })).not.toBeInTheDocument();
 });

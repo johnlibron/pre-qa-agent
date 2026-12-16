@@ -1,7 +1,6 @@
 import { z } from "zod";
 
-export const API_URL =
-  process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8200";
+export const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8200";
 
 export const Bucket = z.enum(["code", "text", "llm"]);
 export const Severity = z.enum(["critical", "warning"]);
@@ -19,16 +18,7 @@ export const FindingSchema = z.object({
   page: z.number().nullable(),
   evidence: z.string(),
   values: z.array(z.object({ label: z.string(), value: z.string() })),
-  decided_by: z
-    .enum([
-      "code",
-      "classifier",
-      "model",
-      "model+code",
-      "offline",
-      "offline+code",
-    ])
-    .nullable(),
+  decided_by: z.enum(["code", "classifier", "model", "model+code", "offline", "offline+code"]).nullable(),
   verdict: z.enum(["manual_review", "no_concern"]).nullable(),
   classifier: z.array(
     z.object({
@@ -60,9 +50,7 @@ export const ReportSchema = z.object({
   tags: z.array(z.string()),
   note: z.string(),
   fields: z.record(z.string(), z.unknown()),
-  sections: z.array(
-    z.object({ id: z.string(), title: z.string(), body: z.string() }),
-  ),
+  sections: z.array(z.object({ id: z.string(), title: z.string(), body: z.string() })),
   attachments: z.record(z.string(), z.string()),
   photos: z
     .array(
@@ -75,13 +63,7 @@ export const ReportSchema = z.object({
     )
     .default([]),
   files: z
-    .array(
-      z.object({
-        path: z.string(),
-        attachment: z.string().nullable(),
-        photo: z.string().nullable(),
-      }),
-    )
+    .array(z.object({ path: z.string(), attachment: z.string().nullable(), photo: z.string().nullable() }))
     .default([]),
 });
 export type Report = z.infer<typeof ReportSchema>;
@@ -109,14 +91,7 @@ export type FileInfo = z.infer<typeof FileInfoSchema>;
 export const ReportDetailSchema = z.object({
   report: ReportSchema,
   source: Source,
-  pages: z.array(
-    z.object({
-      number: z.number(),
-      id: z.string(),
-      title: z.string(),
-      body: z.string(),
-    }),
-  ),
+  pages: z.array(z.object({ number: z.number(), id: z.string(), title: z.string(), body: z.string() })),
   inputs: z.array(z.string()),
   files: z.array(FileInfoSchema).default([]),
 });
@@ -135,9 +110,7 @@ export const RuleSchema = z.object({
   disabled: z.boolean(),
   wording: z.string(),
   when: z.unknown(),
-  value_check: z
-    .object({ label: z.string(), path: z.string(), tolerance: z.number() })
-    .nullable(),
+  value_check: z.object({ label: z.string(), path: z.string(), tolerance: z.number() }).nullable(),
   has_offline: z.boolean(),
   offline: z.record(z.string(), z.unknown()).nullable(),
   body: z.string(),
@@ -169,13 +142,7 @@ export type RuleDraft = {
   compiled_from?: string | null;
 };
 
-export type CompileRequest = {
-  title: string;
-  body: string;
-  applies_to: string[];
-  tags: string[] | null;
-  requires: string[];
-};
+export type CompileRequest = { title: string; body: string; applies_to: string[]; tags: string[] | null; requires: string[] };
 
 export const CompiledSchema = z.object({
   bucket: Bucket,
@@ -183,14 +150,7 @@ export const CompiledSchema = z.object({
   wording: z.string(),
   explanation: z.string(),
   compiled_from: z.string(),
-  trials: z.array(
-    z.object({
-      report_id: z.string(),
-      title: z.string(),
-      status: z.string(),
-      reason: z.string(),
-    }),
-  ),
+  trials: z.array(z.object({ report_id: z.string(), title: z.string(), status: z.string(), reason: z.string() })),
   model: z.string(),
   input_tokens: z.number(),
   output_tokens: z.number(),
@@ -221,10 +181,9 @@ export const InfoSchema = z.object({
 });
 export type Info = z.infer<typeof InfoSchema>;
 
-export const QuickSchema = z.object({
-  report_id: z.string(),
-  findings: z.array(FindingSchema),
-});
+const CheckedSchema = z.object({ report: z.string(), rules: z.string() });
+export type Checked = z.infer<typeof CheckedSchema>;
+export const QuickSchema = z.object({ report_id: z.string(), findings: z.array(FindingSchema), checked: CheckedSchema });
 export const PlanSchema = z.object({
   report_id: z.string(),
   model: z.string(),
@@ -255,12 +214,7 @@ const FeedbackSchema = z.object({
 export type Feedback = z.infer<typeof FeedbackSchema>;
 export type Mark = Feedback["mark"];
 
-const OverrideSchema = z.object({
-  rule_id: z.string(),
-  by: z.string(),
-  reason: z.string(),
-  created_at: z.string(),
-});
+const OverrideSchema = z.object({ rule_id: z.string(), by: z.string(), reason: z.string(), created_at: z.string() });
 export type Override = z.infer<typeof OverrideSchema>;
 const ReleaseSchema = z.object({ by: z.string(), released_at: z.string() });
 
@@ -306,12 +260,7 @@ export const RunSchema = z.object({
 });
 export type Run = z.infer<typeof RunSchema>;
 
-export type FileUpload = {
-  file: File;
-  kind: "document" | "photo";
-  attachment: string;
-  caption: string;
-};
+export type FileUpload = { file: File; kind: "document" | "photo"; attachment: string; caption: string };
 
 export class ApiError extends Error {
   constructor(
@@ -322,20 +271,13 @@ export class ApiError extends Error {
   }
 }
 
-async function request<T>(
-  path: string,
-  schema: z.ZodType<T>,
-  init?: RequestInit,
-): Promise<T> {
+async function request<T>(path: string, schema: z.ZodType<T>, init?: RequestInit): Promise<T> {
   let response: Response;
   const json = !(init?.body instanceof FormData);
   try {
     response = await fetch(`${API_URL}${path}`, {
       ...init,
-      headers: {
-        ...(json ? { "Content-Type": "application/json" } : {}),
-        ...init?.headers,
-      },
+      headers: { ...(json ? { "Content-Type": "application/json" } : {}), ...init?.headers },
     });
   } catch {
     throw new ApiError(`The Pre-QA API isn't reachable at ${API_URL}.`, 0);
@@ -347,12 +289,7 @@ async function request<T>(
       typeof detail === "string"
         ? detail
         : Array.isArray(detail)
-          ? detail
-              .map(
-                (d: { loc?: unknown[]; msg?: string }) =>
-                  `${(d.loc ?? []).slice(1).join(".")}: ${d.msg}`,
-              )
-              .join("; ")
+          ? detail.map((d: { loc?: unknown[]; msg?: string }) => `${(d.loc ?? []).slice(1).join(".")}: ${d.msg}`).join("; ")
           : `Request failed (${response.status})`;
     throw new ApiError(message, response.status);
   }
@@ -360,122 +297,66 @@ async function request<T>(
   return schema.parse(await response.json());
 }
 
-const post = (body: unknown): RequestInit => ({
-  method: "POST",
-  body: JSON.stringify(body),
-});
+const post = (body: unknown): RequestInit => ({ method: "POST", body: JSON.stringify(body) });
 
 export const api = {
   info: () => request("/info", InfoSchema),
   reports: () => request("/reports", z.array(ReportSummarySchema)),
-  report: (id: string) =>
-    request(`/reports/${encodeURIComponent(id)}`, ReportDetailSchema),
+  report: (id: string) => request(`/reports/${encodeURIComponent(id)}`, ReportDetailSchema),
   saveReport: (report: Report) =>
     request(`/reports/${encodeURIComponent(report.id)}`, ReportDetailSchema, {
       method: "PUT",
       body: JSON.stringify(report),
     }),
-  resetReport: (id: string) =>
-    request(`/reports/${encodeURIComponent(id)}`, z.undefined(), {
-      method: "DELETE",
-    }),
+  resetReport: (id: string) => request(`/reports/${encodeURIComponent(id)}`, z.undefined(), { method: "DELETE" }),
   uploadFile: (reportId: string, upload: FileUpload) => {
     const form = new FormData();
     form.append("file", upload.file);
     form.append("kind", upload.kind);
-    if (upload.kind === "document")
-      form.append("attachment", upload.attachment);
+    if (upload.kind === "document") form.append("attachment", upload.attachment);
     form.append("caption", upload.caption);
-    return request(
-      `/reports/${encodeURIComponent(reportId)}/files`,
-      FileInfoSchema,
-      { method: "POST", body: form },
-    );
+    return request(`/reports/${encodeURIComponent(reportId)}/files`, FileInfoSchema, { method: "POST", body: form });
   },
   deleteFile: (reportId: string, fileId: string) =>
-    request(
-      `/reports/${encodeURIComponent(reportId)}/files/${encodeURIComponent(fileId)}`,
-      z.undefined(),
-      {
-        method: "DELETE",
-      },
-    ),
+    request(`/reports/${encodeURIComponent(reportId)}/files/${encodeURIComponent(fileId)}`, z.undefined(), {
+      method: "DELETE",
+    }),
   fileUrl: (reportId: string, fileId: string) =>
     `${API_URL}/reports/${encodeURIComponent(reportId)}/files/${encodeURIComponent(fileId)}/content`,
   rules: () => request("/rules", z.array(RuleSchema)),
   createRule: (draft: RuleDraft) => request("/rules", RuleSchema, post(draft)),
   updateRule: (id: string, draft: RuleDraft) =>
-    request(`/rules/${encodeURIComponent(id)}`, RuleSchema, {
-      method: "PUT",
-      body: JSON.stringify(draft),
-    }),
-  deleteRule: (id: string) =>
-    request(`/rules/${encodeURIComponent(id)}`, z.undefined(), {
-      method: "DELETE",
-    }),
-  compileRule: (req: CompileRequest) =>
-    request("/rules/compile", CompiledSchema, post(req)),
+    request(`/rules/${encodeURIComponent(id)}`, RuleSchema, { method: "PUT", body: JSON.stringify(draft) }),
+  deleteRule: (id: string) => request(`/rules/${encodeURIComponent(id)}`, z.undefined(), { method: "DELETE" }),
+  compileRule: (req: CompileRequest) => request("/rules/compile", CompiledSchema, post(req)),
   tryRule: (draft: RuleDraft, reportId: string) =>
-    request(
-      "/rules/try",
-      RuleTrialSchema,
-      post({ rule: draft, report_id: reportId }),
-    ),
-  quick: (reportId: string) =>
-    request("/evaluations/quick", QuickSchema, post({ report_id: reportId })),
-  plan: (reportId: string) =>
-    request("/evaluations/plan", PlanSchema, post({ report_id: reportId })),
+    request("/rules/try", RuleTrialSchema, post({ rule: draft, report_id: reportId })),
+  quick: (reportId: string) => request("/evaluations/quick", QuickSchema, post({ report_id: reportId })),
+  plan: (reportId: string) => request("/evaluations/plan", PlanSchema, post({ report_id: reportId })),
   evaluate: (reportId: string, ruleIds: string[]) =>
-    request(
-      "/evaluations",
-      BatchSchema,
-      post({ report_id: reportId, rule_ids: ruleIds }),
-    ),
+    request("/evaluations", BatchSchema, post({ report_id: reportId, rule_ids: ruleIds })),
   saveRun: (body: {
     report_id: string;
     model: string;
     findings: Finding[];
+    checked: Checked;
     input_tokens: number;
     output_tokens: number;
     cost_usd: number;
     duration_ms: number;
   }) => request("/runs", RunSchema, post(body)),
   runs: (reportId?: string) =>
-    request(
-      `/runs${reportId ? `?report_id=${encodeURIComponent(reportId)}` : ""}`,
-      z.array(RunSchema),
-    ),
+    request(`/runs${reportId ? `?report_id=${encodeURIComponent(reportId)}` : ""}`, z.array(RunSchema)),
   feedback: (runId: string, ruleId: string, mark: Mark) =>
-    request(
-      `/runs/${runId}/feedback`,
-      FeedbackSchema,
-      post({ rule_id: ruleId, mark }),
-    ),
-  gate: (runId: string) =>
-    request(`/runs/${encodeURIComponent(runId)}/gate`, GateSchema),
-  override: (
-    runId: string,
-    body: { rule_id: string; by: string; reason: string },
-  ) =>
-    request(
-      `/runs/${encodeURIComponent(runId)}/overrides`,
-      GateSchema,
-      post(body),
-    ),
+    request(`/runs/${runId}/feedback`, FeedbackSchema, post({ rule_id: ruleId, mark })),
+  gate: (runId: string) => request(`/runs/${encodeURIComponent(runId)}/gate`, GateSchema),
+  override: (runId: string, body: { rule_id: string; by: string; reason: string }) =>
+    request(`/runs/${encodeURIComponent(runId)}/overrides`, GateSchema, post(body)),
   withdrawOverride: (runId: string, ruleId: string) =>
-    request(
-      `/runs/${encodeURIComponent(runId)}/overrides/${encodeURIComponent(ruleId)}`,
-      GateSchema,
-      {
-        method: "DELETE",
-      },
-    ),
-  release: (runId: string, by: string) =>
-    request(
-      `/runs/${encodeURIComponent(runId)}/release`,
-      GateSchema,
-      post({ by }),
-    ),
+    request(`/runs/${encodeURIComponent(runId)}/overrides/${encodeURIComponent(ruleId)}`, GateSchema, {
+      method: "DELETE",
+    }),
+  release: (runId: string, by: string) => request(`/runs/${encodeURIComponent(runId)}/release`, GateSchema, post({ by })),
   exportUrl: () => `${API_URL}/runs/export.csv`,
 };
 

@@ -49,9 +49,7 @@ export function ReleaseGate({ gate, reviewer, onReviewer, onRelease }: Props) {
         {headline(gate)}
       </p>
       {gate.state === "released" && gate.released && (
-        <p className="mt-1 text-xs">
-          {new Date(gate.released.released_at).toLocaleString()}
-        </p>
+        <p className="mt-1 text-xs">{new Date(gate.released.released_at).toLocaleString()}</p>
       )}
       {(gate.state === "blocked" || gate.state === "ready") && (
         <div className="mt-3 flex flex-wrap items-end gap-2">
@@ -64,20 +62,13 @@ export function ReleaseGate({ gate, reviewer, onReviewer, onRelease }: Props) {
               className="rounded-md border border-slate-300 bg-white px-2 py-1 text-sm font-normal text-slate-900"
             />
           </label>
-          <Button
-            onClick={release}
-            loading={busy}
-            disabled={gate.state !== "ready" || !named}
-          >
+          <Button onClick={release} loading={busy} disabled={gate.state !== "ready" || !named}>
             Release
           </Button>
         </div>
       )}
       {gate.state === "blocked" && (
-        <p className="mt-2 text-xs">
-          Fix the report and analyse again, or override each finding below with
-          a reason.
-        </p>
+        <p className="mt-2 text-xs">Fix the report and analyse again, or override each finding below with a reason.</p>
       )}
       {error && (
         <p role="alert" className="mt-2 text-xs text-red-800">

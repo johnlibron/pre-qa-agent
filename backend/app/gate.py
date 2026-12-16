@@ -12,15 +12,35 @@ exactly what that run checked; once released, the run's gate is closed for good.
 from __future__ import annotations
 
 import hashlib
+import json
 from typing import Literal
 
+from pydantic import BaseModel
+
 from app.reports import Report
+from app.rules import Rule
 
 GateState = Literal["blocked", "ready", "released", "stale"]
 
 
-def report_hash(report: Report) -> str:
-    return hashlib.sha256(report.model_dump_json().encode()).hexdigest()
+class Checked(BaseModel):
+    """Hashes of what a run's findings were worked out from."""
+
+    report: str
+    rules: str
+
+
+def _digest(value: object) -> str:
+    return hashlib.sha256(json.dumps(value, sort_keys=True, default=str).encode()).hexdigest()
+
+
+def checked(prepared: Report, rules: list[Rule]) -> Checked:
+    """`prepared` is the report as the checks see it, files included; only the rules for its type count."""
+    for_type = sorted(
+        (r.model_dump(mode="json", exclude={"file"}) for r in rules if prepared.type in r.applies_to),
+        key=lambda r: r["id"],
+    )
+    return Checked(report=_digest(prepared.model_dump(mode="json")), rules=_digest(for_type))
 
 
 def blocks(finding: dict, blocks_not_run: bool = True) -> bool:

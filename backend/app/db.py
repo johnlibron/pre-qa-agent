@@ -71,13 +71,15 @@ class Feedback(Base):
     run: Mapped[Run] = relationship(back_populates="feedback")
 
 
-class RunReport(Base):
-    """The exact report a run checked, as a hash, so the gate can tell if it changed since."""
+class RunCheck(Base):
+    """What a run's findings were worked out from, as hashes, so the gate can tell if it changed since:
+    the report as the checks saw it (its files' text and photos included) and the rules for its type."""
 
-    __tablename__ = "run_reports"
+    __tablename__ = "run_checks"
 
     run_id: Mapped[str] = mapped_column(ForeignKey("runs.id"), primary_key=True)
     report_hash: Mapped[str] = mapped_column(String(64))
+    rules_hash: Mapped[str] = mapped_column(String(64))
 
 
 class Override(Base):

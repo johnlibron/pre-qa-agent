@@ -109,6 +109,7 @@ export async function runAnalysis(
       report_id: reportId,
       model: state.model ?? plan.model,
       findings: state.findings,
+      checked: quick.checked, // what the checks read when this run began
       input_tokens: state.inputTokens,
       output_tokens: state.outputTokens,
       cost_usd: state.costUsd,
@@ -116,7 +117,10 @@ export async function runAnalysis(
     });
     emit({ phase: "done", run });
   } catch (error) {
-    emit({ phase: "error", error: error instanceof Error ? error.message : "The analysis failed." });
+    emit({
+      phase: "error",
+      error: error instanceof Error ? error.message : "The analysis failed.",
+    });
   }
   return state;
 }

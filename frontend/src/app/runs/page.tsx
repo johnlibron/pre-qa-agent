@@ -16,10 +16,9 @@ export default function RunsPage() {
         <div>
           <h1 className="text-xl font-semibold">Runs</h1>
           <p className="mt-1 text-sm text-slate-600">
-            Every Analyse is saved with what the reviewer saw. Marks on findings
-            ({marks.length} so far, {wrong} “wrong”) are the data for tuning
-            rules and prompts. An identical result to the report&apos;s previous
-            run isn&apos;t saved twice.
+            Every Analyse is saved with what the reviewer saw. Marks on findings ({marks.length} so far, {wrong}{" "}
+            “wrong”) are the data for tuning rules and prompts. An identical result to the report&apos;s previous run
+            isn&apos;t saved twice.
           </p>
         </div>
         <a
@@ -31,9 +30,7 @@ export default function RunsPage() {
       </header>
       {runs.error && <ErrorNote error={runs.error} />}
       {runs.data?.length === 0 && (
-        <p className="text-sm text-slate-500">
-          No runs yet. Open a report and press Analyse.
-        </p>
+        <p className="text-sm text-slate-500">No runs yet. Open a report and press Analyse.</p>
       )}
       {runs.data && runs.data.length > 0 && (
         <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white shadow-sm">
@@ -46,9 +43,7 @@ export default function RunsPage() {
                 <th className="px-3 py-2 text-right font-medium">Critical</th>
                 <th className="px-3 py-2 text-right font-medium">Warnings</th>
                 <th className="px-3 py-2 text-right font-medium">Passed</th>
-                <th className="px-3 py-2 text-right font-medium">
-                  Couldn&apos;t run
-                </th>
+                <th className="px-3 py-2 text-right font-medium">Couldn&apos;t run</th>
                 <th className="px-3 py-2 text-right font-medium">Time</th>
                 <th className="px-3 py-2 text-right font-medium">Cost</th>
                 <th className="px-3 py-2 font-medium">Marks</th>
@@ -58,38 +53,19 @@ export default function RunsPage() {
             <tbody className="divide-y divide-slate-100">
               {runs.data.map((run) => (
                 <tr key={run.id}>
-                  <td className="px-3 py-2 whitespace-nowrap text-slate-600">
-                    {dateTime(run.created_at)}
-                  </td>
+                  <td className="px-3 py-2 whitespace-nowrap text-slate-600">{dateTime(run.created_at)}</td>
                   <td className="px-3 py-2">
-                    {run.report_title}{" "}
-                    <span className="font-mono text-xs text-slate-400">
-                      {run.report_id}
-                    </span>
+                    {run.report_title} <span className="font-mono text-xs text-slate-400">{run.report_id}</span>
                   </td>
                   <td className="px-3 py-2 font-mono text-xs">{run.model}</td>
-                  <td className="px-3 py-2 text-right text-red-700 tabular-nums">
-                    {run.flagged_critical}
-                  </td>
-                  <td className="px-3 py-2 text-right text-amber-700 tabular-nums">
-                    {run.flagged_warning}
-                  </td>
-                  <td className="px-3 py-2 text-right tabular-nums">
-                    {run.passed}
-                  </td>
-                  <td className="px-3 py-2 text-right tabular-nums">
-                    {run.not_run}
-                  </td>
-                  <td className="px-3 py-2 text-right tabular-nums">
-                    {seconds(run.duration_ms)}
-                  </td>
-                  <td className="px-3 py-2 text-right tabular-nums">
-                    {usd(run.cost_usd)}
-                  </td>
+                  <td className="px-3 py-2 text-right text-red-700 tabular-nums">{run.flagged_critical}</td>
+                  <td className="px-3 py-2 text-right text-amber-700 tabular-nums">{run.flagged_warning}</td>
+                  <td className="px-3 py-2 text-right tabular-nums">{run.passed}</td>
+                  <td className="px-3 py-2 text-right tabular-nums">{run.not_run}</td>
+                  <td className="px-3 py-2 text-right tabular-nums">{seconds(run.duration_ms)}</td>
+                  <td className="px-3 py-2 text-right tabular-nums">{usd(run.cost_usd)}</td>
                   <td className="px-3 py-2 text-xs text-slate-600">
-                    {run.feedback
-                      .map((f) => `${f.rule_id} ${f.mark}`)
-                      .join(", ") || "—"}
+                    {run.feedback.map((f) => `${f.rule_id} ${f.mark}`).join(", ") || "—"}
                   </td>
                   <td className="px-3 py-2 text-xs text-slate-600">
                     {run.released ? `Released by ${run.released.by}` : "—"}

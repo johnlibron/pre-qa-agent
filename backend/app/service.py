@@ -14,7 +14,7 @@ from pydantic import BaseModel
 from sqlalchemy import select as sql_select
 from sqlalchemy.orm import sessionmaker
 
-from app import classifier, compiler, documents, engine
+from app import classifier, compiler, documents, engine, gate
 from app import judge as judges
 from app.config import Settings
 from app.db import CachedExtraction, CachedResult, StoredFile, StoredReport
@@ -281,6 +281,9 @@ class PreQaService:
             if whole or not attachments.get(name, "").strip():
                 attachments[name] = "\n\n".join(i.text for i in infos if i.text)
         return report.model_copy(update={"attachments": attachments, "photos": photos})
+
+    def checked(self, report: Report) -> gate.Checked:
+        return gate.checked(self.prepared(report), self.rules)
 
     def warm(self) -> None:
         """Read every sample's files once, so the first Analyse doesn't wait for OCR."""

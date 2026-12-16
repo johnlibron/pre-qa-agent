@@ -103,3 +103,75 @@ def test_overriding_a_check_that_could_not_run_is_optional(settings):
 def test_an_unknown_run_is_404(client, path):
     assert client.get(path).status_code == 404
     assert override(client, "nope", "X-001").status_code == 404
+
+
+def test_a_file_added_or_removed_after_the_run_makes_it_stale(client):
+    run = save_run(client, "EXP-1001")
+    added = client.post("/reports/EXP-1001/files", files={"file": ("note.txt", b"Insurer note.", "text/plain")},
+                        data={"kind": "document", "attachment": "insurance"})  # fmt: skip
+    assert added.status_code == 201
+    assert client.get(f"/runs/{run['id']}/gate").json()["state"] == "stale"
+    again = save_run(client, "EXP-1001")
+    assert client.get(f"/runs/{again['id']}/gate").json()["state"] != "stale"
+    assert client.delete(f"/reports/EXP-1001/files/{added.json()['id']}").status_code == 204
+    assert client.get(f"/runs/{again['id']}/gate").json()["state"] == "stale"
+
+
+def test_a_rule_added_after_the_run_makes_it_stale(client):
+    from tests.test_custom_rules import LATE_RECEIPT
+
+    run = save_run(client, "EXP-1001")
+    assert client.post("/rules", json=LATE_RECEIPT).status_code == 201
+    stale = client.get(f"/runs/{run['id']}/gate").json()
+    assert stale["state"] == "stale" and "rules" in stale["reason"]
+
+
+def test_the_run_records_the_report_as_it_was_checked_not_as_it_is_when_saved(client):
+    quick = client.post("/evaluations/quick", json={"report_id": "EXP-1001"}).json()
+    report = client.get("/reports/EXP-1001").json()["report"]
+    client.put("/reports/EXP-1001", json=report | {"title": report["title"] + " (edited mid-check)"})
+    run = client.post("/runs", json={"report_id": "EXP-1001", "model": "offline", "findings": quick["findings"],
+                                     "checked": quick["checked"]}).json()  # fmt: skip
+    assert client.get(f"/runs/{run['id']}/gate").json()["state"] == "stale"
+
+
+def test_a_blank_name_is_refused(client):
+    run = save_run(client, "INC-2001")
+    assert override(client, run["id"], "INC-001", by="   ").status_code == 422
+    clean = save_run(client, "EXP-1001")
+    assert client.post(f"/runs/{clean['id']}/release", json={"by": "   "}).status_code == 422
+
+
+def test_a_released_report_edited_afterwards_gets_a_new_run(client):
+    run = save_run(client, "EXP-1001")
+    assert client.post(f"/runs/{run['id']}/release", json={"by": "Sam Reviewer"}).status_code == 201
+    report = client.get("/reports/EXP-1001").json()["report"]
+    client.put("/reports/EXP-1001", json=report | {"title": report["title"] + " (v2)"})
+    again = save_run(client, "EXP-1001")
+    assert again["id"] != run["id"] and not again["duplicate"]
+    assert client.get(f"/runs/{again['id']}/gate").json()["state"] == "ready"
+
+
+def test_a_write_that_loses_a_race_answers_409_not_500(client, settings):
+    from app.db import Release, make_sessionmaker
+
+    run = save_run(client, "EXP-1001")
+    sessions = make_sessionmaker(settings.database_url)
+    with sessions.begin() as session:  # another request's release, committed after this one's checks ran
+        session.add(Release(run_id=run["id"], by="Someone Else"))
+    with sessions.begin() as session:
+        from app.db import Run
+
+        assert session.get(Run, run["id"]).release is not None
+    from app.main import committed
+
+    def clash():
+        with sessions.begin() as session:
+            session.add(Release(run_id=run["id"], by="Sam Reviewer"))
+            committed(session, "Run already released.")
+
+    import fastapi
+
+    with pytest.raises(fastapi.HTTPException) as refused:
+        clash()
+    assert refused.value.status_code == 409

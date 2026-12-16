@@ -48,8 +48,7 @@ export function OverrideControl({
         data-testid={`override-${ruleId}`}
       >
         <p>
-          <span className="font-semibold">Overridden by {current.by}:</span>{" "}
-          {current.reason}
+          <span className="font-semibold">Overridden by {current.by}:</span> {current.reason}
         </p>
         {open && (
           <button
@@ -113,11 +112,7 @@ export function OverrideControl({
         >
           Save override
         </button>
-        <button
-          type="button"
-          onClick={() => setEditing(false)}
-          className="text-slate-600 underline"
-        >
+        <button type="button" onClick={() => setEditing(false)} className="text-slate-600 underline">
           Cancel
         </button>
       </div>

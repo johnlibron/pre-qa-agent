@@ -53,6 +53,10 @@ class Finding(BaseModel):
     classifier: list[ClassifierAnswer] = Field(default_factory=list)
 
 
+def _clip(text: str, limit: int = 500) -> str:
+    return text if len(text) <= limit else text[: limit - 1].rstrip() + "…"
+
+
 def _finding(rule: Rule, report: Report, status: Status, **extra) -> Finding:
     page = extra.pop("page", None) or report.page_of_section(rule.section)
     message = rule.wording if status == "flagged" else rule.title
@@ -116,7 +120,7 @@ def quick_checks(
             continue
         evidence = _matching_items(rule.when, data) if flagged else ""
         answers = [ClassifierAnswer(question=a.question, probability=a.probability, matched=list(a.matched),
-                                    engine=a.engine, passage=a.passage[:500]) for a in asker.answers]  # fmt: skip
+                                    engine=a.engine, passage=_clip(a.passage)) for a in asker.answers]  # fmt: skip
         findings.append(
             _finding(
                 rule,

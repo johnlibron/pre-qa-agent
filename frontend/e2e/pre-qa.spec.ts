@@ -1,0 +1,70 @@
+import { expect, type Page, test } from "@playwright/test";
+
+async function openReport(page: Page, title: string) {
+  await page.goto("/");
+  await page.getByRole("navigation", { name: "Reports" }).getByRole("button", { name: new RegExp(title) }).click();
+  await expect(page.getByRole("heading", { level: 1, name: title })).toBeVisible();
+}
+
+async function analyse(page: Page) {
+  await page.getByRole("button", { name: /^Analyse/ }).click();
+  await expect(page.getByTestId("analysis-status")).toHaveText("Done");
+}
+
+test("a claim with problems: code, classifier and LLM findings, evidence and a reviewer mark", async ({ page }) => {
+  await openReport(page, "Client visit to Chicago");
+  await analyse(page);
+
+  const panel = page.getByRole("complementary", { name: "Pre-QA review" });
+  await expect(panel.getByTestId("finding-EXP-001")).toHaveAttribute("data-status", "flagged");
+  await expect(panel.getByTestId("finding-EXP-007")).toContainText("Code + classifier");
+  await expect(panel.getByTestId("finding-EXP-011")).toContainText("but the data on file says 3,120.00");
+
+  await panel.getByTestId("finding-EXP-009").getByRole("button", { name: /Show on page 3/ }).click();
+  await expect(page.locator("#page-3 mark")).toHaveText("My partner joined me for the weekend and I extended my stay to Monday.");
+
+  await panel.getByRole("group", { name: "Mark EXP-012" }).getByRole("button", { name: "Wrong" }).click();
+  await expect(panel.getByRole("group", { name: "Mark EXP-012" }).getByRole("button", { name: "Wrong" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+
+  await page.getByRole("link", { name: "Runs" }).click();
+  await expect(page.getByRole("row", { name: /Client visit to Chicago/ })).toContainText("EXP-012 wrong");
+});
+
+test("a rule whose attachment is missing is listed as could not run", async ({ page }) => {
+  await openReport(page, "Slip in the staff kitchen");
+  await analyse(page);
+  const panel = page.getByRole("complementary", { name: "Pre-QA review" });
+  await expect(panel.getByRole("heading", { name: /Checks that could not run/ })).toBeVisible();
+  await expect(panel.getByTestId("finding-INC-010")).toContainText("Needs the witness_statements attachment");
+  await expect(panel.getByRole("heading", { name: /Critical/ })).toContainText("(0)");
+});
+
+test("editing a report and checking it again clears the finding it fixed", async ({ page }) => {
+  await openReport(page, "Client visit to Chicago");
+  await page.getByRole("button", { name: "Edit report" }).click();
+  const editor = page.getByRole("textbox", { name: "Report JSON" });
+  const json = JSON.parse(await editor.inputValue());
+  json.fields.approver = "Avery Chen";
+  await editor.fill(JSON.stringify(json, null, 2));
+  await page.getByRole("button", { name: "Save" }).click();
+
+  await expect(page.getByRole("navigation", { name: "Reports" })).toContainText("edited");
+  await analyse(page);
+  await expect(page.getByTestId("finding-EXP-005")).toHaveAttribute("data-status", "passed");
+
+  await page.getByRole("button", { name: "Edit report" }).click();
+  await page.getByRole("button", { name: "Undo my changes" }).click();
+  await expect(page.getByRole("navigation", { name: "Reports" })).not.toContainText("edited");
+});
+
+test("the rules page filters by who decides", async ({ page }) => {
+  await page.goto("/rules");
+  await page.getByLabel("Decided by").selectOption("llm");
+  await expect(page.getByTestId("rule-EXP-009")).toBeVisible();
+  await expect(page.getByTestId("rule-EXP-001")).toHaveCount(0);
+  await page.getByTestId("rule-EXP-011").locator("summary").click();
+  await expect(page.getByTestId("rule-EXP-011")).toContainText("code compares it with $.fields.total_claimed");
+});

@@ -1,0 +1,31 @@
+{
+  "id": "INC-2001",
+  "title": "Forklift collision in Warehouse 3",
+  "type": "incident_report",
+  "tags": ["logistics"],
+  "note": "A report that under-rates a serious injury, blames the worker and leaves an action without an owner. The witness puts the time in the afternoon.",
+  "fields": {
+    "site": "Warehouse 3",
+    "incident_date": "2026-10-14",
+    "reported_date": "2026-10-17",
+    "severity": "Low",
+    "injury": true,
+    "lost_time_days": 6,
+    "investigator": null,
+    "root_cause_category": "Human error",
+    "corrective_actions": [
+      {"action": "Remind all pickers to stay out of forklift aisles", "owner": "Shift supervisor", "due": "2026-10-31"},
+      {"action": "Toolbox talk on situational awareness", "owner": null, "due": "2026-11-15"}
+    ]
+  },
+  "sections": [
+    {"id": "what_happened", "title": "What happened", "body": "On the morning of 14 October a picker walked into aisle 12 while a forklift was reversing out of a racking bay. The forklift's rear wheel ran over the picker's left foot. He was taken to hospital by ambulance and an X-ray confirmed a fracture of two toes. The picker was careless and not paying attention to the reversing alarm."},
+    {"id": "immediate_response", "title": "Immediate response", "body": "The forklift was stopped and the aisle closed. The first aid officer applied an ice pack and called an ambulance."},
+    {"id": "root_cause", "title": "Root cause", "body": "Human error: the picker entered the aisle without checking for forklift traffic."},
+    {"id": "corrective_actions", "title": "Corrective actions", "body": "Pickers will be reminded to stay out of forklift aisles. A toolbox talk on situational awareness will be held for the whole shift."},
+    {"id": "sign_off", "title": "Sign-off", "body": "Reported by the shift supervisor on 17 October 2026."}
+  ],
+  "attachments": {
+    "witness_statements": "Forklift operator: I was reversing out of bay 12C just after lunch when I felt a bump and heard shouting. The reversing alarm was working.\nSecond picker: I saw him step into the aisle in the afternoon while looking at his scanner."
+  }
+}

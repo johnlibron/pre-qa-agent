@@ -123,3 +123,15 @@ test("an override shows who made it and can be withdrawn while the gate is open"
   rerender(<FindingCard finding={finding()} override={{ ...props, open: false }} />);
   expect(screen.queryByRole("button", { name: "Withdraw override" })).not.toBeInTheDocument();
 });
+
+test("an overridden finding is greyed out with an Overridden badge", () => {
+  const current = { rule_id: "EXP-001", by: "Sam", reason: "Signed off by phone.", created_at: "2026-12-16T01:00:00Z" };
+  const props = { current: null, open: true, reviewer: "Sam", minReason: 20, onSave: jest.fn(), onWithdraw: jest.fn() };
+  const { rerender } = render(<FindingCard finding={finding({ severity: "critical" })} override={props} />);
+  expect(screen.queryByText("Overridden")).not.toBeInTheDocument();
+  expect(screen.getByTestId("finding-EXP-001")).not.toHaveAttribute("data-overridden");
+  rerender(<FindingCard finding={finding({ severity: "critical" })} override={{ ...props, current }} />);
+  expect(screen.getByText("Overridden")).toBeInTheDocument();
+  expect(screen.getByTestId("finding-EXP-001")).toHaveAttribute("data-overridden", "true");
+  expect(screen.getByTestId("finding-EXP-001")).toHaveClass("bg-slate-50");
+});

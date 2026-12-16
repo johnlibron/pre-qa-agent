@@ -21,8 +21,10 @@ type Props = {
 };
 
 export function FindingCard({ finding, onSelect, mark, onMark, override }: Props) {
-  const tone =
-    finding.status !== "flagged"
+  const overridden = Boolean(override?.current);
+  const tone = overridden
+    ? "border-l-slate-300 bg-slate-50"
+    : finding.status !== "flagged"
       ? "border-slate-200"
       : finding.severity === "critical"
         ? "border-l-red-600"
@@ -30,9 +32,10 @@ export function FindingCard({ finding, onSelect, mark, onMark, override }: Props
   const clickable = Boolean(onSelect && finding.page);
   return (
     <li
-      className={`rounded-md border border-slate-200 border-l-4 bg-white p-3 text-sm shadow-xs ${tone}`}
+      className={`rounded-md border border-slate-200 border-l-4 p-3 text-sm shadow-xs ${overridden ? "" : "bg-white"} ${tone}`}
       data-testid={`finding-${finding.rule_id}`}
       data-status={finding.status}
+      data-overridden={overridden || undefined}
     >
       <button
         type="button"
@@ -49,8 +52,9 @@ export function FindingCard({ finding, onSelect, mark, onMark, override }: Props
           ) : (
             <Badge tone={BUCKET_TONE[finding.bucket]}>{BUCKET_LABEL[finding.bucket]}</Badge>
           )}
+          {overridden && <Badge tone="amber">Overridden</Badge>}
         </div>
-        <p className="font-medium text-slate-900">{finding.message}</p>
+        <p className={`font-medium ${overridden ? "text-slate-500" : "text-slate-900"}`}>{finding.message}</p>
         {finding.reason && finding.reason !== finding.message && (
           <p className="mt-1 text-slate-600">{finding.reason}</p>
         )}

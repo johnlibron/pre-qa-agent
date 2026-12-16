@@ -178,8 +178,10 @@ test("critical findings block the release until each is overridden with a reason
       .fill("Checked with the site manager; recorded on file.");
     await card.getByRole("button", { name: "Save override" }).click();
     await expect(card.getByTestId(`override-${ruleId}`)).toContainText("Overridden by Sam Reviewer");
+    await expect(card).toHaveAttribute("data-overridden", "true");
   }
   await expect(gate).toHaveAttribute("data-state", "ready");
+  await expect(panel.getByRole("heading", { name: /Critical/ })).toContainText("0 open, 4 overridden");
   await gate.getByRole("button", { name: "Release" }).click();
   await expect(gate).toHaveAttribute("data-state", "released");
   await expect(gate).toContainText("Released by Sam Reviewer");

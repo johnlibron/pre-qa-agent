@@ -53,6 +53,10 @@ export function PreQaPanel({ reportId, onSelect }: Props) {
     }
   }
 
+  function overriddenIn(findings: Finding[]): number {
+    return findings.filter((f) => gate?.blockers.some((b) => b.rule_id === f.rule_id && b.override)).length;
+  }
+
   function overrideFor(finding: Finding): OverrideProps | undefined {
     const blocker = gate?.blockers.find((b) => b.rule_id === finding.rule_id);
     if (!gate || !blocker) return undefined;
@@ -116,7 +120,12 @@ export function PreQaPanel({ reportId, onSelect }: Props) {
 
       {state.phase !== "idle" && (
         <div className="space-y-4">
-          <Group title="Critical" count={groups.critical.length} tone="text-red-700">
+          <Group
+            title="Critical"
+            count={groups.critical.length}
+            overridden={overriddenIn(groups.critical)}
+            tone="text-red-700"
+          >
             {groups.critical.map((f) => (
               <FindingCard
                 key={f.rule_id}
@@ -143,7 +152,12 @@ export function PreQaPanel({ reportId, onSelect }: Props) {
             </p>
           )}
           {groups.notRun.length > 0 && (
-            <Group title="Checks that could not run" count={groups.notRun.length} tone="text-slate-600">
+            <Group
+              title="Checks that could not run"
+              count={groups.notRun.length}
+              overridden={overriddenIn(groups.notRun)}
+              tone="text-slate-600"
+            >
               {groups.notRun.map((f) => (
                 <FindingCard key={f.rule_id} finding={f} {...cardProps} onMark={undefined} override={overrideFor(f)} />
               ))}
@@ -203,18 +217,23 @@ function Status({ state }: { state: AnalysisState }) {
 function Group({
   title,
   count,
+  overridden = 0,
   tone,
   children,
 }: {
   title: string;
   count: number;
+  overridden?: number;
   tone: string;
   children: React.ReactNode;
 }) {
   return (
     <section>
       <h3 className={`mb-2 text-sm font-semibold ${tone}`}>
-        {title} <span className="font-normal text-slate-500">({count})</span>
+        {title}{" "}
+        <span className="font-normal text-slate-500">
+          ({overridden ? `${count - overridden} open, ${overridden} overridden` : count})
+        </span>
       </h3>
       {count === 0 ? <p className="text-sm text-slate-400">None so far.</p> : <ul className="space-y-2">{children}</ul>}
     </section>

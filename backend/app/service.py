@@ -15,9 +15,10 @@ from sqlalchemy import select as sql_select
 from sqlalchemy.orm import sessionmaker
 
 from app import classifier, documents, engine
+from app import judge as judges
 from app.config import Settings
 from app.db import CachedExtraction, CachedResult, StoredFile, StoredReport
-from app.judge import PRICES, ClaudeJudge, JudgementModel, OfflineJudge, cost_usd
+from app.judge import PRICES, ClaudeJudge, GeminiJudge, JudgementModel, OfflineJudge, OllamaJudge, cost_usd
 from app.reports import Photo, Report, load_samples
 from app.rules import Bucket, Rule, RuleFileError, file_name, load_rules, parse_rule_file, to_markdown
 
@@ -25,8 +26,19 @@ from app.rules import Bucket, Rule, RuleFileError, file_name, load_rules, parse_
 def make_judge(settings: Settings) -> JudgementModel:
     if settings.preqa_model == "offline":
         return OfflineJudge(delay_seconds=settings.offline_delay_seconds)
+    if settings.preqa_model.startswith("ollama:"):
+        model = settings.preqa_model.removeprefix("ollama:")
+        if not model:
+            raise ValueError("PREQA_MODEL=ollama: needs a model name, e.g. ollama:qwen2.5:7b")
+        return OllamaJudge(model, settings.ollama_url, settings.ollama_num_ctx, settings.ollama_timeout_seconds)
+    if settings.preqa_model.startswith("gemini:"):
+        judges.GEMINI_PRICES.update({"in": settings.gemini_price_in, "out": settings.gemini_price_out})
+        return GeminiJudge(settings.preqa_model.removeprefix("gemini:"), settings.gemini_api_key)
     if settings.preqa_model not in PRICES:
-        raise ValueError(f"PREQA_MODEL={settings.preqa_model!r} has no price row; choose one of {sorted(PRICES)}")
+        raise ValueError(
+            f"PREQA_MODEL={settings.preqa_model!r} has no price row; "
+            f"choose one of {sorted(PRICES)}, ollama:<model> or gemini:<model>"
+        )
     return ClaudeJudge(settings.preqa_model, effort=settings.preqa_effort)
 
 

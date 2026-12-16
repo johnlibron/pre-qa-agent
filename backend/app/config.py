@@ -32,6 +32,15 @@ class Settings(BaseSettings):
     # "offline" runs with no API key. Set a Claude model id (and ANTHROPIC_API_KEY) to use the model.
     preqa_model: str = "offline"
     preqa_effort: str = "medium"
+    # For PREQA_MODEL=ollama:<model>. In Docker, compose points this at the ollama service.
+    ollama_url: str = "http://localhost:11434"
+    ollama_num_ctx: int = 16384
+    ollama_timeout_seconds: float = 900
+    # For PREQA_MODEL=gemini:<model>: a Google AI Studio key. Prices are US$ per million tokens,
+    # 0 on the free tier; set them if your project is billed.
+    gemini_api_key: str = ""
+    gemini_price_in: float = 0.0
+    gemini_price_out: float = 0.0
     batch_max_rules: int = 3
     batch_max_chars: int = 24_000
     # Pause per offline batch, so the UI shows batches arriving one by one as they would from a model.

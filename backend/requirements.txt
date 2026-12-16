@@ -12,3 +12,4 @@ pillow==13.0.0
 pypdfium2==5.15.2
 pytesseract==0.3.13
 python-multipart==0.0.34
+httpx==0.29.0

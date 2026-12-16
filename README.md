@@ -41,7 +41,8 @@ It works for any kind of report. Rules are Markdown files in packs, and a report
 - **Learns from reviewers:** each run is saved. Reviewers mark findings as useful, fixed or wrong, and the Runs page exports every finding and mark as CSV.
 - **Lets you add rules:** write a new rule on the Rules page, try it on a report before saving, and it's used from the next Analyse. It's saved as the same Markdown file as the bundled rules.
 - **Lets you try fixes:** edit a report's JSON (or copy it to a new one), analyse again and watch the finding clear. Identical requests come back from a cache at no cost.
-- **Runs without a key:** with no API key, each LLM rule's rough offline approximation stands in for the model, so the whole pipeline runs locally. Set `PREQA_MODEL` to use Claude.
+- **Runs without a key:** with no API key, each LLM rule's rough offline approximation stands in for the model, so the whole pipeline runs locally. Set `PREQA_MODEL` to a free local model through Ollama, or to Claude.
+- **Guards the model's answer:** the reply must fit a schema, the reason comes before the flag, a quote is shown only if it's really in the report, code settles figures, skipped rules are asked again, and every verdict is advisory.
 
 ## Documentation
 
@@ -77,9 +78,33 @@ make up
 
 Open a report and press **Analyse**. Stop with `make down`, or `make reset` to also delete saved runs and edits. To change ports, copy `.env.example` to `.env`.
 
-### Using Claude as the judge
+### Choosing the judge
 
-Copy `.env.example` to `.env` and set:
+| `PREQA_MODEL` | Cost | Notes |
+|---|---|---|
+| `offline` (default) | free | not a model: each LLM rule's rough approximation in code |
+| `gemini:gemini-3.5-flash-lite` (any Gemini model) | free tier, rate limited | needs `GEMINI_API_KEY` from Google AI Studio. Google may use free-tier prompts, so made-up reports only |
+| `ollama:qwen2.5:7b` (any Ollama model) | free | an open model on your machine; `make ollama` runs it in Docker. Private, but slow on a CPU (about 2½ minutes a batch here) and a weaker reader |
+| `claude-opus-5-5`, `claude-sonnet-5-5`, `claude-haiku-5-5` | per token | needs `ANTHROPIC_API_KEY` |
+
+For Gemini's free tier, create a key in Google AI Studio and put it in `.env`:
+
+```bash
+PREQA_MODEL=gemini:gemini-3.5-flash-lite
+GEMINI_API_KEY=...
+```
+
+For a free local model:
+
+```bash
+make ollama                      # starts Ollama in Docker and pulls qwen2.5:7b (~4.7 GB)
+# then in .env:  PREQA_MODEL=ollama:qwen2.5:7b  and  COMPOSE_PROFILES=ollama
+make up
+```
+
+Every model gets the same system prompt, report block, rules block and answer schema, and the same guardrails apply. The How it works page shows the system prompt the server is using.
+
+For Claude, copy `.env.example` to `.env` and set:
 
 ```bash
 PREQA_MODEL=claude-opus-5-5      # or claude-sonnet-5-5, claude-haiku-5-5

@@ -20,6 +20,7 @@ Expressions see the report as ``{"type", "tags", "fields", "sections": {id: body
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 from typing import Any
 
@@ -99,11 +100,36 @@ class Report(BaseModel):
                 return n
         return None
 
+    def contains_quote(self, quote: str) -> bool:
+        """Whether a quote appears in the report, its data or its attachments. Whitespace, case and
+        curly quotes are ignored, and a quote joined with an ellipsis must match piece by piece."""
+        # a separator no quote contains, so a quote can't run from one value into the next
+        haystack = _normal(" \u241e ".join([self.text(), *_strings(self.fields), *self.attachments.values()]))
+        pieces = [_normal(p) for p in re.split(r"\.\.\.|…", quote)]
+        pieces = [p for p in pieces if p]
+        return bool(pieces) and all(p in haystack for p in pieces)
+
     def page_of_section(self, section_id: str | None) -> int | None:
         for n, section in enumerate(self.sections, start=1):
             if section.id == section_id:
                 return n
         return None
+
+
+_SMART = str.maketrans({"‘": "'", "’": "'", "“": '"', "”": '"', "–": "-", "—": "-"})
+
+
+def _strings(value) -> list[str]:
+    """Every value in the report's data as plain text, so a quote of it matches as written."""
+    if isinstance(value, dict):
+        return [s for v in value.values() for s in _strings(v)]
+    if isinstance(value, list):
+        return [s for v in value for s in _strings(v)]
+    return [] if value is None else [str(value)]
+
+
+def _normal(text: str) -> str:
+    return " ".join(text.translate(_SMART).split()).lower().strip(" .,;:\"'")
 
 
 def load_samples(directory: Path = SAMPLES_DIR) -> dict[str, Report]:

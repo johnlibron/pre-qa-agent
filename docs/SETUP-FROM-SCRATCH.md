@@ -201,7 +201,7 @@ make e2e
 
 The pull requests are stacked, each based on the one before, so CI on the last one tests the whole application.
 
-## 7. Switching on Claude
+## 7. Switching on a model: Claude, Gemini, or a free local one
 
 ```bash
 cp .env.example .env
@@ -213,6 +213,10 @@ ANTHROPIC_API_KEY=sk-ant-...
 ```
 
 Then `make up` again. The header changes from `offline (no API key)` to the model name. LLM cards change from the grey **LLM rule · offline** badge to the purple **LLM judgement**, and each run records its tokens and cost. [`LIFECYCLE.md`, section 11](LIFECYCLE.md#11-step-5-llm-judgement) shows exactly what is sent.
+
+For a free hosted model, use Gemini's free tier: create a key in Google AI Studio, then set `PREQA_MODEL=gemini:gemini-3.5-flash-lite` and `GEMINI_API_KEY` in `.env`. It's fast, but rate limited, and Google may use free-tier prompts to improve its products, so use it with made-up reports only.
+
+For a free model on your own machine, use Ollama instead. `make ollama` starts it in Docker and pulls `qwen2.5:7b`; then set `PREQA_MODEL=ollama:qwen2.5:7b` and `COMPOSE_PROFILES=ollama` in `.env`, and run `make up`. It's slow on a CPU (151 s for a batch of three rules on this 12-core machine with no GPU) and a weaker reader, but it costs nothing and the report never leaves your machine. [`LIFECYCLE.md`, section 19](LIFECYCLE.md#19-offline-stand-in-a-local-model-gemini-or-claude) compares the four judges.
 
 ## 8. Adding your own kind of report
 
@@ -324,9 +328,15 @@ environment:
 | Variable | Default | Meaning |
 |---|---|---|
 | `API_PORT`, `WEB_PORT` | 8200, 3200 | host ports for Docker and `make api`/`make web` |
-| `PREQA_MODEL` | `offline` | `offline`, `claude-opus-5-5`, `claude-sonnet-5-5` or `claude-haiku-5-5` |
+| `PREQA_MODEL` | `offline` | `offline`, `ollama:<model>`, `gemini:<model>`, `claude-opus-5-5`, `claude-sonnet-5-5` or `claude-haiku-5-5` |
 | `ANTHROPIC_API_KEY` | – | needed for any Claude model |
 | `PREQA_EFFORT` | `medium` | how hard Claude thinks: `low` to `max` |
+| `OLLAMA_URL` | `http://localhost:11434` (Docker: `http://ollama:11434`) | where Ollama listens, for `PREQA_MODEL=ollama:<model>` |
+| `OLLAMA_NUM_CTX` | 16384 | Ollama's context window; it must hold the whole report |
+| `OLLAMA_TIMEOUT_SECONDS` | 900 | how long one batch may take |
+| `COMPOSE_PROFILES` | – | `ollama` makes `make up` start the Ollama service |
+| `GEMINI_API_KEY` | – | for `PREQA_MODEL=gemini:<model>`; from Google AI Studio |
+| `GEMINI_PRICE_IN`, `GEMINI_PRICE_OUT` | 0 | US$ per million tokens, if your Gemini project is billed |
 | `BATCH_MAX_RULES` | 3 | LLM rules per request |
 | `BATCH_MAX_CHARS` | 24000 | rule text per request |
 | `OFFLINE_DELAY_SECONDS` | 0.6 | pause per offline batch, so the UI shows batches arriving |
@@ -347,6 +357,11 @@ environment:
 | the API won't start: `RuleFileError: …/XYZ-001.md: …` | that rule file is malformed; the message says what is wrong |
 | the API won't start: `PREQA_MODEL='…' has no price row` | use one of the model ids in section 9, or add a price row in `judge.py` |
 | the cards say **LLM rule · offline** | no model is configured; see section 7 |
+| Analyse fails with "Can't reach Ollama" | start it with `make ollama`, and set `COMPOSE_PROFILES=ollama` so `make up` keeps it running |
+| Analyse fails with "Ollama has no model" | pull it: `make ollama OLLAMA_MODEL=<model>` |
+| Analyse fails with "Gemini's rate limit was reached" | the free tier allows only a few requests a minute; wait and analyse again |
+| Analyse fails with "Gemini's free daily quota … is used up" | the free tier limits requests a day per model (20 for some Flash models), and analysing one report takes several. It isn't retried. Switch `PREQA_MODEL` to another Gemini model, which has its own quota, or wait for the reset |
+| Analyse fails with "Gemini's … is busy" | Google is overloaded for that model ("high demand"). The judge already retried twice, after 5 s and 20 s; try again later, or switch `PREQA_MODEL` to another Gemini model |
 | a rule is listed under "Checks that could not run" | the report lacks an attachment the rule `requires`; the card names it |
 | a rule you added doesn't run on a report | its `applies_to` or `tags` don't match the report; **Try it** says "doesn't apply" |
 | `make e2e` fails on "edited" or on counts | Playwright reused an API already on port 8200 (for example the Docker stack) whose database has your edits; `docker compose stop`, then run it again |

@@ -158,6 +158,7 @@ export const InfoSchema = z.object({
   batch_max_rules: z.number(),
   classifier: z.string().default("phrases"),
   ocr: z.string().nullable().default(null),
+  system_prompt: z.string().default(""),
 });
 export type Info = z.infer<typeof InfoSchema>;
 

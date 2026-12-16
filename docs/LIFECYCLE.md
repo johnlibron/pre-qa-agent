@@ -667,14 +667,14 @@ Overrides belong to the run. Analysing again after a fix starts from that run's 
 
 ### Feature switches
 
-The **Switches** page turns parts of the app on or off without a deploy. There is no sign-in, so "who sees it" is "which reports": each switch is off, on for every report, or on only for the report types it lists. That lets a change start with one kind of report. A switch nobody has changed follows the settings. Every change records who made it and when (`GET /switches`, `PUT /switches/{name}` with `on`, `report_types` and `by`).
+The **Switches** page turns parts of the app on or off without a deploy. There is no sign-in, so "who sees it" is "which reports": each switch is off, on for every report, or on only for the report types it lists. That lets a change start with one kind of report. A switch nobody has changed follows the settings. Every change records who made it and when (`GET /switches`, `PUT /switches/{name}` with `on`, `report_types` and `by`). A report type the app doesn't know is refused (422), so a typo can't switch a feature off for every report.
 
 | Switch | When it's off for a report |
 |---|---|
-| `pre_qa` | The panel says Pre-QA is switched off and Analyse is disabled. The API refuses quick, plan, evaluate, review and save-run with 403. |
+| `pre_qa` | The panel says Pre-QA is switched off and Analyse is disabled. The API refuses quick, plan, evaluate, review, inline review and save-run with 403. **Try it** on the Rules page still works. |
 | `release_override` | Critical findings can't be overridden (`POST /runs/{id}/overrides` answers 403); the report must be fixed and analysed again. Existing overrides stay. |
 | `validation_override` | A report that breaks its schema can't be analysed until it's fixed. Its default is `VALIDATION_OVERRIDE`. |
-| `model_choice` | Only the default model; a request that names another answers 403. |
+| `model_choice` | Only the default model; a request that names another answers 403. Compiling a rule with another model needs the switch on for every type the rule applies to. |
 
 `GET /reports/{id}/features` tells the panel which of these apply to the report it shows.
 

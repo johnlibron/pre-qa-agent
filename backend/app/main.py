@@ -492,7 +492,7 @@ def create_app(config: Settings = settings, judge: JudgementModel | None = None)
 
     def model_allowed(report_types: list[str], model: str | None) -> str | None:
         chosen = model is not None and model != service.judge.name
-        if chosen and not any(service.switch_on("model_choice", t) for t in report_types):
+        if chosen and not all(service.switch_on("model_choice", t) for t in report_types):
             raise HTTPException(403, f"Choosing the model is switched off here: leave it out for {service.judge.name}.")
         return model
 
@@ -630,6 +630,10 @@ def create_app(config: Settings = settings, judge: JudgementModel | None = None)
             return service.set_switch(name, body.on, body.report_types, body.by)
         except KeyError as error:
             raise HTTPException(404, f"No switch {name}") from error
+        except RuleConflict as error:
+            raise HTTPException(409, str(error)) from error
+        except ValueError as error:
+            raise HTTPException(422, str(error)) from error
 
     @app.get("/rules", tags=["rules"])
     def list_rules(report_type: str | None = None, view: Literal["live", "draft"] = "live") -> list[RuleOut]:

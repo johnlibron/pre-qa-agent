@@ -26,8 +26,8 @@ class Definition:
 
 def definitions(settings: Settings) -> dict[str, Definition]:
     rows = [
-        Definition("pre_qa", "Pre-QA panel", "Show the Pre-QA panel and allow analysis. Off: Analyse is hidden and "
-                   "the API refuses analysis with 403.", True),
+        Definition("pre_qa", "Pre-QA panel", "Show the Pre-QA panel and allow analysis. Off: Analyse is disabled "
+                   "and the panel's analysis endpoints answer 403 (Try it on the Rules page still works).", True),
         Definition("release_override", "Override critical findings", "Let a reviewer release a report despite a "
                    "critical finding, with a reason.", True),
         Definition("validation_override", "Override validation", "Let a reviewer analyse a report that breaks its "

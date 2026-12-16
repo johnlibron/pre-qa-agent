@@ -14,6 +14,7 @@ from pathlib import Path
 
 from pydantic import BaseModel
 from sqlalchemy import select as sql_select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import sessionmaker
 
 from app import classifier, compiler, documents, engine, gate, releases, switches, validation
@@ -355,12 +356,26 @@ class PreQaService:
     def switch_on(self, name: str, report_type: str | None = None) -> bool:
         return switches.applies(next(s for s in self.switches() if s.name == name), report_type)
 
+    def report_types(self) -> set[str]:
+        """Every report type the app knows: those the rules apply to and those of the reports it holds."""
+        return {t for r in self.rules for t in r.applies_to} | {r.type for r, _ in self.list_reports()}
+
     def set_switch(self, name: str, on: bool, report_types: list[str] | None, by: str) -> switches.Switch:
         if name not in switches.definitions(self.settings):
             raise KeyError(name)
-        with self.sessions.begin() as session:
-            session.merge(SwitchState(name=name, on=on, report_types=report_types, changed_by=by,
-                                      changed_at=datetime.now(UTC)))  # fmt: skip
+        unknown = sorted(set(report_types or []) - self.report_types())
+        if unknown:  # a typo would quietly switch the feature off for every report
+            raise ValueError(
+                f"No reports of type {', '.join(unknown)}; choose from {', '.join(sorted(self.report_types()))}"
+            )
+        try:
+            with self.sessions.begin() as session:
+                session.merge(SwitchState(name=name, on=on, report_types=report_types, changed_by=by,
+                                          changed_at=datetime.now(UTC)))  # fmt: skip
+        except IntegrityError as error:  # two first-ever changes to the same switch at once
+            raise RuleConflict(
+                f"{name} was changed at the same moment by someone else: look again and retry"
+            ) from error
         return next(s for s in self.switches() if s.name == name)
 
     def judge_for(self, model: str | None) -> JudgementModel:

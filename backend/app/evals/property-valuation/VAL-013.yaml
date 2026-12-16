@@ -11,5 +11,5 @@ cases:
   - name: a factual note on past prices is not a forecast
     base: VAL-3002
     set:
-      sections.risks: "Supply of new apartments nearby is moderate. The three sales above show prices in the area were steady between May and September 2026."
+      sections.property_details: "Second-floor two-bedroom apartment of 78 square metres with one bathroom, a balcony and one car space, in a 2009 building of 24 units. Finishes are original and well kept. No defects were seen at inspection. Prices for similar apartments in the building were steady between May and September 2026."
     expect: passed

@@ -123,7 +123,25 @@ def test_thought_parts_are_ignored_and_a_garbled_answer_is_retried(samples):
     assert findings[0].status == "flagged" and findings[0].evidence == "a must-see"
 
 
-def test_gemini_needs_a_key_and_its_cost_follows_the_configured_prices():
+def test_an_error_that_is_not_json_is_still_explained(samples):
+    html = httpx.Response(502, text="<html><body>Bad gateway</body></html>")
+    with pytest.raises(JudgeUnavailable, match="Gemini answered 502: <html>"):
+        gemini(lambda r: html).judge(samples["VAL-3001"], [RULES["VAL-012"]])
+    odd = httpx.Response(400, json={"error": "bad"})
+    with pytest.raises(JudgeUnavailable, match="Gemini answered 400"):
+        gemini(lambda r: odd).judge(samples["VAL-3001"], [RULES["VAL-012"]])
+
+
+def test_a_daily_quota_resetting_within_the_hour_says_minutes(samples):
+    body = {"error": {"code": 429, "details": [
+        {"violations": [{"quotaId": "GenerateRequestsPerDayPerProjectPerModel-FreeTier", "quotaValue": "20"}]},
+        {"retryDelay": "600s"}]}}  # fmt: skip
+    with pytest.raises(JudgeUnavailable, match="resets in about 10 min"):
+        gemini(lambda r: httpx.Response(429, json=body)).judge(samples["VAL-3001"], [RULES["VAL-012"]])
+
+
+def test_gemini_needs_a_key_and_its_cost_follows_the_configured_prices(monkeypatch):
+    monkeypatch.setattr(judges, "GEMINI_PRICES", {"in": 0.0, "out": 0.0})
     with pytest.raises(ValueError, match="GEMINI_API_KEY"):
         make_judge(Settings(preqa_model="gemini:gemini-3.8-flash", gemini_api_key=""))
     judge = make_judge(Settings(preqa_model="gemini:gemini-3.8-flash", gemini_api_key="k"))
@@ -133,7 +151,6 @@ def test_gemini_needs_a_key_and_its_cost_follows_the_configured_prices():
     make_judge(Settings(preqa_model="gemini:gemini-3.8-flash", gemini_api_key="k", gemini_price_in=0.3,
                         gemini_price_out=2.5))  # fmt: skip
     assert cost_usd(judge.name, usage) == pytest.approx(2.8)
-    judges.GEMINI_PRICES.update({"in": 0.0, "out": 0.0})
 
 
 def test_schemas_are_sent_with_every_reference_expanded():

@@ -328,7 +328,7 @@ environment:
 | Variable | Default | Meaning |
 |---|---|---|
 | `API_PORT`, `WEB_PORT` | 8200, 3200 | host ports for Docker and `make api`/`make web` |
-| `PREQA_MODEL` | `offline` | `offline`, `ollama:<model>`, `claude-opus-5-5`, `claude-sonnet-5-5` or `claude-haiku-5-5` |
+| `PREQA_MODEL` | `offline` | `offline`, `ollama:<model>`, `gemini:<model>`, `claude-opus-5-5`, `claude-sonnet-5-5` or `claude-haiku-5-5` |
 | `ANTHROPIC_API_KEY` | – | needed for any Claude model |
 | `PREQA_EFFORT` | `medium` | how hard Claude thinks: `low` to `max` |
 | `OLLAMA_URL` | `http://localhost:11434` (Docker: `http://ollama:11434`) | where Ollama listens, for `PREQA_MODEL=ollama:<model>` |

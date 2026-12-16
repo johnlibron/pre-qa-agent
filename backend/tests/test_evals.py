@@ -29,7 +29,7 @@ def test_every_case_builds_a_report_the_rule_can_run_on():
 
 
 def test_the_offline_stand_in_holds_its_baseline():
-    scores, _ = evals.evaluate(
+    scores, _, _ = evals.evaluate(
         RULES, evals.load_cases(), OfflineJudge(), runs=1, baseline=evals.read_baseline("offline")
     )
     assert not {s.rule_id: s.failing(offline=True) for s in scores if s.failing(offline=True)}
@@ -60,8 +60,44 @@ def test_case_changes_are_applied_and_bad_paths_are_named():
 
 def test_the_command_exits_1_when_a_rule_fails(tmp_path, monkeypatch, capsys):
     baseline = tmp_path / "baseline.json"
-    baseline.write_text(json.dumps({"offline": {"VAL-014": 1.0}}))
+    baseline.write_text(json.dumps({"offline": {"VAL-014": 1.0, "VAL-012": 1.0}}))
     monkeypatch.setattr(evals, "BASELINE", baseline)
     assert evals.main(["--judge", "offline", "--rules", "VAL-014", "--quiet"]) == 1
     assert "FAIL VAL-014" in capsys.readouterr().out
     assert evals.main(["--judge", "offline", "--rules", "VAL-012", "--quiet"]) == 0
+
+
+def test_updating_some_rules_keeps_the_other_rules_baselines(tmp_path, monkeypatch, capsys):
+    baseline = tmp_path / "baseline.json"
+    baseline.write_text(json.dumps({"offline": {"VAL-014": 0.333, "VAL-012": 0.5}, "gemini:x": {"VAL-012": 1.0}}))
+    monkeypatch.setattr(evals, "BASELINE", baseline)
+    assert evals.main(["--judge", "offline", "--rules", "VAL-012", "--update-baseline", "--json"]) == 0
+    assert json.loads(capsys.readouterr().out)[0]["rule_id"] == "VAL-012"  # stdout stays JSON
+    assert json.loads(baseline.read_text()) == {
+        "offline": {"VAL-014": 0.333, "VAL-012": 1.0},
+        "gemini:x": {"VAL-012": 1.0},
+    }
+
+
+def test_a_judge_that_becomes_unavailable_stops_the_run_but_keeps_the_scores_so_far():
+    from app.judge import JudgeUnavailable, OfflineJudge
+
+    class RunsOut(OfflineJudge):
+        def __init__(self):
+            super().__init__()
+            self.left = 3
+
+        def judge(self, report, rules):
+            self.left -= 1
+            if self.left < 0:
+                raise JudgeUnavailable("Gemini's free daily quota is used up.")
+            return super().judge(report, rules)
+
+    rules = [r for r in RULES if r.id in {"EXP-011", "EXP-012", "VAL-012"}]
+    scores, _, stopped = evals.evaluate(rules, evals.load_cases(), RunsOut(), runs=1, baseline={})
+    assert "daily quota" in stopped
+    assert [s.rule_id for s in scores][:1] == ["EXP-011"] and scores[0].total == 2
+
+
+def test_a_drop_of_exactly_ten_points_passes_despite_the_rounded_baseline():
+    assert evals.RuleScore("X-1", passes=26, total=30, baseline=round(29 / 30, 3)).failing(offline=False) == ""

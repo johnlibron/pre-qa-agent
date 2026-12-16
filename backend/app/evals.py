@@ -44,7 +44,7 @@ import yaml
 from pydantic import BaseModel, Field
 
 from app import engine
-from app.judge import JudgementModel, Usage, cost_usd
+from app.judge import JudgementModel, JudgeUnavailable, Usage, cost_usd
 from app.reports import Report, load_samples
 from app.rules import Bucket, Rule, load_rules
 
@@ -125,7 +125,8 @@ class RuleScore:
             return ""
         if not offline and self.rate < FLOOR:
             return f"under {FLOOR:.0%}"
-        if self.baseline is not None and self.rate < self.baseline - MAX_DROP - 1e-9:
+        # the baseline is stored to 3 places, so allow for its rounding
+        if self.baseline is not None and self.rate < self.baseline - MAX_DROP - 0.001:
             return f"{(self.baseline - self.rate) * 100:.0f} points under its baseline of {self.baseline:.0%}"
         return ""
 
@@ -137,7 +138,7 @@ def evaluate(
     runs: int,
     baseline: dict[str, float] | None = None,
     progress: Callable[[str], None] = lambda _: None,
-) -> tuple[list[RuleScore], Usage]:
+) -> tuple[list[RuleScore], Usage, str]:
     samples = load_samples()
     usage = Usage()
     offline = judge.name == "offline"
@@ -157,7 +158,13 @@ def evaluate(
                 _, not_run = engine.select([rule], report)
                 if not_run:
                     raise ValueError(f"{rule.id} case {case.name!r} can't run: {not_run[0].reason}")
-                findings, used, _ = engine.judge_batch(report, [rule], judge)
+                try:
+                    findings, used, _ = engine.judge_batch(report, [rule], judge)
+                except JudgeUnavailable as error:
+                    score.seconds = time.monotonic() - started
+                    if not score.total:
+                        scores.remove(score)
+                    return scores, usage, f"{rule.id} · {case.name}: {error}"
                 usage.add(used)
                 got = findings[0].status
                 score.total += 1
@@ -167,7 +174,7 @@ def evaluate(
                     score.misses.append(f"{case.name}: expected {case.expect}, got {got} ({findings[0].reason})")
                 progress(f"{rule.id} · {case.name} · run {run + 1}: {got}")
         score.seconds = time.monotonic() - started
-    return scores, usage
+    return scores, usage, ""
 
 
 def read_baseline(judge_name: str, path: Path | None = None) -> dict[str, float]:
@@ -178,7 +185,7 @@ def read_baseline(judge_name: str, path: Path | None = None) -> dict[str, float]
 def write_baseline(judge_name: str, scores: list[RuleScore], path: Path | None = None) -> None:
     path = path or BASELINE
     data = json.loads(path.read_text()) if path.exists() else {}
-    data[judge_name] = {s.rule_id: round(s.rate, 3) for s in scores if not s.skipped}
+    data.setdefault(judge_name, {}).update({s.rule_id: round(s.rate, 3) for s in scores if not s.skipped})
     path.write_text(json.dumps(data, indent=2, sort_keys=True) + "\n")
 
 
@@ -201,7 +208,7 @@ def main(argv: list[str] | None = None) -> int:
     rules = [r for r in load_rules(settings.rules_dir) if not r.disabled and (not wanted or r.id in wanted)]
     progress = (lambda _: None) if args.quiet or args.json else (lambda line: print("  " + line, file=sys.stderr))
     started = time.monotonic()
-    scores, usage = evaluate(rules, load_cases(), judge, args.runs, read_baseline(judge.name), progress)
+    scores, usage, stopped = evaluate(rules, load_cases(), judge, args.runs, read_baseline(judge.name), progress)
     offline = judge.name == "offline"
     failing = {s.rule_id: reason for s in scores if (reason := s.failing(offline))}
 
@@ -221,9 +228,12 @@ def main(argv: list[str] | None = None) -> int:
         spent = cost_usd(judge.name, usage)
         tokens = f"{usage.input_tokens + usage.cache_read_tokens} in / {usage.output_tokens} out tokens"
         print(f"{len(failing)} failing · {time.monotonic() - started:.0f} s · {tokens} · US${spent:.4f}")
+    if stopped:
+        print(f"Stopped early, the judge is unavailable: {stopped}", file=sys.stderr)
+        return 1
     if args.update_baseline:
         write_baseline(judge.name, scores)
-        print(f"Baseline for {judge.name} written to {BASELINE}")
+        print(f"Baseline for {judge.name} written to {BASELINE}", file=sys.stderr)
         return 0
     return 1 if failing else 0
 

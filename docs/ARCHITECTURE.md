@@ -1,5 +1,7 @@
 # Architecture
 
+This explains why the design is the way it is. For a step-by-step walk through one report, with the real prompts and outputs, see [`LIFECYCLE.md`](LIFECYCLE.md). To build or extend it, see [`SETUP-FROM-SCRATCH.md`](SETUP-FROM-SCRATCH.md).
+
 ## The idea
 
 Most compliance checks on a report are mechanical: totals add up, dates are in order, a field is filled in, a document is attached. A few need a reader's judgement: does the summary contradict the detail, does the narrative blame a person, do the actions fix the cause? Sending the whole report and every rule to an LLM is slow, costs money on each run, and can give different answers on identical input.

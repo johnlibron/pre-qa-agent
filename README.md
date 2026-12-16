@@ -37,7 +37,14 @@ It works for any kind of report. Rules are Markdown files in packs, and a report
 - **Lets you try fixes:** edit a report's JSON (or copy it to a new one), analyse again and watch the finding clear. Identical requests come back from a cache at no cost.
 - **Runs without a key:** with no API key, each LLM rule's rough offline approximation stands in for the model, so the whole pipeline runs locally. Set `PREQA_MODEL` to use Claude.
 
-[`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) explains the pipeline, the rule format and the design choices.
+## Documentation
+
+| Document | Read it to |
+|---|---|
+| [`docs/LIFECYCLE.md`](docs/LIFECYCLE.md) | follow one valuation report through every step: rule selection, code and classifier checks, LLM batches, the exact prompt, value checks, the cache, saved runs, reviewer marks, and the lifecycle of a rule |
+| [`docs/SETUP-FROM-SCRATCH.md`](docs/SETUP-FROM-SCRATCH.md) | see how the project was built stage by stage, run it, switch on Claude, and add your own kind of report |
+| [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) | understand why it's designed this way |
+| [`backend/app/rules/README.md`](backend/app/rules/README.md) | write rules: the format, the three buckets and every operator |
 
 ## Repository layout
 
@@ -46,7 +53,7 @@ backend/                FastAPI service, evaluation engine, LLM judge and CLI
 backend/app/rules/      Rule packs: one Markdown file per rule (see its README)
 backend/app/samples/    Sample reports (synthetic)
 frontend/               Next.js app
-docs/                   Architecture notes and screenshots
+docs/                   Lifecycle walkthrough, setup guide, architecture notes and screenshots
 ```
 
 ## Quick start (Docker only)

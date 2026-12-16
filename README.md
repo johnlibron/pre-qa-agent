@@ -26,6 +26,10 @@ It works for any kind of report. Rules are Markdown files in packs, and a report
 |---|---|
 | ![Clicking a finding scrolls to its page and highlights the quote](docs/screenshot-evidence.png) | ![The rules browser with a value-checked LLM rule expanded](docs/screenshot-rules.png) |
 
+| Scans and photos read by OCR |
+|---|
+| ![The attachments panel: a scanned title search read by OCR, a half-scanned PDF, and site photos with their date stamps, one in red because it isn't the inspection date](docs/screenshot-attachments.png) |
+
 ## What it does
 
 - **Answers fast:** code and classifier rules are decided as soon as you press Analyse, before any model call. LLM cards then arrive batch by batch.

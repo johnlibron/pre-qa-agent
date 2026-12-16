@@ -104,3 +104,12 @@ def test_the_cache_key_changes_when_the_findings_format_does(samples, monkeypatc
     before = engine.request_key(samples["EXP-1001"], rules, "offline")
     monkeypatch.setattr(engine, "FINDINGS_VERSION", engine.FINDINGS_VERSION + 1)
     assert engine.request_key(samples["EXP-1001"], rules, "offline") != before
+
+
+def test_a_flagged_list_rule_names_the_items_that_tripped_it(samples):
+    from app.rules import load_rules
+
+    rule = next(r for r in load_rules() if r.id == "VAL-003")
+    (finding,) = engine.quick_checks(samples["VAL-3001"], [rule])
+    assert finding.status == "flagged"
+    assert finding.evidence == "31 Banksia Street, Riverbend: sale_date 2024-10-19"

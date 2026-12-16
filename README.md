@@ -12,7 +12,7 @@ The design rule is **code first, the LLM only where judgement is needed**:
 
 Most rules never touch the model. The ones that do return a structured verdict per rule: a reason, a page, a verbatim evidence quote and any figure they were asked to read. Code can then overrule that verdict from the figure. The agent is advisory: it flags what a person should look at, and never passes or fails a report.
 
-It works for any kind of report. Rules are Markdown files in packs, and a report is JSON with data, written sections and attachments. The demo ships two unrelated packs, **expense claims** and **workplace incident reports**, with four made-up sample reports.
+It works for any kind of report. Rules are Markdown files in packs, and a report is JSON with data, written sections and attachments. The demo ships three unrelated packs, **expense claims**, **workplace incident reports** and **property valuations**, with six made-up sample reports. The valuation sample VAL-3001 is built to fail every check, so each kind of rule fires.
 
 | Part | Stack |
 |---|---|

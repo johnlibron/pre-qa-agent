@@ -1,6 +1,6 @@
 def test_reports_list_and_detail(client):
     reports = client.get("/reports").json()
-    assert {r["id"] for r in reports} == {"EXP-1001", "EXP-1002", "INC-2001", "INC-2002"}
+    assert {r["id"] for r in reports} == {"EXP-1001", "EXP-1002", "INC-2001", "INC-2002", "VAL-3001", "VAL-3002"}
     detail = client.get("/reports/EXP-1001").json()
     assert detail["source"] == "sample"
     assert [p["title"] for p in detail["pages"]][:2] == ["Summary", "Itinerary"]
@@ -11,7 +11,7 @@ def test_reports_list_and_detail(client):
 def test_info(client):
     info = client.get("/info").json()
     assert info["offline"] is True
-    assert info["packs"] == ["expense-claim", "incident-report"]
+    assert info["packs"] == ["expense-claim", "incident-report", "property-valuation"]
 
 
 def test_quick_plan_evaluate_and_save(client):

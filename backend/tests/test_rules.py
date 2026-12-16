@@ -7,7 +7,7 @@ from app.rules import Bucket, RuleFileError, load_rules, parse_rule_file
 
 def test_bundled_packs_load():
     rules = load_rules()
-    assert {r.pack for r in rules} == {"expense-claim", "incident-report"}
+    assert {r.pack for r in rules} == {"expense-claim", "incident-report", "property-valuation"}
     assert {r.bucket for r in rules} == set(Bucket)
     assert len({r.id for r in rules}) == len(rules)
 

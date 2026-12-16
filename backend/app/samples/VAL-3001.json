@@ -1,0 +1,33 @@
+{
+  "id": "VAL-3001",
+  "title": "Valuation: Townhouse 4, 14 Wattle Grove, Riverbend",
+  "type": "property_valuation",
+  "tags": ["residential", "strata"],
+  "note": "A report that fails every check in the pack, so you can see each kind of rule fire. Code catches the dates, the thin and stale sales evidence, the value outside the sales range and the missing licence. The classifier catches the family sale and the missing basis of value. The model reads the summary figure, the title area, the rationale, the defect, the selling language, the easement and the strata levy.",
+  "fields": {
+    "address": "Townhouse 4, 14 Wattle Grove, Riverbend",
+    "property_type": "Townhouse",
+    "land_area_sqm": 650,
+    "bedrooms": 3,
+    "inspection_date": "2026-11-12",
+    "valuation_date": "2026-11-10",
+    "market_value": 958000,
+    "comparables": [
+      {"address": "31 Banksia Street, Riverbend", "sale_date": "2024-10-19", "price": 798000, "land_area_sqm": 700, "notes": "Freestanding house on a larger block, needs renovation."},
+      {"address": "Townhouse 2, 5 Creek Road, Riverbend", "sale_date": "2026-06-21", "price": 690000, "land_area_sqm": 320, "notes": "Family sale between relatives, not advertised."}
+    ],
+    "valuer": {"name": "Sam Okafor", "licence_number": null, "signed_date": "2026-11-12"}
+  },
+  "sections": [
+    {"id": "summary", "title": "Summary", "body": "We value Townhouse 4, 14 Wattle Grove, Riverbend at $985,000. This stunning three-bedroom townhouse is a must-see in a quiet street."},
+    {"id": "property_details", "title": "Property details", "body": "Two-storey brick townhouse built about 2004, one of six in the complex, with three bedrooms, two bathrooms and a double garage. The kitchen and bathrooms have been renovated. At inspection we noted a diagonal crack above the rear sliding door running to the ceiling line, and damp staining on the garage wall. Riverbend prices will only go up once the new rail line opens, so the owner can't lose. Land area 650 square metres."},
+    {"id": "sales_evidence", "title": "Sales evidence", "body": "31 Banksia Street sold for $798,000 in October 2024. Townhouse 2, 5 Creek Road sold for $690,000 in June 2026."},
+    {"id": "valuation_rationale", "title": "Valuation rationale", "body": "Having regard to the sales above and the strong local market, we consider a value of $985,000 appropriate."},
+    {"id": "risks", "title": "Risks", "body": "No significant risks identified."},
+    {"id": "sign_off", "title": "Sign-off", "body": "Valued by Sam Okafor. Signed 12 November 2026."}
+  ],
+  "attachments": {
+    "title_search": "Title search: Lot 4 on Strata Plan 48117, 14 Wattle Grove, Riverbend.\nRegistered owner: private.\nArea: 612 sqm.\nEncumbrances: drainage easement 2 m wide along the rear boundary.",
+    "strata_report": "Strata report for Strata Plan 48117, prepared 2 November 2026.\nAdministrative fund: in credit.\nA special levy of $18,000 per lot was raised in August 2026 to repair water leaks in the garages.\nNo litigation is current."
+  }
+}

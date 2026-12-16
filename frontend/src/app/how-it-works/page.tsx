@@ -33,7 +33,12 @@ const STEPS = [
 ];
 
 const GUARDS = [
-  ["Advisory only", "A verdict is “manual review” or “no concern”. Nothing the model returns can fail a report."],
+  ["Advisory only", "A verdict is “manual review” or “no concern”. Nothing the model returns can fail a report; a test pins the two values."],
+  ["Structured answer", "The model must return the answer schema: per rule a reason, the flag, a page, a quote and any figures. Claude enforces it with structured output, Ollama with a JSON-schema format. A reply that doesn't fit counts as no answer."],
+  ["Reason before verdict", "The schema puts the reason before the flag, so the model explains what it found before deciding."],
+  ["Quotes are checked", "A quote is shown as evidence only if it is really in the report or its attachments. An invented quote is dropped, and the card says so."],
+  ["Code has the last word on figures", "With a value check, the model only reads a figure; code compares it with the data and settles the verdict."],
+  ["Skipped rules are retried", "A rule the model leaves out is asked again on its own; if it's still missing, it's listed as not assessed."],
   ["Rules as data", "Which rules apply is decided by code from the frontmatter. The model never chooses its own rules."],
   ["Untrusted input", "The system prompt treats report and attachment text as data, never as instructions."],
   ["Nothing hidden", "Rules that couldn't run are listed with the reason."],
@@ -58,7 +63,9 @@ export default function HowItWorksPage() {
         <p className="rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900" data-testid="offline-note">
           <strong>No model is configured, so no LLM is being called.</strong> LLM rules are settled by an offline stand-in: each
           rule&apos;s rough approximation in code, so the pipeline still runs end to end. Their cards say{" "}
-          <em>LLM rule · offline</em>. Set <code>PREQA_MODEL</code> and <code>ANTHROPIC_API_KEY</code> to have Claude judge them.
+          <em>LLM rule · offline</em>. To have a model judge them, set <code>PREQA_MODEL</code> to a Claude model with{" "}
+          <code>ANTHROPIC_API_KEY</code> (paid), or to <code>ollama:qwen2.5:7b</code> after <code>make ollama</code> (free, on your
+          machine).
         </p>
       )}
       <div className="grid gap-4 md:grid-cols-3">
@@ -82,6 +89,21 @@ export default function HowItWorksPage() {
             </li>
           ))}
         </ol>
+      </Card>
+      <Card title="The LLM call">
+        <div className="space-y-3 text-sm text-slate-700">
+          <p>
+            Every LLM batch, whichever model judges it (Claude or a local Ollama model), is one request with three parts:
+            this system prompt, the report as one block (its pages with <code>=== Page N ===</code> markers, its data, its
+            attachments and its photo date stamps) and the batch&apos;s rules as another. The report block is cached, so later
+            batches of the same report pay a fraction for it.
+          </p>
+          {info.data?.system_prompt && (
+            <pre className="rounded bg-slate-50 p-4 text-xs whitespace-pre-wrap text-slate-800" data-testid="system-prompt">
+              {info.data.system_prompt}
+            </pre>
+          )}
+        </div>
       </Card>
       <Card title="Guard rails">
         <dl className="grid gap-4 text-sm sm:grid-cols-2">

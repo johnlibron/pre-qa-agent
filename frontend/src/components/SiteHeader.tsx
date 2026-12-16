@@ -37,6 +37,7 @@ export function SiteHeader() {
           <span className="text-xs text-slate-500" data-testid="model-badge">
             Judge: <span className="font-mono text-slate-700">{info.data.model}</span>
             {info.data.offline && " (no API key)"}
+            {info.data.model.startsWith("ollama:") && " (local, free)"}
             <span className="mx-2 text-slate-300">·</span>
             Classifier: <span className="font-mono text-slate-700">{info.data.classifier}</span>
             <span className="mx-2 text-slate-300">·</span>

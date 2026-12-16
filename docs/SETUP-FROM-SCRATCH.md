@@ -360,6 +360,7 @@ environment:
 | Analyse fails with "Can't reach Ollama" | start it with `make ollama`, and set `COMPOSE_PROFILES=ollama` so `make up` keeps it running |
 | Analyse fails with "Ollama has no model" | pull it: `make ollama OLLAMA_MODEL=<model>` |
 | Analyse fails with "Gemini's rate limit was reached" | the free tier allows only a few requests a minute; wait and analyse again |
+| Analyse fails with "Gemini's free daily quota … is used up" | the free tier limits requests a day per model (20 for some Flash models), and analysing one report takes several. It isn't retried. Switch `PREQA_MODEL` to another Gemini model, which has its own quota, or wait for the reset |
 | Analyse fails with "Gemini's … is busy" | Google is overloaded for that model ("high demand"). The judge already retried twice, after 5 s and 20 s; try again later, or switch `PREQA_MODEL` to another Gemini model |
 | a rule is listed under "Checks that could not run" | the report lacks an attachment the rule `requires`; the card names it |
 | a rule you added doesn't run on a report | its `applies_to` or `tags` don't match the report; **Try it** says "doesn't apply" |

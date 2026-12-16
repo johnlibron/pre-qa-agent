@@ -322,8 +322,10 @@ class GeminiJudge(ModelJudge):
                 raise JudgeUnavailable(f"Can't reach the Gemini API ({error.__class__.__name__}).") from error
             if response.status_code not in self.RETRY_STATUSES or wait is None:
                 return response
-            retry_after = response.headers.get("retry-after", "")
-            self.sleep(min(float(retry_after), 60.0) if retry_after.isdigit() else wait)
+            quota = _gemini_quota(response)
+            if quota["per_day"]:
+                return response
+            self.sleep(min(quota["delay"], 60.0) if quota["delay"] else wait)
         raise AssertionError("unreachable")
 
     def request_body(self, system: str, blocks: list[str], schema: type[BaseModel]) -> dict[str, Any]:
@@ -344,6 +346,14 @@ class GeminiJudge(ModelJudge):
             busy = f"Gemini's {self.model} is busy and still was after two retries."
             raise JudgeUnavailable(
                 f"{busy} Try again later, or set PREQA_MODEL to another model, e.g. gemini:gemini-3.5-flash."
+            )
+        quota = _gemini_quota(response) if response.status_code == 429 else {"per_day": False}
+        if quota["per_day"]:
+            limit = f" of {quota['limit']} requests" if quota["limit"] else ""
+            hours = f" It resets in about {quota['delay'] / 3600:.0f} h." if quota["delay"] else ""
+            raise JudgeUnavailable(
+                f"Gemini's free daily quota{limit} for {self.model} is used up.{hours} "
+                "Set PREQA_MODEL to another Gemini model (each has its own quota) or to ollama:<model>."
             )
         if response.status_code == 429:
             raise JudgeUnavailable("Gemini's rate limit was reached (the free tier allows a few requests a minute). "
@@ -366,6 +376,25 @@ class GeminiJudge(ModelJudge):
         parts = candidates[0].get("content", {}).get("parts", [])
         text = "".join(p.get("text", "") for p in parts if not p.get("thought"))
         return Structured(_parse(schema, text), usage, self.name)
+
+
+def _gemini_quota(response: httpx.Response) -> dict[str, Any]:
+    """What a 429 says: whether the per-day quota is spent, its size, and how long to wait in seconds."""
+    try:
+        details = response.json().get("error", {}).get("details", [])
+    except ValueError:
+        details = []
+    per_day, limit, delay = False, "", 0.0
+    for detail in details:
+        for violation in detail.get("violations", []):
+            if "PerDay" in violation.get("quotaId", ""):
+                per_day, limit = True, str(violation.get("quotaValue", ""))
+        if str(detail.get("retryDelay", "")).endswith("s"):
+            delay = float(detail["retryDelay"][:-1] or 0)
+    header = response.headers.get("retry-after", "")
+    if not delay and header.isdigit():
+        delay = float(header)
+    return {"per_day": per_day, "limit": limit, "delay": delay}
 
 
 class OfflineJudge:

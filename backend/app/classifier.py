@@ -11,10 +11,16 @@ Two engines answer with the same contract, a probability that the answer is "yes
 
 ``CLASSIFIER=auto`` (the default) uses the model when its files are present and the phrases
 otherwise. Every answer records which engine gave it, so a card never overstates how it was decided.
+
+Text longer than ``PASSAGE_CHARS``, and any text an ask marks ``passages: true``, is read a
+paragraph at a time: the model reads at most 512 tokens, and the sentence that answers a question
+can be anywhere. The answer is the best passage's, and records that passage when it says yes, so the
+card can quote what decided it.
 """
 
 from __future__ import annotations
 
+import re
 import threading
 from dataclasses import dataclass
 from pathlib import Path
@@ -30,6 +36,29 @@ class Answer:
     probability: float
     matched: tuple[str, ...]
     engine: str
+    passage: str = ""
+
+
+PASSAGE_CHARS = 1200
+
+
+def passages(text: str, limit: int = PASSAGE_CHARS) -> list[str]:
+    """The text in pieces of at most ``limit`` characters: each paragraph, and a long one in runs of
+    whole sentences (a sentence longer than ``limit`` is cut)."""
+    pieces: list[str] = []
+    for paragraph in (p.strip() for p in re.split(r"\n", text)):
+        if len(paragraph) <= limit:
+            pieces += [paragraph] if paragraph else []
+            continue
+        run = ""
+        for sentence in re.split(r"(?<=[.!?])\s+", paragraph):
+            for cut in (sentence[i : i + limit] for i in range(0, len(sentence), limit)):
+                if run and len(run) + 1 + len(cut) > limit:
+                    pieces.append(run)
+                    run = ""
+                run = f"{run} {cut}" if run else cut
+        pieces.append(run)
+    return pieces
 
 
 class Classifier(Protocol):
@@ -53,7 +82,8 @@ class PhraseClassifier:
             probability = 0.12
         else:
             probability = min(0.97, 0.55 + 0.15 * len(matched))
-        return Answer(spec["question"], text, round(probability, 2), matched, self.name)
+        passage = next((p for p in passages(text) if matched and matched[0].lower() in p.lower()), "")
+        return Answer(spec["question"], text, round(probability, 2), matched, self.name, passage)
 
 
 class NliClassifier:
@@ -114,7 +144,10 @@ class NliClassifier:
             return self._fallback.ask(text, spec)
         if not text.strip():
             return Answer(spec["question"], text, 0.02, (), self.name)
-        return Answer(spec["question"], text, round(self.entailment(text, statement), 2), (), self.name)
+        if len(text) <= PASSAGE_CHARS and not spec.get("passages"):
+            return Answer(spec["question"], text, round(self.entailment(text, statement), 2), (), self.name)
+        probability, best = max((self.entailment(p, statement), p) for p in passages(text) or [text])
+        return Answer(spec["question"], text, round(probability, 2), (), self.name, best if probability >= 0.5 else "")
 
 
 DEFAULT_MODEL_DIR = Path(__file__).resolve().parent.parent / "models" / "nli-deberta-v3-base"

@@ -13,8 +13,9 @@ Attachments can also arrive as files (scans, PDFs, photos): uploaded through the
 a sample's ``files``. ``app.documents`` reads them (PDF text layer, or Tesseract OCR) and the text
 becomes the attachment's text; photos become ``photos`` entries. See ``PreQaService.prepared``.
 
-Expressions see the report as ``{"type", "tags", "fields", "sections": {id: body}, "attachments",
-"photos"}``, so ``$.fields.total``, ``$.sections.summary`` or ``$.photos``.
+Expressions see the report as ``{"type", "tags", "fields", "sections": {id: body}, "text",
+"attachments", "photos"}``, so ``$.fields.total``, ``$.sections.summary``, ``$.text`` (every section's
+text, in order, for a question whose answer could be anywhere) or ``$.photos``.
 """
 
 from __future__ import annotations
@@ -81,6 +82,7 @@ class Report(BaseModel):
             "tags": self.tags,
             "fields": self.fields,
             "sections": {s.id: s.body for s in self.sections},
+            "text": "\n\n".join(s.body.strip() for s in self.sections if s.body.strip()),
             "attachments": self.attachments,
             "photos": [photo.model_dump() for photo in self.photos],
         }

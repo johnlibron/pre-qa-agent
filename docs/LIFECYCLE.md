@@ -122,7 +122,8 @@ A report has three parts, and each kind of rule reads a different part. Attachme
 Code sees the report through one dictionary, so rules can use paths like `$.fields.market_value` or `$.sections.summary`:
 
 ```python
-{"type": ..., "tags": [...], "fields": {...}, "sections": {"summary": "…", "risks": "…"}, "attachments": {...},
+{"type": ..., "tags": [...], "fields": {...}, "sections": {"summary": "…", "risks": "…"},
+ "text": "every section's text, in order", "attachments": {...},
  "photos": [{"id": "sample-4", "caption": "Garage wall, damp staining", "date_stamp": "2025-03-04", "stamp_text": "2025/03/04 14:07"}]}
 ```
 
@@ -195,7 +196,7 @@ The property valuation pack has fifteen rules across all three buckets:
 | VAL-012 | LLM + value check | the value in the summary matches the value on file |
 | VAL-013 | LLM | no selling language or price forecasts |
 | VAL-014 | LLM | easements and other encumbrances are addressed |
-| VAL-015 | code (needs photos) | every site photo's date stamp, read by OCR, is the inspection date |
+| VAL-015 | code + classifier (needs photos) | every site photo's date stamp, read by OCR, is the inspection date, unless the report explains why |
 
 ## 5. Start-up: loading and validating rules
 
@@ -348,6 +349,26 @@ Every answer is kept on the finding, so a reviewer can see how it was decided:
 The first sale's notes ("Freestanding house on a larger block, needs renovation.") don't entail the statement (8%, no). The second ("Family sale between relatives, not advertised.") does (76%, yes), so the rule **flags**. The card shows each answer and the engine that gave it. The exact percentages vary slightly between machines.
 
 **VAL-006** wraps its question in `not`: it flags when the summary does *not* state a basis of value. "We value … at $985,000" names no basis, so it flags.
+
+**VAL-015 is cleared by a written explanation.** Code finds a photo whose date stamp isn't the inspection date; then the rule looks for an explanation anywhere in the report, `$.text`:
+
+```yaml
+when:
+  and:
+    - any: [$.photos, {and: [{present: "@.date_stamp"}, {ne: ["@.date_stamp", $.fields.inspection_date]}]}]
+    - not:
+        or:
+          - contains_any: [$.text, [taken at the previous inspection, camera's clock, date stamp is wrong, …]]
+          - ask:
+              text: $.text
+              passages: true
+              question: Does the report explain why a site photo was taken on a different date from the inspection?
+              statement: The report explains that a photo was taken on a different date from the inspection.
+```
+
+`and` and `or` stop at the first answer, so the classifier is asked only when a photo is from another day and no stock phrase explains it. `passages: true` reads the text a paragraph at a time and takes the best paragraph, because the answer is one sentence that could be anywhere. When it says yes, the card quotes that paragraph under "How it was decided". With the NLI model, "the camera's clock was set to the wrong year", "photo of the garage is from the March 2025 inspection; access was not available this time" and "the rear photo was taken two days after the inspection" each clear it; a report that says nothing about the photo dates still flags. The classifier errs towards flagging: an explanation it doesn't recognise leaves the card for the reviewer.
+
+Any text longer than 1,200 characters is read the same way, a paragraph at a time, because the model reads at most 512 tokens.
 
 **The classifier is a real ML model.** `app/classifier.py` runs zero-shot natural language inference: [`cross-encoder/nli-deberta-v3-base`](https://huggingface.co/cross-encoder/nli-deberta-v3-base) (Apache-2.0), as a quantized ONNX export, on the CPU with `onnxruntime` and `tokenizers`. The text is the premise and the ask's `statement` the hypothesis. The probability is the entailment share of the softmax over contradiction, entailment and neutral. A call takes about 20 ms. `python -m app.download_model` (or `make classifier-model`) fetches a pinned revision and checks each file's SHA-256; the Docker image does this at build time.
 
@@ -852,6 +873,6 @@ $ echo $?
 | VAL-012 | critical | LLM + code | summary $985,000, data $958,000 | 1 |
 | VAL-013 | warning | LLM | "stunning", "must-see", "prices will only go up … can't lose" | 2 |
 | VAL-014 | warning | LLM | the drainage easement on the title isn't mentioned | 2 |
-| VAL-015 | critical | code (stamps read by OCR) | "Garage wall, damp staining: date_stamp 2025-03-04", inspected 2026-11-12 | 2 |
+| VAL-015 | critical | code + classifier (stamps read by OCR; nothing explains them) | "Garage wall, damp staining: date_stamp 2025-03-04", inspected 2026-11-12 | 2 |
 
 The sound sample, **VAL-3002**, passes all twelve rules that can run, including its two photos stamped on the inspection day. It lists the three that need attachments it doesn't have. Together the two samples show every path a rule can take: flagged, passed and could not run, through all three buckets.

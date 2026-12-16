@@ -35,7 +35,7 @@ def test_the_worst_case_valuation_fails_every_check_through_every_bucket(service
     assert decided["VAL-008"] == decided["VAL-012"] == "offline+code"
     assert "985,000.00, but the data on file says 958,000.00" in findings["VAL-012"].reason
     assert "612.00, but the data on file says 650.00" in findings["VAL-008"].reason
-    assert findings["VAL-015"].decided_by == "code"
+    assert findings["VAL-015"].decided_by == "classifier"
     assert findings["VAL-015"].evidence == "Garage wall, damp staining: date_stamp 2025-03-04"
 
 

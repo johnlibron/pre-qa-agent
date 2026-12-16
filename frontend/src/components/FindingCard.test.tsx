@@ -38,14 +38,38 @@ test("classifier answers are shown with their probability and the engine that ga
         bucket: "text",
         decided_by: "classifier",
         classifier: [
-          { question: "Alcohol?", probability: 0.98, matched: [], engine: "nli:nli-deberta-v3-base" },
-          { question: "Alcohol?", probability: 0.7, matched: ["wine"], engine: "phrases" },
+          { question: "Alcohol?", probability: 0.98, matched: [], engine: "nli:nli-deberta-v3-base", passage: "" },
+          { question: "Alcohol?", probability: 0.7, matched: ["wine"], engine: "phrases", passage: "" },
         ],
       })}
     />,
   );
   expect(screen.getByText(/Classifier \(NLI model nli-deberta-v3-base\): “Alcohol\?” → yes \(98%\)/)).toBeInTheDocument();
   expect(screen.getByText(/Classifier \(phrase matcher\): “Alcohol\?” → yes \(70%\)/)).toHaveTextContent("matched wine");
+});
+
+test("a check cleared by a written explanation quotes the passage that cleared it", () => {
+  const passage = "The garage photo was taken at the previous inspection; the staining was unchanged.";
+  render(
+    <FindingCard
+      finding={finding({
+        rule_id: "VAL-015",
+        bucket: "text",
+        status: "passed",
+        decided_by: "classifier",
+        classifier: [
+          {
+            question: "Explained?",
+            probability: 0.7,
+            matched: ["taken at the previous inspection"],
+            engine: "phrases",
+            passage,
+          },
+        ],
+      })}
+    />,
+  );
+  expect(screen.getByTestId("classifier-passage")).toHaveTextContent(passage);
 });
 
 test("an LLM rule settled by the offline stand-in never claims a model judged it", () => {

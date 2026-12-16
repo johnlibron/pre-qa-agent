@@ -33,6 +33,7 @@ class ClassifierAnswer(BaseModel):
     probability: float
     matched: list[str]
     engine: str = "phrases"
+    passage: str = Field("", description="The passage that answered yes, when the text was read in pieces.")
 
 
 class Finding(BaseModel):
@@ -113,9 +114,9 @@ def quick_checks(
         except (TypeError, ValueError) as error:
             findings.append(_finding(rule, report, "not_run", reason=f"The check couldn't read the data: {error}"))
             continue
-        evidence = _matching_items(rule.when, data) if flagged and rule.bucket == Bucket.CODE else ""
+        evidence = _matching_items(rule.when, data) if flagged else ""
         answers = [ClassifierAnswer(question=a.question, probability=a.probability, matched=list(a.matched),
-                                    engine=a.engine) for a in asker.answers]  # fmt: skip
+                                    engine=a.engine, passage=a.passage[:500]) for a in asker.answers]  # fmt: skip
         findings.append(
             _finding(
                 rule,
@@ -135,6 +136,8 @@ _LABEL_KEYS = ("caption", "address", "name", "description", "id")
 def _matching_items(when: dict, data: dict) -> str:
     """For an ``any`` rule, the list items that tripped it, each named with the fields the test read:
     "Garage wall: date_stamp 2025-03-04". Empty for other rules."""
+    if isinstance(when, dict) and list(when) == ["and"]:  # the first list test inside an and
+        when = next((e for e in when["and"] if isinstance(e, dict) and list(e) == ["any"]), None)
     if not (isinstance(when, dict) and list(when) == ["any"]):
         return ""
     path, test = when["any"]

@@ -26,6 +26,7 @@ export const FindingSchema = z.object({
       probability: z.number(),
       matched: z.array(z.string()),
       engine: z.string().default("phrases"),
+      passage: z.string().default(""),
     }),
   ),
 });

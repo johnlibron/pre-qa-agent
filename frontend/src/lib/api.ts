@@ -116,6 +116,8 @@ export const RuleSchema = z.object({
   body: z.string(),
   file: z.string(),
   prose_hash: z.string(),
+  compiled_from: z.string().nullable().default(null),
+  stale: z.boolean().default(false),
   source: z.enum(["bundled", "custom"]),
   markdown: z.string(),
 });
@@ -137,7 +139,24 @@ export type RuleDraft = {
   offline: Record<string, unknown> | null;
   wording: string;
   body: string;
+  compiled_from?: string | null;
 };
+
+export type CompileRequest = { title: string; body: string; applies_to: string[]; tags: string[] | null; requires: string[] };
+
+export const CompiledSchema = z.object({
+  bucket: Bucket,
+  when: z.unknown(),
+  wording: z.string(),
+  explanation: z.string(),
+  compiled_from: z.string(),
+  trials: z.array(z.object({ report_id: z.string(), title: z.string(), status: z.string(), reason: z.string() })),
+  model: z.string(),
+  input_tokens: z.number(),
+  output_tokens: z.number(),
+  attempts: z.number(),
+});
+export type Compiled = z.infer<typeof CompiledSchema>;
 
 export const RuleTrialSchema = z.object({
   report_id: z.string(),
@@ -281,6 +300,7 @@ export const api = {
   updateRule: (id: string, draft: RuleDraft) =>
     request(`/rules/${encodeURIComponent(id)}`, RuleSchema, { method: "PUT", body: JSON.stringify(draft) }),
   deleteRule: (id: string) => request(`/rules/${encodeURIComponent(id)}`, z.undefined(), { method: "DELETE" }),
+  compileRule: (req: CompileRequest) => request("/rules/compile", CompiledSchema, post(req)),
   tryRule: (draft: RuleDraft, reportId: string) =>
     request("/rules/try", RuleTrialSchema, post({ rule: draft, report_id: reportId })),
   quick: (reportId: string) => request("/evaluations/quick", QuickSchema, post({ report_id: reportId })),

@@ -36,3 +36,11 @@ test("switching bucket keeps edited expressions but swaps untouched templates", 
   if (!("draft" in llm)) throw new Error(llm.error);
   expect(llm.draft.when).toBeNull();
 });
+
+test("a compiled expression keeps the hash of its text, and an LLM rule never sends one", () => {
+  const compiled = { ...valid, compiledFrom: "abc123def456", compiledBody: valid.body.trim() };
+  const code = toDraft(compiled);
+  expect("draft" in code && code.draft.compiled_from).toBe("abc123def456");
+  const llm = toDraft({ ...switchBucket(compiled, "llm"), wording: "x" });
+  expect("draft" in llm && llm.draft.compiled_from).toBeNull();
+});

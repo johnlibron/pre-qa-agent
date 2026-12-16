@@ -132,6 +132,7 @@ function RuleRow({ rule, onEdit, onCopy, onDelete }: RowProps) {
           <Badge tone={rule.severity === "critical" ? "red" : "amber"}>{rule.severity}</Badge>
           <Badge tone={BUCKET_TONE[rule.bucket]}>{BUCKET_LABEL[rule.bucket]}</Badge>
           {rule.source === "custom" && <Badge tone="teal">yours</Badge>}
+          {rule.compiled_from && (rule.stale ? <Badge tone="amber">text changed since compiled</Badge> : <Badge>compiled from its text</Badge>)}
           {rule.disabled && <Badge>switched off</Badge>}
         </summary>
         <div className="space-y-3 border-t border-slate-100 px-4 py-3 text-sm">

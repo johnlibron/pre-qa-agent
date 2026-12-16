@@ -16,6 +16,7 @@ from pydantic import BaseModel, Field, ValidationError
 from sqlalchemy import select
 
 from app import documents, engine
+from app.compiler import Compiled, CompileError
 from app.config import Settings, settings
 from app.db import Feedback, Run, make_sessionmaker
 from app.judge import SYSTEM_PROMPT, JudgementModel, JudgeUnavailable
@@ -78,6 +79,8 @@ class RuleOut(BaseModel):
     body: str
     file: str
     prose_hash: str
+    compiled_from: str | None
+    stale: bool
     source: Literal["bundled", "custom"]
     markdown: str
 
@@ -96,6 +99,7 @@ class RuleDraft(BaseModel):
     requires: list[str] = Field(default_factory=list)
     disabled: bool = False
     when: object | None = None
+    compiled_from: str | None = None
     value_check: ValueCheck | None = None
     offline: dict | None = None
     wording: str = Field(min_length=1)
@@ -106,6 +110,22 @@ class RuleDraft(BaseModel):
             return Rule(**self.model_dump(exclude_none=True), source="custom")
         except ValidationError as error:
             raise HTTPException(422, "; ".join(_validation_message(e) for e in error.errors())) from error
+
+
+class CompileRequest(BaseModel):
+    """A rule in words, for the compiler: what it checks, and which reports it applies to."""
+
+    title: str = Field(min_length=1)
+    body: str = Field(min_length=10)
+    applies_to: list[str] = Field(min_length=1)
+    tags: list[str] | None = None
+    requires: list[str] = Field(default_factory=list)
+    severity: Severity = Severity.WARNING
+    wording: str = ""
+
+    def to_rule(self) -> Rule:
+        data = self.model_dump(exclude_none=True)
+        return Rule(**{**data, "wording": self.wording or self.title}, id="NEW-001", bucket=Bucket.LLM)
 
 
 class TryRule(BaseModel):
@@ -200,10 +220,12 @@ def _rule_out(rule: Rule) -> RuleOut:
                 "disabled",
                 "wording",
                 "when",
+                "compiled_from",
                 "body",
                 "file",
             }
         ),  # fmt: skip
+        stale=rule.stale,
         bucket=rule.bucket,
         severity=rule.severity,
         value_check=rule.value_check.model_dump() if rule.value_check else None,
@@ -370,6 +392,15 @@ def create_app(config: Settings = settings, judge: JudgementModel | None = None)
             raise HTTPException(409, str(error)) from error
         except RuleFileError as error:
             raise HTTPException(422, str(error)) from error
+
+    @app.post("/rules/compile", tags=["rules"])
+    def compile_rule(body: CompileRequest) -> Compiled:
+        """Turn a rule written in words into an expression, with the model, and try it on the sample
+        reports. Saves nothing: review the expression, then save the rule."""
+        try:
+            return service.compile_rule(body.to_rule())
+        except CompileError as error:
+            raise HTTPException(422, f"The rule couldn't be compiled: {error}") from error
 
     @app.post("/rules/try", tags=["rules"])
     def try_rule(body: TryRule) -> RuleTrial:

@@ -634,6 +634,25 @@ curl -s -X DELETE localhost:8200/rules/ACME-001
 
 A saved rule is an ordinary rule file. Commit the folder to version control and point `RULES_DIR` at it, and it becomes a bundled pack.
 
+### Compiling a rule from its text
+
+A code or classifier rule needs an expression, and writing one means knowing the grammar and the report's field paths. **Compile from the text** in the rule form writes it for you. Write the rule in plain words, the way the bundled rules are written, choose its report types, then press it. The model (`POST /rules/compile`) is given:
+
+- the expression grammar, the same text as the top of `app/expr.py`;
+- every real path in the sample reports of those types, each with an example value, and, for lists, the item fields to use inside `any`/`all`;
+- three bundled rules for those types, with their expressions, as worked examples;
+- your title and text.
+
+It answers with the bucket it thinks fits (code, code + classifier, or LLM when only a reader can decide), the expression, the card wording and a one-line explanation. Code checks the answer before you see it: the expression must validate, read only paths that exist, use `ask` only in a classifier rule, and give every `ask` a statement. A rejected answer goes back to the model once, with the reason. The expression that passes is put in the form and run on every sample of the rule's types, so you see what it would flag. Nothing is saved until you save.
+
+The saved rule records `compiled_from`, a hash of the text it was compiled from. If the text changes later and the expression doesn't, the Rules page marks the rule **text changed since compiled**, and the form asks you to compile again or check the expression. A test fails if a bundled rule ships in that state. Compiling needs a model: with the offline stand-in, the endpoint answers 503.
+
+```bash
+curl -s -X POST localhost:8200/rules/compile -H 'content-type: application/json' -d '{
+  "title": "Recent sales", "applies_to": ["property_valuation"],
+  "body": "Flag the valuation when fewer than four comparable sales are listed."}'
+```
+
 ### Model rule tests
 
 An LLM rule is a prompt, and a prompt can get worse when its wording or the model changes. Each enabled LLM rule has cases in `backend/app/evals/<pack>/<ID>.yaml`: a sample report, the changes that make it a case, and whether the rule should flag it.

@@ -87,7 +87,7 @@ Open a report and press **Analyse**. Stop with `make down`, or `make reset` to a
 | `ollama:qwen2.5:7b` (any Ollama model) | free | an open model on your machine; `make ollama` runs it in Docker. Private, but slow on a CPU (about 2½ minutes a batch here) and a weaker reader |
 | `claude-opus-5-5`, `claude-sonnet-5-5`, `claude-haiku-5-5` | per token | needs `ANTHROPIC_API_KEY` |
 
-Every LLM rule has test cases; `make evals JUDGE=<model>` scores the rules against them (see [model rule tests](docs/LIFECYCLE.md#model-rule-tests)).
+Every LLM rule has test cases; `make evals JUDGE=<model>` scores the rules against them (see [model rule tests](docs/LIFECYCLE.md#model-rule-tests)), and **Compile from the text** on the rule form writes a code rule's expression from its plain words.
 
 For Gemini's free tier, create a key in Google AI Studio and put it in `.env`:
 

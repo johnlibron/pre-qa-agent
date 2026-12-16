@@ -16,10 +16,10 @@ from pydantic import BaseModel, Field, StringConstraints, ValidationError
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
-from app import documents, engine, gate, releases
+from app import documents, engine, gate, releases, validation
 from app.compiler import Compiled, CompileError
 from app.config import Settings, settings
-from app.db import Feedback, Override, Release, RuleRelease, Run, RunCheck, make_sessionmaker
+from app.db import Feedback, Override, Release, RuleRelease, Run, RunCheck, ValidationOverride, make_sessionmaker
 from app.judge import SYSTEM_PROMPT, JudgementModel, JudgeUnavailable
 from app.reports import Report
 from app.rules import Bucket, Rule, RuleFileError, Severity, ValueCheck, to_markdown
@@ -143,13 +143,41 @@ def _validation_message(error: dict) -> str:
     return f"{where}: {message}" if where else message
 
 
+Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=2, max_length=80)]
+
+
+class ValidationOverrideIn(BaseModel):
+    by: Name
+    reason: Annotated[str, StringConstraints(strip_whitespace=True, max_length=1000)]
+
+
+class ValidationOverrideOut(BaseModel):
+    by: str
+    reason: str
+    problems: list[validation.Problem]
+    created_at: datetime
+
+
+class ValidationOut(BaseModel):
+    report_id: str
+    valid: bool
+    problems: list[validation.Problem]
+    can_override: bool = Field(description="Whether a reviewer may analyse it anyway, with a reason.")
+    override_min_reason: int
+
+
+OVERRIDE_FIELD = Field(None, description="Analyse a report that breaks its schema anyway: who, and why.")
+
+
 class EvaluateRequest(BaseModel):
     report_id: str
     rule_ids: list[str] = Field(min_length=1, max_length=50)
+    validation_override: ValidationOverrideIn | None = OVERRIDE_FIELD
 
 
 class ReportRef(BaseModel):
     report_id: str
+    validation_override: ValidationOverrideIn | None = OVERRIDE_FIELD
 
 
 class QuickResult(BaseModel):
@@ -169,6 +197,7 @@ class SaveRun(BaseModel):
     output_tokens: int = 0
     cost_usd: float = 0
     duration_ms: int = 0
+    validation_override: ValidationOverrideIn | None = OVERRIDE_FIELD
 
 
 class FeedbackIn(BaseModel):
@@ -201,9 +230,7 @@ class RunOut(BaseModel):
     feedback: list[FeedbackOut]
     overrides: list[OverrideOut] = Field(default_factory=list)
     released: ReleaseOut | None = None
-
-
-Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=2, max_length=80)]
+    validation_override: ValidationOverrideOut | None = None
 
 
 def committed(session, conflict: str) -> None:
@@ -308,6 +335,13 @@ def _release_out(release: RuleRelease) -> RuleReleaseOut:
     )  # fmt: skip
 
 
+def _cell(value):
+    """A CSV cell a spreadsheet won't run: text starting like a formula gets a leading quote."""
+    if isinstance(value, str) and value[:1] in ("=", "+", "-", "@", "\t", "\r"):
+        return "'" + value
+    return value
+
+
 def _rule_out(rule: Rule, release: str = "live") -> RuleOut:
     return RuleOut(
         release=release,
@@ -345,7 +379,7 @@ def _run_out(run: Run, duplicate: bool = False) -> RunOut:
         **{
             c: getattr(run, c)
             for c in RunOut.model_fields
-            if c not in {"duplicate", "findings", "feedback", "overrides", "released"}
+            if c not in {"duplicate", "findings", "feedback", "overrides", "released", "validation_override"}
         },
         duplicate=duplicate,
         findings=[engine.Finding(**f) for f in run.findings],
@@ -355,7 +389,14 @@ def _run_out(run: Run, duplicate: bool = False) -> RunOut:
         ],  # fmt: skip
         overrides=[_override_out(o) for o in run.overrides],
         released=ReleaseOut(by=run.release.by, released_at=run.release.released_at) if run.release else None,
+        validation_override=_validation_override_out(run.validation_override),
     )
+
+
+def _validation_override_out(v: ValidationOverride | None) -> ValidationOverrideOut | None:
+    if v is None:
+        return None
+    return ValidationOverrideOut(by=v.by, reason=v.reason, problems=v.problems, created_at=v.created_at)
 
 
 def _override_out(o: Override) -> OverrideOut:
@@ -392,6 +433,28 @@ def create_app(config: Settings = settings, judge: JudgementModel | None = None)
         if report is None:
             raise HTTPException(404, f"No report {report_id}")
         return report
+
+    def admitted(report: Report, override: ValidationOverrideIn | None) -> list[validation.Problem]:
+        """The validation gate: a report that breaks its schema is analysed only with an override.
+        Returns the problems the override covers (empty when the report is valid)."""
+        problems = service.validate(report)
+        if not problems:
+            return []
+        if override is None:
+            first = "; ".join(f"{p.path} {p.message}" for p in problems[:3])
+            more = f" and {len(problems) - 3} more" if len(problems) > 3 else ""
+            raise HTTPException(
+                409,
+                f"{report.id} has {len(problems)} validation {'problem' if len(problems) == 1 else 'problems'}: "
+                f"{first}{more}. Fix the report, or override with a reason.",
+            )
+        if not config.validation_override:
+            raise HTTPException(403, "Overriding validation is switched off: fix the report first.")
+        if len(override.reason) < config.override_min_reason:
+            raise HTTPException(
+                422, f"Say why it's safe to analyse anyway, in at least {config.override_min_reason} characters."
+            )
+        return problems
 
     @app.get("/up", tags=["meta"])
     def up() -> dict:
@@ -487,6 +550,19 @@ def create_app(config: Settings = settings, judge: JudgementModel | None = None)
 
     def draft_out(rule: Rule) -> RuleOut:
         return _rule_out(rule, {c.rule_id: c.kind for c in service.pending()}.get(rule.id, "live"))
+
+    @app.get("/reports/{report_id}/validation", tags=["reports"])
+    def validate_report(report_id: str) -> ValidationOut:
+        """Whether the report keeps to its type's schema. Analyse is refused (409) until it does, unless
+        a reviewer overrides with a reason."""
+        problems = service.validate(report_or_404(report_id))
+        return ValidationOut(
+            report_id=report_id,
+            valid=not problems,
+            problems=problems,
+            can_override=config.validation_override,
+            override_min_reason=config.override_min_reason,
+        )
 
     @app.get("/rules", tags=["rules"])
     def list_rules(report_type: str | None = None, view: Literal["live", "draft"] = "live") -> list[RuleOut]:
@@ -618,6 +694,7 @@ def create_app(config: Settings = settings, judge: JudgementModel | None = None)
     def quick(body: ReportRef) -> QuickResult:
         """Decide every code and text rule, and list the rules that can't run. No model call."""
         report = report_or_404(body.report_id)
+        admitted(report, body.validation_override)
         findings, checked = service.quick_checked(report)
         return QuickResult(report_id=report.id, findings=sort_findings(findings), checked=checked)
 
@@ -630,6 +707,7 @@ def create_app(config: Settings = settings, judge: JudgementModel | None = None)
     def evaluate(body: EvaluateRequest) -> engine.BatchResult:
         """Judge one batch of LLM rules. Identical requests come from the result cache."""
         report = report_or_404(body.report_id)
+        admitted(report, body.validation_override)
         try:
             return service.evaluate(report, body.rule_ids)
         except ValueError as error:
@@ -638,11 +716,26 @@ def create_app(config: Settings = settings, judge: JudgementModel | None = None)
     @app.post("/review", tags=["evaluation"])
     def review(body: ReportRef) -> Review:
         """Every check in one call: quick checks, then the LLM batches in parallel."""
-        return service.review(report_or_404(body.report_id))
+        report = report_or_404(body.report_id)
+        admitted(report, body.validation_override)
+        return service.review(report)
 
     @app.post("/review/inline", tags=["evaluation"])
-    def review_inline(report: Report) -> Review:
-        """Review a report sent in the body, without storing it."""
+    def review_inline(
+        report: Report,
+        override_by: Annotated[str | None, Query(min_length=2, max_length=80)] = None,
+        override_reason: Annotated[str | None, Query(max_length=1000)] = None,
+    ) -> Review:
+        """Review a report sent in the body, without storing it. A report that breaks its schema needs
+        `override_by` and `override_reason`."""
+        override = None
+        if override_by is not None or override_reason is not None:
+            try:
+                override = ValidationOverrideIn(by=override_by or "", reason=override_reason or "")
+            except ValidationError as error:
+                message = "; ".join(_validation_message(e) for e in error.errors())
+                raise HTTPException(422, f"override_by and override_reason: {message}") from error
+        admitted(report, override)
         return service.review(report)
 
     # ---------- Runs ----------
@@ -651,8 +744,19 @@ def create_app(config: Settings = settings, judge: JudgementModel | None = None)
     def save_run(body: SaveRun) -> RunOut:
         """Save a finished run. An identical result to the report's last run adds nothing new."""
         report = report_or_404(body.report_id)
+        problems = admitted(report, body.validation_override)
         findings = sort_findings(body.findings)
         digest = result_hash(findings)
+
+        def record_override(run: Run) -> None:
+            if problems and run.validation_override is None:
+                session.add(ValidationOverride(
+                    run_id=run.id, by=body.validation_override.by, reason=body.validation_override.reason,
+                    problems=[p.model_dump() for p in problems],
+                ))  # fmt: skip
+                session.flush()
+                session.refresh(run)
+
         with sessions.begin() as session:
             last = session.scalars(
                 select(Run).where(Run.report_id == report.id).order_by(Run.created_at.desc()).limit(1)
@@ -662,6 +766,7 @@ def create_app(config: Settings = settings, judge: JudgementModel | None = None)
                 before = session.get(RunCheck, last.id)
                 if last.release is None:  # the same result holds for what was checked this time
                     session.merge(RunCheck(run_id=last.id, report_hash=checked.report, rules_hash=checked.rules))
+                    record_override(last)
                     return _run_out(last, duplicate=True)
                 if before and (before.report_hash, before.rules_hash) == (checked.report, checked.rules):
                     return _run_out(last, duplicate=True)
@@ -687,6 +792,7 @@ def create_app(config: Settings = settings, judge: JudgementModel | None = None)
             session.add(RunCheck(run_id=run.id, report_hash=checked.report, rules_hash=checked.rules))
             session.flush()
             session.refresh(run)
+            record_override(run)
             return _run_out(run)
 
     @app.get("/runs", tags=["runs"])
@@ -704,19 +810,23 @@ def create_app(config: Settings = settings, judge: JudgementModel | None = None)
         writer = csv.writer(buffer)
         writer.writerow(["run_id", "run_at", "report_id", "model", "rule_id", "severity", "status",
                          "decided_by", "page", "message", "reason", "evidence", "reviewer_mark", "override_by",
-                         "override_reason", "released_by", "released_at"])  # fmt: skip
+                         "override_reason", "released_by", "released_at", "validation_override_by",
+                         "validation_override_reason"])  # fmt: skip
         with sessions() as session:
             for run in session.scalars(select(Run).order_by(Run.created_at)):
                 marks = {fb.rule_id: fb.mark for fb in run.feedback}
                 overrides = {o.rule_id: o for o in run.overrides}
                 released = [run.release.by, run.release.released_at.isoformat()] if run.release else ["", ""]
+                v = run.validation_override
+                released += [v.by, v.reason] if v else ["", ""]
                 for f in run.findings:
-                    writer.writerow([run.id, run.created_at.isoformat(), run.report_id, run.model, f["rule_id"],
+                    writer.writerow(map(_cell, [run.id, run.created_at.isoformat(), run.report_id, run.model,
+                                                f["rule_id"],
                                      f["severity"], f["status"], f.get("decided_by") or "", f.get("page") or "",
                                      f["message"], f.get("reason", ""), f.get("evidence", ""),
                                      marks.get(f["rule_id"], ""),
                                      getattr(overrides.get(f["rule_id"]), "by", ""),
-                                     getattr(overrides.get(f["rule_id"]), "reason", ""), *released])  # fmt: skip
+                                     getattr(overrides.get(f["rule_id"]), "reason", ""), *released]))  # fmt: skip
         return StreamingResponse(
             iter([buffer.getvalue()]),
             media_type="text/csv",

@@ -5,6 +5,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 from app.classifier import DEFAULT_MODEL_DIR
 from app.reports import SAMPLES_DIR
 from app.rules import DEFAULT_RULES_DIR
+from app.validation import DEFAULT_SCHEMAS_DIR
 
 BACKEND_DIR = Path(__file__).resolve().parent.parent
 
@@ -18,6 +19,9 @@ class Settings(BaseSettings):
     custom_rules_dir: Path = BACKEND_DIR / "data" / "rules"
     # The working copy rule edits go to until a release publishes them; beside CUSTOM_RULES_DIR by default.
     rule_drafts_dir: Path | None = None
+    schemas_dir: Path = DEFAULT_SCHEMAS_DIR
+    # Whether a reviewer may analyse a report that breaks its schema, with a reason.
+    validation_override: bool = True
     # Uploaded documents and photos.
     files_dir: Path = BACKEND_DIR / "data" / "files"
     max_upload_mb: int = 15

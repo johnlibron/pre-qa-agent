@@ -56,6 +56,7 @@ class Run(Base):
         back_populates="run", order_by="Override.created_at", lazy="selectin"
     )
     release: Mapped["Release | None"] = relationship(back_populates="run", lazy="selectin")
+    validation_override: Mapped["ValidationOverride | None"] = relationship(back_populates="run", lazy="selectin")
 
 
 class Feedback(Base):
@@ -108,6 +109,20 @@ class Release(Base):
     released_at: Mapped[datetime] = mapped_column(default=_now)
 
     run: Mapped[Run] = relationship(back_populates="release")
+
+
+class ValidationOverride(Base):
+    """A run analysed although its report broke its schema: who allowed it, why, and the problems."""
+
+    __tablename__ = "validation_overrides"
+
+    run_id: Mapped[str] = mapped_column(ForeignKey("runs.id"), primary_key=True)
+    by: Mapped[str] = mapped_column(String(80))
+    reason: Mapped[str] = mapped_column(String(1000))
+    problems: Mapped[list] = mapped_column(JSON)
+    created_at: Mapped[datetime] = mapped_column(default=_now)
+
+    run: Mapped[Run] = relationship(back_populates="validation_override")
 
 
 class RuleRelease(Base):

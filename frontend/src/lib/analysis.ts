@@ -1,4 +1,4 @@
-import type { Api, Finding, Gate, Run } from "./api";
+import type { Api, Finding, Gate, Run, ValidationOverride } from "./api";
 
 export type Phase = "idle" | "quick" | "judging" | "saving" | "done" | "error";
 
@@ -74,7 +74,11 @@ export async function runAnalysis(
   api: Pick<Api, "quick" | "plan" | "evaluate" | "saveRun">,
   reportId: string,
   onUpdate: (state: AnalysisState) => void,
-  { parallel = 3, now = () => Date.now() }: { parallel?: number; now?: () => number } = {},
+  {
+    parallel = 3,
+    now = () => Date.now(),
+    validationOverride,
+  }: { parallel?: number; now?: () => number; validationOverride?: ValidationOverride } = {},
 ): Promise<AnalysisState> {
   const started = now();
   let state: AnalysisState = { ...IDLE, phase: "quick" };
@@ -85,7 +89,7 @@ export async function runAnalysis(
   emit({});
 
   try {
-    const [quick, plan] = await Promise.all([api.quick(reportId), api.plan(reportId)]);
+    const [quick, plan] = await Promise.all([api.quick(reportId, validationOverride), api.plan(reportId)]);
     emit({
       phase: plan.batches.length ? "judging" : "saving",
       findings: sortFindings(quick.findings),
@@ -95,7 +99,7 @@ export async function runAnalysis(
     });
 
     const judgeBatch = async (ruleIds: string[]) => {
-      const batch = await api.evaluate(reportId, ruleIds);
+      const batch = await api.evaluate(reportId, ruleIds, validationOverride);
       emit({
         findings: sortFindings([...state.findings, ...batch.findings]),
         pending: state.pending.filter((id) => !ruleIds.includes(id)),
@@ -124,6 +128,7 @@ export async function runAnalysis(
       output_tokens: state.outputTokens,
       cost_usd: state.costUsd,
       duration_ms: now() - started,
+      validation_override: validationOverride,
     });
     emit({ phase: "done", run });
   } catch (error) {

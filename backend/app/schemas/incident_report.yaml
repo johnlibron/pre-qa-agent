@@ -1,0 +1,17 @@
+type: incident_report
+fields:
+  site: {type: string}
+  incident_date: {type: date}
+  reported_date: {type: date}
+  severity: {type: string, one_of: [Low, Medium, High, Critical]}
+  injury: {type: boolean}
+  lost_time_days: {type: integer, min: 0}
+  investigator: {type: string, nullable: true}
+  root_cause_category: {type: string, nullable: true}
+  corrective_actions:
+    type: list
+    items:
+      action: {type: string}
+      owner: {type: string, nullable: true}
+      due: {type: date, nullable: true}
+sections: [what_happened, immediate_response, root_cause, corrective_actions, sign_off]

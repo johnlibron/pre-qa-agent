@@ -14,6 +14,7 @@ This document follows one report, **VAL-3001**, a property valuation that fails 
 4. [The rules](#4-the-rules)
 5. [Start-up: loading and validating rules](#5-start-up-loading-and-validating-rules)
 6. [Analyse: what the browser does](#6-analyse-what-the-browser-does)
+    - [The validation gate](#the-validation-gate)
 7. [Step 1, select: which rules apply](#7-step-1-select-which-rules-apply)
 8. [Step 2, code rules](#8-step-2-code-rules)
 9. [Step 3, classifier rules](#9-step-3-classifier-rules)
@@ -239,6 +240,29 @@ sequenceDiagram
 * **The first batch goes alone.** With Claude, that request writes the report into the prompt cache. The remaining batches then go up to three at a time and read the report from the cache at a twentieth of the input price.
 * Cards are sorted after every batch: flagged before could-not-run before passed, critical before warning, then by id.
 * The same pipeline runs server-side for `POST /review` and the command line (`make review REPORT=VAL-3001`), with the batches judged on a thread pool.
+
+### The validation gate
+
+Before any of that, the report must have the shape its type expects. Each report type may have a schema file, `backend/app/schemas/<type>.yaml` (`SCHEMAS_DIR`), listing its fields with the kind of value each holds and the sections it must have:
+
+```yaml
+type: expense_claim
+fields:
+  submitted: {type: date}
+  total_claimed: {type: number, min: 0}
+  approver: {type: string, nullable: true}   # empty is the rules' business, not the schema's
+  lines:
+    type: list
+    min_items: 1
+    items: {amount: {type: number}, receipt: {type: boolean}}
+sections: [summary, expense_notes, declaration]
+```
+
+Types are `string`, `number`, `integer`, `boolean`, `date` (YYYY-MM-DD), `list` and `object`. Every field is required unless `optional: true`, and `null` is allowed only with `nullable: true`. `min`, `one_of`, `min_items`, `items` (each object in a list) and `fields` (an object's own fields) narrow it further. A malformed schema file stops start-up, naming the file. A report type with no schema is never refused.
+
+This checks shape, not content. A claim with no approver is a rule's finding, because the schema allows `null` there. A `total_claimed` of `"lots"` is a validation problem, because no rule can reason about it.
+
+While the report breaks its schema, the panel lists each problem with its path (`fields.submitted is missing`) and **Analyse** is disabled. The API refuses too: `POST /evaluations/quick`, `/evaluations`, `/review` and `/runs` answer 409 with the problems. A reviewer can press **Override**, give their name and a reason (at least `OVERRIDE_MIN_REASON` characters) and analyse anyway. The override is sent with each request and saved with the run, with the problems it covered, and appears in the CSV export. A run keeps the first override it was saved with: saving the same result again reuses the run, override included. Spreadsheet-like text in the export (starting with `=`, `+`, `-` or `@`) gets a leading `'`, so a spreadsheet shows it rather than running it. **Try it** on the Rules page isn't gated: it saves nothing, and trying a rule on a report that breaks its schema is a fair test of the rule. A schema file with a misspelt key, or a number field holding NaN or infinity, is an error. `VALIDATION_OVERRIDE=false` removes the Override button and makes the API refuse overrides (403). `GET /reports/{id}/validation` answers whether the report keeps to its schema; `POST /review/inline` takes the override as `override_by` and `override_reason` query parameters.
 
 ## 7. Step 1, select: which rules apply
 

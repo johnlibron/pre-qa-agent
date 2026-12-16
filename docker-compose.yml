@@ -17,6 +17,7 @@ services:
       OLLAMA_NUM_CTX: ${OLLAMA_NUM_CTX:-16384}
       OLLAMA_TIMEOUT_SECONDS: ${OLLAMA_TIMEOUT_SECONDS:-900}
       GATE_BLOCKS_NOT_RUN: ${GATE_BLOCKS_NOT_RUN:-true}
+      VALIDATION_OVERRIDE: ${VALIDATION_OVERRIDE:-true}
       OVERRIDE_MIN_REASON: ${OVERRIDE_MIN_REASON:-20}
     extra_hosts:
       - "host.docker.internal:host-gateway"

@@ -65,6 +65,86 @@ test("the rules page filters by who decides", async ({ page }) => {
   await page.getByLabel("Decided by").selectOption("llm");
   await expect(page.getByTestId("rule-EXP-009")).toBeVisible();
   await expect(page.getByTestId("rule-EXP-001")).toHaveCount(0);
-  await page.getByTestId("rule-EXP-011").locator("summary").click();
+  await page.getByTestId("rule-EXP-011").locator("summary").first().click();
   await expect(page.getByTestId("rule-EXP-011")).toContainText("code compares it with $.fields.total_claimed");
+});
+
+test("a valuation that fails every check, with LLM rules marked as settled offline", async ({ page }) => {
+  await openReport(page, "Valuation: Townhouse 4, 14 Wattle Grove, Riverbend");
+  await analyse(page);
+
+  const panel = page.getByRole("complementary", { name: "Pre-QA review" });
+  // VAL-015 reads the photo date stamps: flagged where Tesseract is installed, "could not run" where it isn't.
+  await expect(panel.locator('[data-testid^="finding-VAL-"]:not([data-testid="finding-VAL-015"])[data-status="flagged"]')).toHaveCount(14);
+  await expect(panel.getByTestId("finding-VAL-015")).toHaveAttribute("data-status", /flagged|not_run/);
+  await expect(panel.getByTestId("finding-VAL-001")).toContainText("Code");
+  await expect(panel.getByTestId("finding-VAL-007")).toContainText("Code + classifier");
+  await expect(panel.getByTestId("finding-VAL-012")).toContainText("985,000.00, but the data on file says 958,000.00");
+  await expect(panel.getByTestId("finding-VAL-009")).toContainText("LLM rule · offline");
+  await expect(panel.getByTestId("finding-VAL-009")).not.toContainText("LLM judgement");
+});
+
+test("a report's scans and photos are listed with what was read, and an uploaded document feeds the checks", async ({ page }) => {
+  await openReport(page, "Valuation: Townhouse 4, 14 Wattle Grove, Riverbend");
+  const files = page.getByRole("region", { name: "Attachments and photos" });
+  await expect(files.getByTestId("document-file")).toHaveCount(2);
+  await expect(files.getByTestId("photo-file")).toHaveCount(3);
+  await expect(files.getByRole("link", { name: "strata-report.pdf" })).toBeVisible();
+  await expect(files.getByAltText("Garage wall, damp staining")).toBeVisible();
+
+  await openReport(page, "Valuation: Unit 7, 22 Harbour Street, Northport");
+  const sound = page.getByRole("region", { name: "Attachments and photos" });
+  await sound.getByLabel("Choose a file").setInputFiles({
+    name: "strata.txt",
+    mimeType: "text/plain",
+    buffer: Buffer.from("Strata report. A special levy of $9,000 per lot was raised in 2026 for roof works."),
+  });
+  await sound.getByLabel("Attachment name").fill("strata_report");
+  await sound.getByRole("button", { name: "Upload and read" }).click();
+  await expect(sound.getByRole("link", { name: "strata.txt" })).toBeVisible();
+
+  await analyse(page);
+  const panel = page.getByRole("complementary", { name: "Pre-QA review" });
+  await expect(panel.getByTestId("finding-VAL-011")).toHaveAttribute("data-status", "flagged");
+
+  await sound.getByRole("button", { name: "Remove strata.txt" }).click();
+  await expect(sound.getByRole("link", { name: "strata.txt" })).toHaveCount(0);
+});
+
+test("adding a rule: try it on a report, save it, and see it in the next analysis", async ({ page }) => {
+  await page.goto("/rules");
+  await page.getByRole("button", { name: "New rule" }).click();
+  const dialog = page.getByRole("dialog", { name: "New rule" });
+  await dialog.getByLabel("Rule id").fill("ACME-001");
+  await dialog.getByLabel("Title").fill("Claims over $3,000 name a second approver");
+  await dialog.getByLabel("Card text when it flags").fill("A claim over $3,000 has no second approver.");
+  await dialog.getByLabel("Expense claim").check();
+  await dialog.getByLabel("Pack (folder)").fill("acme-policy");
+  await dialog.getByLabel("When to flag").fill(
+    JSON.stringify({ and: [{ gt: ["$.fields.total_claimed", 3000] }, { absent: "$.fields.second_approver" }] }),
+  );
+
+  await dialog.getByLabel("Report to try on").selectOption("EXP-1002");
+  await dialog.getByRole("button", { name: "Try it" }).click();
+  await expect(dialog.getByTestId("rule-trial")).toContainText("It would flag this report.");
+  await expect(dialog.getByTestId("rule-trial")).toContainText("Nothing was saved.");
+
+  await dialog.getByLabel("When to flag").fill("{\"bogus\": 1}");
+  await dialog.getByRole("button", { name: "Save rule" }).click();
+  await expect(dialog.getByRole("alert")).toContainText("unknown operator 'bogus'");
+  await dialog.getByLabel("When to flag").fill(
+    JSON.stringify({ and: [{ gt: ["$.fields.total_claimed", 3000] }, { absent: "$.fields.second_approver" }] }),
+  );
+  await dialog.getByRole("button", { name: "Save rule" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page.getByTestId("rule-ACME-001")).toContainText("yours");
+
+  await openReport(page, "Client visit to Chicago");
+  await analyse(page);
+  await expect(page.getByTestId("finding-ACME-001")).toHaveAttribute("data-status", "flagged");
+
+  await page.goto("/rules");
+  await page.getByTestId("rule-ACME-001").locator("summary").first().click();
+  await page.getByTestId("rule-ACME-001").getByRole("button", { name: "Delete" }).click();
+  await expect(page.getByTestId("rule-ACME-001")).toHaveCount(0);
 });

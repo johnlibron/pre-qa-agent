@@ -25,13 +25,14 @@ from app.reports import Report
 from app.rules import Bucket, Rule
 
 Status = Literal["flagged", "passed", "not_run"]
-DecidedBy = Literal["code", "classifier", "model", "model+code"]
+DecidedBy = Literal["code", "classifier", "model", "model+code", "offline", "offline+code"]
 
 
 class ClassifierAnswer(BaseModel):
     question: str
     probability: float
     matched: list[str]
+    engine: str = "phrases"
 
 
 class Finding(BaseModel):
@@ -67,6 +68,20 @@ def _finding(rule: Rule, report: Report, status: Status, **extra) -> Finding:
     )
 
 
+def _missing_reason(missing: list[str], report: Report) -> str:
+    parts = []
+    attachments = [name for name in missing if name != "photos"]
+    if attachments:
+        parts.append(f"Needs the {', '.join(attachments)} attachment, which this report doesn't carry.")
+    if "photos" in missing:
+        parts.append(
+            "Needs site photos with a readable date stamp: none could be read (is Tesseract installed?)."
+            if report.photos
+            else "Needs site photos, which this report doesn't carry."
+        )
+    return " ".join(parts)
+
+
 def select(rules: list[Rule], report: Report) -> tuple[list[Rule], list[Finding]]:
     """Rules that apply to this report, and the ones that apply but lack an attachment."""
     available = report.available_inputs()
@@ -76,28 +91,31 @@ def select(rules: list[Rule], report: Report) -> tuple[list[Rule], list[Finding]
             continue
         missing = [name for name in rule.requires if name not in available]
         if missing:
-            reason = f"Needs the {', '.join(missing)} attachment, which this report doesn't carry."
+            reason = _missing_reason(missing, report)
             not_run.append(_finding(rule, report, "not_run", reason=reason))
         else:
             runnable.append(rule)
     return runnable, not_run
 
 
-def quick_checks(report: Report, rules: list[Rule]) -> list[Finding]:
-    """Decide every code and text rule. No model call; the text classifier is local."""
+def quick_checks(
+    report: Report, rules: list[Rule], text_classifier: classifier.Classifier | None = None
+) -> list[Finding]:
+    """Decide every code and text rule. No LLM call; the text classifier runs locally."""
     data = report.data()
     findings = []
     for rule in rules:
         if rule.bucket == Bucket.LLM:
             continue
-        asker = classifier.RecordingAsker()
+        asker = classifier.RecordingAsker(text_classifier)
         try:
             flagged = bool(expr.evaluate(rule.when, data, asker))
         except (TypeError, ValueError) as error:
             findings.append(_finding(rule, report, "not_run", reason=f"The check couldn't read the data: {error}"))
             continue
-        answers = [ClassifierAnswer(question=a.question, probability=a.probability, matched=list(a.matched))
-                   for a in asker.answers]  # fmt: skip
+        evidence = _matching_items(rule.when, data) if flagged and rule.bucket == Bucket.CODE else ""
+        answers = [ClassifierAnswer(question=a.question, probability=a.probability, matched=list(a.matched),
+                                    engine=a.engine) for a in asker.answers]  # fmt: skip
         findings.append(
             _finding(
                 rule,
@@ -105,9 +123,33 @@ def quick_checks(report: Report, rules: list[Rule]) -> list[Finding]:
                 "flagged" if flagged else "passed",
                 decided_by="classifier" if rule.bucket == Bucket.TEXT else "code",
                 classifier=answers,
+                evidence=evidence,
             )
         )
     return findings
+
+
+_LABEL_KEYS = ("caption", "address", "name", "description", "id")
+
+
+def _matching_items(when: dict, data: dict) -> str:
+    """For an ``any`` rule, the list items that tripped it, each named with the fields the test read:
+    "Garage wall: date_stamp 2025-03-04". Empty for other rules."""
+    if not (isinstance(when, dict) and list(when) == ["any"]):
+        return ""
+    path, test = when["any"]
+    fields = list(dict.fromkeys(re.findall(r"@\.([A-Za-z0-9_]+)", json.dumps(test))))
+    lines = []
+    for item in expr.resolve(path, data) or []:
+        try:
+            if not expr.evaluate(test, data, None, item) or not isinstance(item, dict):
+                continue
+        except (TypeError, ValueError):
+            continue
+        label = next((str(item[k]) for k in _LABEL_KEYS if item.get(k)), "")
+        read = ", ".join(f"{f} {item.get(f)}" for f in fields if f in item)
+        lines.append(f"{label}: {read}" if label else read)
+    return "; ".join(lines)[:500]
 
 
 def plan_batches(rules: list[Rule], max_rules: int, max_chars: int) -> list[list[str]]:
@@ -131,7 +173,9 @@ def _number(text: str) -> float | None:
     return float(found.group(0).replace(",", "")) if found else None
 
 
-def _apply_value_check(rule: Rule, report: Report, judgement: Judgement) -> tuple[Judgement, bool]:
+def _apply_value_check(
+    rule: Rule, report: Report, judgement: Judgement, reader: str = "the model"
+) -> tuple[Judgement, bool]:
     check = rule.value_check
     if check is None:
         return judgement, False
@@ -144,14 +188,17 @@ def _apply_value_check(rule: Rule, report: Report, judgement: Judgement) -> tupl
         return judgement, False
     expected = float(expected)
     if abs(read - expected) <= check.tolerance:
-        reason = f"{check.label} as read by the model ({read:,.2f}) matches the data on file."
+        reason = f"{check.label} as read by {reader} ({read:,.2f}) matches the data on file."
         return judgement.model_copy(update={"flagged": False, "reason": reason}), True
-    reason = f"{check.label} as read by the model is {read:,.2f}, but the data on file says {expected:,.2f}."
+    reason = f"{check.label} as read by {reader} is {read:,.2f}, but the data on file says {expected:,.2f}."
     return judgement.model_copy(update={"flagged": True, "reason": reason}), True
 
 
-def to_finding(rule: Rule, report: Report, judgement: Judgement) -> Finding:
-    judgement, by_code = _apply_value_check(rule, report, judgement)
+def to_finding(rule: Rule, report: Report, judgement: Judgement, offline: bool = False) -> Finding:
+    """``offline`` marks a verdict from the keyless stand-in, so no card claims a model judged it."""
+    reader = "the offline stand-in" if offline else "the model"
+    judgement, by_code = _apply_value_check(rule, report, judgement, reader)
+    judged_by = "offline" if offline else "model"
     page = judgement.page if judgement.page and 1 <= judgement.page <= len(report.sections) else None
     return _finding(
         rule,
@@ -161,7 +208,7 @@ def to_finding(rule: Rule, report: Report, judgement: Judgement) -> Finding:
         page=page or report.page_of(judgement.evidence),
         evidence=judgement.evidence,
         values=judgement.values,
-        decided_by="model+code" if by_code else "model",
+        decided_by=f"{judged_by}+code" if by_code else judged_by,
         verdict="manual_review" if judgement.flagged else "no_concern",
     )
 
@@ -193,15 +240,20 @@ def judge_batch(report: Report, rules: list[Rule], judge: JudgementModel) -> tup
     findings = []
     for rule in rules:
         if rule.id in got:
-            findings.append(to_finding(rule, report, got[rule.id]))
+            findings.append(to_finding(rule, report, got[rule.id], offline=judge.name == "offline"))
         else:
             reason = "The model declined this batch." if result.refused else "The model didn't assess it, twice."
             findings.append(_finding(rule, report, "not_run", reason=f"Not assessed: {reason}"))
     return findings, usage, model
 
 
+# Bump when the shape or wording of findings changes, so cached results from older code aren't replayed.
+FINDINGS_VERSION = 3
+
+
 def request_key(report: Report, rules: list[Rule], model: str) -> str:
     payload = {
+        "version": FINDINGS_VERSION,
         "report": report.model_dump(exclude={"note", "title"}),
         "rules": [[r.id, r.prose_hash, r.model_dump_json(exclude={"body"})] for r in rules],
         "model": model,

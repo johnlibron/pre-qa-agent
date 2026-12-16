@@ -6,6 +6,7 @@ services:
     environment:
       WEB_ORIGINS: http://localhost:${WEB_PORT:-3200}
       PREQA_MODEL: ${PREQA_MODEL:-offline}
+      CLASSIFIER: ${CLASSIFIER:-auto}
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
       # To check your own reports, mount a rules folder and point RULES_DIR at it, e.g.
       #   volumes: ["./my-rules:/rules:ro"]   and   RULES_DIR: /rules

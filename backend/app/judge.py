@@ -113,6 +113,9 @@ def context_block(report: Report) -> str:
         f"<report_data>\n{json.dumps(report.fields, indent=1)}\n</report_data>",
     ]
     parts += [f'<attachment name="{name}">\n{text}\n</attachment>' for name, text in report.attachments.items() if text]
+    if report.photos:
+        lines = [f"- {p.caption or p.id}: date stamp {p.date_stamp or 'not readable'}" for p in report.photos]
+        parts.append("<photos>\n" + "\n".join(lines) + "\n</photos>")
     return "\n\n".join(parts)
 
 

@@ -10,6 +10,7 @@ when:
     ask:
       text: $.sections.summary
       question: Does the summary state a business purpose for the trip?
+      statement: The text states the business purpose of the trip, such as a client meeting, conference, training or site visit.
       phrases: [client, customer, conference, meeting, training, site visit, workshop, audit, supplier]
 wording: The summary doesn't say what the trip was for.
 ---

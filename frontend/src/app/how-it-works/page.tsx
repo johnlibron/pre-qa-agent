@@ -13,7 +13,7 @@ const BUCKETS = [
   {
     name: "Code + classifier",
     when: "Instantly, no model",
-    body: "The same, with a yes/no question about one piece of free text (“does the summary state a business purpose?”) answered by a small text classifier with a probability.",
+    body: "The same, with a yes/no question about one piece of free text (“does the summary state a business purpose?”) answered with a probability by a local ML model (zero-shot NLI: does the text entail a statement?), with a phrase matcher as fallback.",
   },
   {
     name: "LLM judgement",
@@ -23,6 +23,7 @@ const BUCKETS = [
 ];
 
 const STEPS = [
+  ["Read the files", "Scans and photos are read with Tesseract OCR, and PDFs from their text layer. The text becomes the attachment the checks read; each photo's date stamp is read too."],
   ["Select rules in code", "By report type and tags. A rule whose attachment is missing is listed as “could not run”, never dropped silently."],
   ["Quick checks", "Code and classifier rules are decided at once, so most cards appear before any model call."],
   ["Plan", "The LLM rules are split into batches by count and by size of rule text. Small batches keep the model from skipping rules."],
@@ -53,6 +54,13 @@ export default function HowItWorksPage() {
             ` This server has ${info.data.rules} rules in ${info.data.packs.length} packs, ${info.data.llm_rules} of them for the LLM, judged by ${info.data.model}.`}
         </p>
       </header>
+      {info.data?.offline && (
+        <p className="rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900" data-testid="offline-note">
+          <strong>No model is configured, so no LLM is being called.</strong> LLM rules are settled by an offline stand-in: each
+          rule&apos;s rough approximation in code, so the pipeline still runs end to end. Their cards say{" "}
+          <em>LLM rule · offline</em>. Set <code>PREQA_MODEL</code> and <code>ANTHROPIC_API_KEY</code> to have Claude judge them.
+        </p>
+      )}
       <div className="grid gap-4 md:grid-cols-3">
         {BUCKETS.map((b) => (
           <Card key={b.name} title={b.name}>

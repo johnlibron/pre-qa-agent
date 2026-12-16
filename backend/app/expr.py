@@ -13,10 +13,11 @@ literal. ``regex`` returns the first capture group (or the whole match), or null
     {"contains_any": [text, ["phrase", ...]]}  {"regex": [text, "pattern"]}
     {"days_between": [date_a, date_b]}
     {"any": [list_path, e]}  {"all": [list_path, e]}
-    {"ask": {"text": path, "question": "...", "phrases": [...]}}
+    {"ask": {"text": path, "question": "...", "statement": "...", "phrases": [...]}}
 
 ``ask`` hands a yes/no question about free text to the text classifier and is true when the
-classifier's answer is "yes" with probability of at least 0.5.
+classifier's answer is "yes" with probability of at least 0.5. The machine-learning classifier
+tests whether the text entails ``statement``; the phrase matcher uses ``phrases``.
 """
 
 from __future__ import annotations
@@ -26,7 +27,7 @@ from collections.abc import Callable
 from datetime import date
 from typing import Any
 
-Asker = Callable[[str, str, list[str]], float]
+Asker = Callable[[str, dict], float]
 
 OPERATORS = {
     "and", "or", "not", "present", "absent", "eq", "ne", "gt", "gte", "lt", "lte", "in",
@@ -88,7 +89,10 @@ def validate(expr: Any) -> None:
             raise ExpressionError(f"unknown operator {op!r}")
         if op == "ask":
             if not isinstance(arg, dict) or not {"text", "question", "phrases"} <= arg.keys():
-                raise ExpressionError("ask needs text, question and phrases")
+                raise ExpressionError("ask needs text, question and phrases (and ideally a statement)")
+            unknown = arg.keys() - {"text", "question", "phrases", "statement"}
+            if unknown:
+                raise ExpressionError(f"ask doesn't take {sorted(unknown)}")
             return
         for child in arg if isinstance(arg, list) else [arg]:
             validate(child)
@@ -183,5 +187,5 @@ def evaluate(expr: Any, job: Any, asker: Asker | None = None, item: Any = None) 
             if asker is None:
                 raise ExpressionError("this rule asks the text classifier, but no classifier was given")
             text = ev(arg["text"]) or ""
-            return asker(str(text), arg["question"], list(arg["phrases"])) >= 0.5
+            return asker(str(text), arg) >= 0.5
     raise ExpressionError(f"unknown operator {op!r}")

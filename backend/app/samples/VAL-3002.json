@@ -1,0 +1,90 @@
+{
+  "id": "VAL-3002",
+  "title": "Valuation: Unit 7, 22 Harbour Street, Northport",
+  "type": "property_valuation",
+  "tags": [
+    "residential",
+    "strata"
+  ],
+  "note": "A sound report on a strata apartment. Every check passes, but the strata report wasn't attached, so the strata check can't run.",
+  "fields": {
+    "address": "Unit 7, 22 Harbour Street, Northport",
+    "property_type": "Apartment",
+    "land_area_sqm": 0,
+    "bedrooms": 2,
+    "inspection_date": "2026-11-18",
+    "valuation_date": "2026-11-18",
+    "market_value": 640000,
+    "comparables": [
+      {
+        "address": "Unit 3, 22 Harbour Street, Northport",
+        "sale_date": "2026-09-14",
+        "price": 655000,
+        "land_area_sqm": 0,
+        "notes": "Same building, two bedrooms, higher floor with a water view."
+      },
+      {
+        "address": "Unit 12, 8 Quay Lane, Northport",
+        "sale_date": "2026-07-30",
+        "price": 618000,
+        "land_area_sqm": 0,
+        "notes": "Two bedrooms, older building, one car space."
+      },
+      {
+        "address": "Unit 5, 40 Harbour Street, Northport",
+        "sale_date": "2026-05-11",
+        "price": 632000,
+        "land_area_sqm": 0,
+        "notes": "Two bedrooms, similar age and finish, advertised sale."
+      }
+    ],
+    "valuer": {
+      "name": "Priya Raman",
+      "licence_number": "V-20417",
+      "signed_date": "2026-11-19"
+    }
+  },
+  "sections": [
+    {
+      "id": "summary",
+      "title": "Summary",
+      "body": "Market value as is of Unit 7, 22 Harbour Street, Northport: $640,000, as at 18 November 2026."
+    },
+    {
+      "id": "property_details",
+      "title": "Property details",
+      "body": "Second-floor two-bedroom apartment of 78 square metres with one bathroom, a balcony and one car space, in a 2009 building of 24 units. Finishes are original and well kept. No defects were seen at inspection."
+    },
+    {
+      "id": "sales_evidence",
+      "title": "Sales evidence",
+      "body": "Unit 3 in the same building sold for $655,000 in September 2026. Unit 12, 8 Quay Lane sold for $618,000 in July 2026. Unit 5, 40 Harbour Street sold for $632,000 in May 2026."
+    },
+    {
+      "id": "valuation_rationale",
+      "title": "Valuation rationale",
+      "body": "Unit 3 is the best evidence: the same building, but superior for its higher floor and water view, so the subject sits below $655,000. Unit 12 is inferior, in an older building, and sets a floor near $618,000. Unit 5 is comparable in size and finish at $632,000; adjusted slightly up for the subject's newer building, it supports $640,000."
+    },
+    {
+      "id": "risks",
+      "title": "Risks",
+      "body": "Supply of new apartments nearby is moderate. The strata report was requested but not received; levies should be confirmed before settlement."
+    },
+    {
+      "id": "sign_off",
+      "title": "Sign-off",
+      "body": "Valued by Priya Raman, licence V-20417. Signed 19 November 2026."
+    }
+  ],
+  "attachments": {},
+  "files": [
+    {
+      "path": "files/VAL-3002/photo-building.jpg",
+      "photo": "Building from the street"
+    },
+    {
+      "path": "files/VAL-3002/photo-living.jpg",
+      "photo": "Living room"
+    }
+  ]
+}

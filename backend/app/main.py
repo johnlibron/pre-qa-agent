@@ -4,23 +4,35 @@ from __future__ import annotations
 
 import csv
 import io
+import threading
 from contextlib import asynccontextmanager
 from datetime import datetime
-from typing import Literal
+from typing import Annotated, Literal
 
-from fastapi import FastAPI, HTTPException, Query
+from fastapi import FastAPI, File, Form, HTTPException, Query, Response, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, ValidationError
 from sqlalchemy import select
 
-from app import engine
+from app import documents, engine
 from app.config import Settings, settings
 from app.db import Feedback, Run, make_sessionmaker
 from app.judge import JudgementModel
 from app.reports import Report
-from app.rules import Rule
-from app.service import Plan, PreQaService, Review, result_hash, sort_findings
+from app.rules import Bucket, Rule, RuleFileError, Severity, ValueCheck, to_markdown
+from app.service import (
+    FileError,
+    FileInfo,
+    Plan,
+    PreQaService,
+    Review,
+    RuleConflict,
+    RuleReadOnly,
+    RuleTrial,
+    result_hash,
+    sort_findings,
+)
 
 
 class ReportSummary(BaseModel):
@@ -44,6 +56,7 @@ class ReportDetail(BaseModel):
     source: Literal["sample", "edited", "uploaded"]
     pages: list[ReportPage]
     inputs: list[str]
+    files: list[FileInfo]
 
 
 class RuleOut(BaseModel):
@@ -61,9 +74,49 @@ class RuleOut(BaseModel):
     when: object | None
     value_check: dict | None
     has_offline: bool
+    offline: dict | None
     body: str
     file: str
     prose_hash: str
+    source: Literal["bundled", "custom"]
+    markdown: str
+
+
+class RuleDraft(BaseModel):
+    """A rule as written in the web app: the same fields as a rule file's frontmatter, plus its body."""
+
+    id: str
+    title: str
+    bucket: Bucket
+    severity: Severity
+    pack: str = Field("custom", pattern=r"^[a-z0-9][a-z0-9-]{0,39}$")
+    section: str | None = None
+    applies_to: list[str] = Field(min_length=1)
+    tags: list[str] | None = None
+    requires: list[str] = Field(default_factory=list)
+    disabled: bool = False
+    when: object | None = None
+    value_check: ValueCheck | None = None
+    offline: dict | None = None
+    wording: str = Field(min_length=1)
+    body: str = ""
+
+    def to_rule(self) -> Rule:
+        try:
+            return Rule(**self.model_dump(exclude_none=True), source="custom")
+        except ValidationError as error:
+            raise HTTPException(422, "; ".join(_validation_message(e) for e in error.errors())) from error
+
+
+class TryRule(BaseModel):
+    rule: RuleDraft
+    report_id: str
+
+
+def _validation_message(error: dict) -> str:
+    where = ".".join(str(part) for part in error.get("loc", ()))
+    message = str(error.get("msg", "")).removeprefix("Value error, ")
+    return f"{where}: {message}" if where else message
 
 
 class EvaluateRequest(BaseModel):
@@ -128,6 +181,8 @@ class AppInfo(BaseModel):
     packs: list[str]
     report_types: list[str]
     batch_max_rules: int
+    classifier: str
+    ocr: str | None
 
 
 def _rule_out(rule: Rule) -> RuleOut:
@@ -151,6 +206,9 @@ def _rule_out(rule: Rule) -> RuleOut:
         bucket=rule.bucket,
         severity=rule.severity,
         value_check=rule.value_check.model_dump() if rule.value_check else None,
+        source=rule.source,
+        markdown=to_markdown(rule),
+        offline=rule.offline.model_dump(mode="json", exclude_none=True) if rule.offline else None,
         has_offline=rule.offline is not None,
         prose_hash=rule.prose_hash,
     )
@@ -175,6 +233,8 @@ def create_app(config: Settings = settings, judge: JudgementModel | None = None)
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         app.state.service = service
+        if config.warm_files:
+            threading.Thread(target=service.warm, name="read-sample-files", daemon=True).start()
         yield
 
     app = FastAPI(
@@ -206,6 +266,8 @@ def create_app(config: Settings = settings, judge: JudgementModel | None = None)
             packs=sorted({r.pack for r in service.rules if r.pack}),
             report_types=sorted({t for r in service.rules for t in r.applies_to}),
             batch_max_rules=config.batch_max_rules,
+            classifier=service.classifier.name,
+            ocr=f"tesseract {version}" if (version := documents.tesseract_version()) else None,
         )
 
     # ---------- Reports ----------
@@ -222,7 +284,9 @@ def create_app(config: Settings = settings, judge: JudgementModel | None = None)
         report = report_or_404(report_id)
         source = dict((r.id, s) for r, s in service.list_reports())[report_id]
         pages = [ReportPage(number=n, id=s.id, title=s.title, body=s.body) for n, s in enumerate(report.sections, 1)]
-        return ReportDetail(report=report, source=source, pages=pages, inputs=sorted(report.available_inputs()))
+        files = service.list_files(report)
+        inputs = sorted(service.prepared(report).available_inputs())
+        return ReportDetail(report=report, source=source, pages=pages, inputs=inputs, files=files)
 
     @app.put("/reports/{report_id}", tags=["reports"])
     def put_report(report_id: str, report: Report) -> ReportDetail:
@@ -237,6 +301,46 @@ def create_app(config: Settings = settings, judge: JudgementModel | None = None)
         if not service.reset_report(report_id):
             raise HTTPException(404, f"No saved changes for {report_id}")
 
+    # ---------- Files: documents and photos ----------
+
+    @app.get("/reports/{report_id}/files", tags=["files"])
+    def list_files(report_id: str) -> list[FileInfo]:
+        """A report's documents and photos, with the text and date stamps read from them."""
+        return service.list_files(report_or_404(report_id))
+
+    @app.post("/reports/{report_id}/files", tags=["files"], status_code=201)
+    def upload_file(
+        report_id: str,
+        file: Annotated[UploadFile, File()],
+        kind: Annotated[Literal["document", "photo"], Form()] = "document",
+        attachment: Annotated[str | None, Form()] = None,
+        caption: Annotated[str, Form()] = "",
+    ) -> FileInfo:
+        """Attach a document (PDF, image or text: its text becomes the named attachment) or a photo
+        (its date stamp is read). Scans are read with Tesseract OCR."""
+        report = report_or_404(report_id)
+        try:
+            return service.add_file(report, file.file.read(), file.filename or "upload", kind, attachment, caption)
+        except FileError as error:
+            raise HTTPException(422, str(error)) from error
+
+    @app.get("/reports/{report_id}/files/{file_id}/content", tags=["files"])
+    def file_content(report_id: str, file_id: str) -> Response:
+        """The original file, as uploaded."""
+        found = service.file_content(report_or_404(report_id), file_id)
+        if found is None:
+            raise HTTPException(404, f"No file {file_id} on {report_id}")
+        data, content_type, filename = found
+        safe = "".join(c for c in filename if c.isalnum() or c in "._- ") or "file"
+        return Response(data, media_type=content_type, headers={"Content-Disposition": f'inline; filename="{safe}"'})
+
+    @app.delete("/reports/{report_id}/files/{file_id}", tags=["files"], status_code=204)
+    def delete_file(report_id: str, file_id: str) -> None:
+        if file_id.startswith("sample-"):
+            raise HTTPException(403, "Files that ship with a sample can't be deleted")
+        if not service.delete_file(report_or_404(report_id), file_id):
+            raise HTTPException(404, f"No file {file_id} on {report_id}")
+
     # ---------- Rules ----------
 
     @app.get("/rules", tags=["rules"])
@@ -249,6 +353,45 @@ def create_app(config: Settings = settings, judge: JudgementModel | None = None)
         if rule is None:
             raise HTTPException(404, f"No rule {rule_id}")
         return _rule_out(rule)
+
+    @app.post("/rules", tags=["rules"], status_code=201)
+    def create_rule(draft: RuleDraft) -> RuleOut:
+        """Write a new rule. It is validated like a rule file, saved under CUSTOM_RULES_DIR and used at once."""
+        try:
+            return _rule_out(service.save_rule(draft.to_rule()))
+        except RuleConflict as error:
+            raise HTTPException(409, str(error)) from error
+        except RuleFileError as error:
+            raise HTTPException(422, str(error)) from error
+
+    @app.post("/rules/try", tags=["rules"])
+    def try_rule(body: TryRule) -> RuleTrial:
+        """Run a draft rule against one report without saving it. An LLM rule calls the judge."""
+        return service.try_rule(body.rule.to_rule(), report_or_404(body.report_id))
+
+    @app.put("/rules/{rule_id}", tags=["rules"])
+    def update_rule(rule_id: str, draft: RuleDraft) -> RuleOut:
+        """Change one of your own rules. Bundled rules are read-only: copy one to a new id instead."""
+        try:
+            return _rule_out(service.save_rule(draft.to_rule(), replacing=rule_id))
+        except KeyError as error:
+            raise HTTPException(404, f"No rule {rule_id}") from error
+        except RuleReadOnly as error:
+            raise HTTPException(403, str(error)) from error
+        except RuleConflict as error:
+            raise HTTPException(409, str(error)) from error
+        except RuleFileError as error:
+            raise HTTPException(422, str(error)) from error
+
+    @app.delete("/rules/{rule_id}", tags=["rules"], status_code=204)
+    def delete_rule(rule_id: str) -> None:
+        """Delete one of your own rules."""
+        try:
+            service.delete_rule(rule_id)
+        except KeyError as error:
+            raise HTTPException(404, f"No rule {rule_id}") from error
+        except RuleReadOnly as error:
+            raise HTTPException(403, str(error)) from error
 
     # ---------- Evaluation ----------
 

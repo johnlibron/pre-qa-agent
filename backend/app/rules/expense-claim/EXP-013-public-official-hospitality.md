@@ -15,6 +15,7 @@ when:
         ask:
           text: $.sections.expense_notes
           question: Do the notes say compliance pre-approved the hospitality?
+          statement: The notes say compliance pre-approved the hospitality or recorded it in the gifts register.
           phrases: [compliance, pre-approv, gift register, hospitality register]
 wording: Hospitality for a public-sector client is claimed without compliance pre-approval.
 ---

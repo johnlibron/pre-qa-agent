@@ -7,12 +7,12 @@ The design rule is **code first, the LLM only where judgement is needed**:
 | Bucket | Decided by | Example |
 |---|---|---|
 | Code | a JSON expression over the report's data, instantly | "the claimed total equals the sum of the lines" |
-| Code + classifier | the same, plus a yes/no question about free text | "a meal line mentions alcohol" |
+| Code + classifier | the same, plus a yes/no question about free text, answered by a local ML model | "a meal line mentions alcohol" |
 | LLM judgement | Claude reading the report, in batches | "the notes mention a personal weekend without excluding it" |
 
 Most rules never touch the model. The ones that do return a structured verdict per rule: a reason, a page, a verbatim evidence quote and any figure they were asked to read. Code can then overrule that verdict from the figure. The agent is advisory: it flags what a person should look at, and never passes or fails a report.
 
-It works for any kind of report. Rules are Markdown files in packs, and a report is JSON with data, written sections and attachments. The demo ships two unrelated packs, **expense claims** and **workplace incident reports**, with four made-up sample reports.
+It works for any kind of report. Rules are Markdown files in packs, and a report is JSON with data, written sections and attachments. Attachments can be real files: scanned documents and PDFs are read with Tesseract OCR, and site photos have their date stamps read, so the checks and the model see what the files actually say. The demo ships three unrelated packs, **expense claims**, **workplace incident reports** and **property valuations**, with six made-up sample reports. The valuation sample VAL-3001 is built to fail every check, so each kind of rule fires.
 
 | Part | Stack |
 |---|---|
@@ -26,17 +26,31 @@ It works for any kind of report. Rules are Markdown files in packs, and a report
 |---|---|
 | ![Clicking a finding scrolls to its page and highlights the quote](docs/screenshot-evidence.png) | ![The rules browser with a value-checked LLM rule expanded](docs/screenshot-rules.png) |
 
+| Scans and photos read by OCR |
+|---|
+| ![The attachments panel: a scanned title search read by OCR, a half-scanned PDF, and site photos with their date stamps, one in red because it isn't the inspection date](docs/screenshot-attachments.png) |
+
 ## What it does
 
 - **Answers fast:** code and classifier rules are decided as soon as you press Analyse, before any model call. LLM cards then arrive batch by batch.
 - **Shows its working:** every card says who decided it (code, classifier, LLM or LLM + code check), the classifier's probability, and the figures the model read.
 - **Points at the evidence:** clicking a card scrolls the report to its page and highlights the quoted sentence.
+- **Reads scans and photos:** upload a PDF, a scan or a photo to a report. A PDF's text layer is used where it has one; scanned pages and images are read with Tesseract OCR. The text becomes the attachment the rules and the model read, and each photo's burned-in date stamp is read and checked against the inspection date. The original stays viewable next to what was read from it.
+- **Uses a real text classifier:** yes/no questions about free text are answered by a zero-shot NLI model ([DeBERTa-v3 base](https://huggingface.co/cross-encoder/nli-deberta-v3-base), quantized ONNX, on the CPU, about 20 ms a question) that scores whether the text entails a statement. No key or network is needed once it's downloaded. A phrase matcher is the fallback.
 - **Never drops a rule silently:** a rule that needs an attachment the report lacks is listed under "Checks that could not run", with the reason. So is a rule the model skips twice.
 - **Learns from reviewers:** each run is saved. Reviewers mark findings as useful, fixed or wrong, and the Runs page exports every finding and mark as CSV.
+- **Lets you add rules:** write a new rule on the Rules page, try it on a report before saving, and it's used from the next Analyse. It's saved as the same Markdown file as the bundled rules.
 - **Lets you try fixes:** edit a report's JSON (or copy it to a new one), analyse again and watch the finding clear. Identical requests come back from a cache at no cost.
 - **Runs without a key:** with no API key, each LLM rule's rough offline approximation stands in for the model, so the whole pipeline runs locally. Set `PREQA_MODEL` to use Claude.
 
-[`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) explains the pipeline, the rule format and the design choices.
+## Documentation
+
+| Document | Read it to |
+|---|---|
+| [`docs/LIFECYCLE.md`](docs/LIFECYCLE.md) | follow one valuation report through every step: rule selection, code and classifier checks, LLM batches, the exact prompt, value checks, the cache, saved runs, reviewer marks, and the lifecycle of a rule |
+| [`docs/SETUP-FROM-SCRATCH.md`](docs/SETUP-FROM-SCRATCH.md) | see how the project was built stage by stage, run it, switch on Claude, and add your own kind of report |
+| [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) | understand why it's designed this way |
+| [`backend/app/rules/README.md`](backend/app/rules/README.md) | write rules: the format, the three buckets and every operator |
 
 ## Repository layout
 
@@ -45,7 +59,7 @@ backend/                FastAPI service, evaluation engine, LLM judge and CLI
 backend/app/rules/      Rule packs: one Markdown file per rule (see its README)
 backend/app/samples/    Sample reports (synthetic)
 frontend/               Next.js app
-docs/                   Architecture notes and screenshots
+docs/                   Lifecycle walkthrough, setup guide, architecture notes and screenshots
 ```
 
 ## Quick start (Docker only)
@@ -81,7 +95,10 @@ Needs Python 3.12 and Node.js 22.12 or newer. Run `make help` to see every task.
 ```bash
 make api-setup && make api      # API on :8200
 make web-setup && make web      # web on :3200 (another terminal)
+make classifier-model           # optional: the NLI model for classifier rules (~250 MB); phrases are used without it
 ```
+
+For OCR outside Docker, install Tesseract (`sudo apt install tesseract-ocr` or `brew install tesseract`). Without it, PDF text layers still work, the samples fall back to their typed transcripts, and the photo-date check is listed as "could not run". The Docker image has both Tesseract and the model.
 
 | Task | Command |
 |---|---|
@@ -118,7 +135,7 @@ A report is JSON:
 
 Rules are Markdown files, one per check, with frontmatter for code and a body in plain words. Write them in a folder per pack and point `RULES_DIR` at it. [`backend/app/rules/README.md`](backend/app/rules/README.md) covers the format, the three buckets and every operator. A malformed rule file stops the service from starting and names the file.
 
-Load reports through the web app (**New report from this one**), `PUT /reports/{id}`, `POST /review/inline` or the CLI.
+Load reports through the web app (**New report from this one**), `PUT /reports/{id}`, `POST /review/inline` or the CLI. Attach files in the web app's **Attachments and photos** panel or with `POST /reports/{id}/files`; a sample can also list them in `files`, as VAL-3001 does.
 
 ## API
 
@@ -129,5 +146,6 @@ Load reports through the web app (**New report from this one**), `PUT /reports/{
 | `POST /evaluations` | Judge one batch of LLM rules (cached). |
 | `POST /review` / `POST /review/inline` | All of the above in one call, for a stored report or one in the body. |
 | `GET /reports`, `GET/PUT/DELETE /reports/{id}` | List, read, edit or upload, and reset reports. |
+| `GET/POST /reports/{id}/files`, `GET /reports/{id}/files/{file}/content`, `DELETE /reports/{id}/files/{file}` | A report's documents and photos with the text and date stamps read from them; upload (multipart: `file`, `kind`, `attachment` or `caption`); the original; remove. |
 | `GET /rules`, `GET /rules/{id}` | The loaded rules. |
 | `POST /runs`, `GET /runs`, `POST /runs/{id}/feedback`, `GET /runs/export.csv` | Saved runs, reviewer marks and the CSV export. |

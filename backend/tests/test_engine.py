@@ -97,3 +97,19 @@ def test_evidence_without_a_page_is_located(samples):
     judgement = Judgement(rule_id="INC-011", reason="blame", flagged=True,
                           evidence="The picker was careless and not paying attention")  # fmt: skip
     assert engine.to_finding(rule, report, judgement).page == 1
+
+
+def test_the_cache_key_changes_when_the_findings_format_does(samples, monkeypatch):
+    rules = [r for r in RULES if r.id == "EXP-009"]
+    before = engine.request_key(samples["EXP-1001"], rules, "offline")
+    monkeypatch.setattr(engine, "FINDINGS_VERSION", engine.FINDINGS_VERSION + 1)
+    assert engine.request_key(samples["EXP-1001"], rules, "offline") != before
+
+
+def test_a_flagged_list_rule_names_the_items_that_tripped_it(samples):
+    from app.rules import load_rules
+
+    rule = next(r for r in load_rules() if r.id == "VAL-003")
+    (finding,) = engine.quick_checks(samples["VAL-3001"], [rule])
+    assert finding.status == "flagged"
+    assert finding.evidence == "31 Banksia Street, Riverbend: sale_date 2024-10-19"

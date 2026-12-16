@@ -39,10 +39,39 @@ Prefer the cheapest bucket that can decide the rule. An `llm` rule may add:
 ## Expressions
 
 Paths start with `$.` (the report: `$.fields.…`, `$.sections.<id>`, `$.attachments.<name>`,
-`$.type`, `$.tags`) or `@.` (the current item inside `any`/`all`). Operators are one-key objects:
+`$.photos`, `$.type`, `$.tags`) or `@.` (the current item inside `any`/`all`). Operators are one-key objects:
 
 `and` `or` `not` · `present` `absent` · `eq` `ne` `gt` `gte` `lt` `lte` `in` ·
 `add` `sub` `mul` `abs` · `len` `sum` `min` `max` · `days_between` · `any` `all` ·
 `contains_any` `regex` · `ask`
 
 `app/expr.py` documents each one.
+
+An `ask` takes `text` (a path), `question` (shown on the card), `statement` (the claim the ML
+classifier tests the text against: write it as what the text would say if the answer were yes)
+and `phrases` (the fallback matcher's evidence). A rule flagged through `any` names the items that
+tripped it on its card.
+
+`requires` lists attachment names, or `photos` for a rule that reads photo date stamps (it runs
+once a stamp has been read by OCR).
+
+## Adding rules from the web app
+
+The Rules page has a **New rule** button. The form has the same fields as the frontmatter above,
+a starting template for each bucket, and **Try it**, which runs the draft against one report and
+shows the card it would produce, without saving anything.
+
+**Save rule** validates the rule exactly as a file is validated at start-up. A rule that fails is
+refused with the reason and nothing is written. A rule that passes is written as a Markdown file to
+`CUSTOM_RULES_DIR/<pack>/<ID>-<slug>.md` (`backend/data/rules` by default; in Docker it sits in the
+data volume) and is used from the next Analyse. Rules you add are marked *yours* and can be edited
+or deleted. Bundled rules are read-only, but **Copy to a new rule** starts a form from any of them.
+
+The API behind it:
+
+| Method and path | What it does |
+|---|---|
+| `POST /rules` | create a rule (409 if the id is taken, 422 with the reason if invalid) |
+| `POST /rules/try` | run a draft against one report; saves nothing |
+| `PUT /rules/{id}` | change one of your rules (403 for a bundled rule) |
+| `DELETE /rules/{id}` | delete one of your rules |

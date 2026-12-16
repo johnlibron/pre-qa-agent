@@ -16,6 +16,10 @@ def settings(tmp_path):
         web_origins="http://localhost:3200",
         preqa_model="offline",
         offline_delay_seconds=0,
+        custom_rules_dir=tmp_path / "rules",
+        classifier="phrases",
+        files_dir=tmp_path / "files",
+        warm_files=False,
     )
 
 

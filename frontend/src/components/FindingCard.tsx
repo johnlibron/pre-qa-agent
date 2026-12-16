@@ -1,7 +1,7 @@
 "use client";
 
 import type { Finding, Mark } from "@/lib/api";
-import { BUCKET_LABEL, DECIDED_BY } from "@/lib/format";
+import { BUCKET_LABEL, classifierLabel, DECIDED_BY, isOffline } from "@/lib/format";
 import { Badge, BUCKET_TONE } from "./Badge";
 
 const MARKS: { mark: Mark; label: string }[] = [
@@ -36,7 +36,11 @@ export function FindingCard({ finding, onSelect, mark, onMark }: Props) {
         <div className="mb-1 flex flex-wrap items-center gap-1.5 text-xs text-slate-500">
           <span className="font-mono">{finding.rule_id}</span>
           {finding.page && <span>· p.{finding.page}</span>}
-          <Badge tone={BUCKET_TONE[finding.bucket]}>{BUCKET_LABEL[finding.bucket]}</Badge>
+          {isOffline(finding.decided_by) ? (
+            <Badge tone="slate">LLM rule · offline</Badge>
+          ) : (
+            <Badge tone={BUCKET_TONE[finding.bucket]}>{BUCKET_LABEL[finding.bucket]}</Badge>
+          )}
         </div>
         <p className="font-medium text-slate-900">{finding.message}</p>
         {finding.reason && finding.reason !== finding.message && (
@@ -60,7 +64,8 @@ export function FindingCard({ finding, onSelect, mark, onMark }: Props) {
             ))}
             {finding.classifier.map((a, i) => (
               <li key={i}>
-                Classifier: “{a.question}” → {a.probability >= 0.5 ? "yes" : "no"} ({Math.round(a.probability * 100)}%)
+                {`Classifier (${classifierLabel(a.engine)}): “${a.question}” → ${a.probability >= 0.5 ? "yes" : "no"} (${Math.round(a.probability * 100)}%)`}
+                {a.matched.length > 0 && `, matched ${a.matched.join(", ")}`}
               </li>
             ))}
           </ul>

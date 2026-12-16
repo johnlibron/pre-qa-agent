@@ -13,6 +13,7 @@ when:
         - ask:
             text: "@.description"
             question: Does the description mention alcohol?
+            statement: The description mentions alcohol, such as wine, beer or spirits.
             phrases: [wine, beer, bar tab, alcohol, spirits, cocktail, whisky]
 wording: A line appears to include alcohol, which can't be claimed.
 ---

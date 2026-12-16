@@ -18,9 +18,16 @@ export const FindingSchema = z.object({
   page: z.number().nullable(),
   evidence: z.string(),
   values: z.array(z.object({ label: z.string(), value: z.string() })),
-  decided_by: z.enum(["code", "classifier", "model", "model+code"]).nullable(),
+  decided_by: z.enum(["code", "classifier", "model", "model+code", "offline", "offline+code"]).nullable(),
   verdict: z.enum(["manual_review", "no_concern"]).nullable(),
-  classifier: z.array(z.object({ question: z.string(), probability: z.number(), matched: z.array(z.string()) })),
+  classifier: z.array(
+    z.object({
+      question: z.string(),
+      probability: z.number(),
+      matched: z.array(z.string()),
+      engine: z.string().default("phrases"),
+    }),
+  ),
 });
 export type Finding = z.infer<typeof FindingSchema>;
 
@@ -45,14 +52,48 @@ export const ReportSchema = z.object({
   fields: z.record(z.string(), z.unknown()),
   sections: z.array(z.object({ id: z.string(), title: z.string(), body: z.string() })),
   attachments: z.record(z.string(), z.string()),
+  photos: z
+    .array(
+      z.object({
+        id: z.string(),
+        caption: z.string(),
+        date_stamp: z.string().nullable(),
+        stamp_text: z.string(),
+      }),
+    )
+    .default([]),
+  files: z
+    .array(z.object({ path: z.string(), attachment: z.string().nullable(), photo: z.string().nullable() }))
+    .default([]),
 });
 export type Report = z.infer<typeof ReportSchema>;
+
+export const FileInfoSchema = z.object({
+  id: z.string(),
+  report_id: z.string(),
+  source: z.enum(["sample", "uploaded"]),
+  kind: z.enum(["document", "photo"]),
+  attachment: z.string().nullable(),
+  caption: z.string(),
+  filename: z.string(),
+  content_type: z.string(),
+  size: z.number(),
+  method: z.string(),
+  pages: z.number(),
+  ocr_pages: z.number(),
+  text: z.string(),
+  date_stamp: z.string().nullable(),
+  stamp_text: z.string(),
+  notes: z.array(z.string()),
+});
+export type FileInfo = z.infer<typeof FileInfoSchema>;
 
 export const ReportDetailSchema = z.object({
   report: ReportSchema,
   source: Source,
   pages: z.array(z.object({ number: z.number(), id: z.string(), title: z.string(), body: z.string() })),
   inputs: z.array(z.string()),
+  files: z.array(FileInfoSchema).default([]),
 });
 export type ReportDetail = z.infer<typeof ReportDetailSchema>;
 
@@ -71,11 +112,41 @@ export const RuleSchema = z.object({
   when: z.unknown(),
   value_check: z.object({ label: z.string(), path: z.string(), tolerance: z.number() }).nullable(),
   has_offline: z.boolean(),
+  offline: z.record(z.string(), z.unknown()).nullable(),
   body: z.string(),
   file: z.string(),
   prose_hash: z.string(),
+  source: z.enum(["bundled", "custom"]),
+  markdown: z.string(),
 });
 export type Rule = z.infer<typeof RuleSchema>;
+
+export type RuleDraft = {
+  id: string;
+  title: string;
+  bucket: z.infer<typeof Bucket>;
+  severity: z.infer<typeof Severity>;
+  pack: string;
+  section: string | null;
+  applies_to: string[];
+  tags: string[] | null;
+  requires: string[];
+  disabled: boolean;
+  when: unknown;
+  value_check: { label: string; path: string; tolerance: number } | null;
+  offline: Record<string, unknown> | null;
+  wording: string;
+  body: string;
+};
+
+export const RuleTrialSchema = z.object({
+  report_id: z.string(),
+  applies: z.boolean(),
+  finding: FindingSchema.nullable(),
+  model: z.string(),
+  cost_usd: z.number(),
+});
+export type RuleTrial = z.infer<typeof RuleTrialSchema>;
 
 export const InfoSchema = z.object({
   model: z.string(),
@@ -85,6 +156,8 @@ export const InfoSchema = z.object({
   packs: z.array(z.string()),
   report_types: z.array(z.string()),
   batch_max_rules: z.number(),
+  classifier: z.string().default("phrases"),
+  ocr: z.string().nullable().default(null),
 });
 export type Info = z.infer<typeof InfoSchema>;
 
@@ -139,6 +212,8 @@ export const RunSchema = z.object({
 });
 export type Run = z.infer<typeof RunSchema>;
 
+export type FileUpload = { file: File; kind: "document" | "photo"; attachment: string; caption: string };
+
 export class ApiError extends Error {
   constructor(
     message: string,
@@ -150,10 +225,11 @@ export class ApiError extends Error {
 
 async function request<T>(path: string, schema: z.ZodType<T>, init?: RequestInit): Promise<T> {
   let response: Response;
+  const json = !(init?.body instanceof FormData);
   try {
     response = await fetch(`${API_URL}${path}`, {
       ...init,
-      headers: { "Content-Type": "application/json", ...init?.headers },
+      headers: { ...(json ? { "Content-Type": "application/json" } : {}), ...init?.headers },
     });
   } catch {
     throw new ApiError(`The Pre-QA API isn't reachable at ${API_URL}.`, 0);
@@ -185,7 +261,27 @@ export const api = {
       body: JSON.stringify(report),
     }),
   resetReport: (id: string) => request(`/reports/${encodeURIComponent(id)}`, z.undefined(), { method: "DELETE" }),
+  uploadFile: (reportId: string, upload: FileUpload) => {
+    const form = new FormData();
+    form.append("file", upload.file);
+    form.append("kind", upload.kind);
+    if (upload.kind === "document") form.append("attachment", upload.attachment);
+    form.append("caption", upload.caption);
+    return request(`/reports/${encodeURIComponent(reportId)}/files`, FileInfoSchema, { method: "POST", body: form });
+  },
+  deleteFile: (reportId: string, fileId: string) =>
+    request(`/reports/${encodeURIComponent(reportId)}/files/${encodeURIComponent(fileId)}`, z.undefined(), {
+      method: "DELETE",
+    }),
+  fileUrl: (reportId: string, fileId: string) =>
+    `${API_URL}/reports/${encodeURIComponent(reportId)}/files/${encodeURIComponent(fileId)}/content`,
   rules: () => request("/rules", z.array(RuleSchema)),
+  createRule: (draft: RuleDraft) => request("/rules", RuleSchema, post(draft)),
+  updateRule: (id: string, draft: RuleDraft) =>
+    request(`/rules/${encodeURIComponent(id)}`, RuleSchema, { method: "PUT", body: JSON.stringify(draft) }),
+  deleteRule: (id: string) => request(`/rules/${encodeURIComponent(id)}`, z.undefined(), { method: "DELETE" }),
+  tryRule: (draft: RuleDraft, reportId: string) =>
+    request("/rules/try", RuleTrialSchema, post({ rule: draft, report_id: reportId })),
   quick: (reportId: string) => request("/evaluations/quick", QuickSchema, post({ report_id: reportId })),
   plan: (reportId: string) => request("/evaluations/plan", PlanSchema, post({ report_id: reportId })),
   evaluate: (reportId: string, ruleIds: string[]) =>

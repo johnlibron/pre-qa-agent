@@ -12,6 +12,7 @@ when:
         ask:
           text: $.sections.immediate_response
           question: Does the response describe first aid or medical treatment?
+          statement: The text describes first aid or medical treatment given to an injured person.
           phrases: [first aid, medical, hospital, doctor, ambulance, treated, clinic, paramedic]
 wording: Someone was injured, but the response doesn't describe any first aid or treatment.
 ---

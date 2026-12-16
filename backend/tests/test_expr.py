@@ -44,7 +44,7 @@ def test_operators(expression, expected):
 def test_ask_uses_the_classifier_per_item():
     calls = []
 
-    def asker(text, question, phrases):
+    def asker(text, spec):
         calls.append(text)
         return 0.9 if "wine" in text else 0.1
 

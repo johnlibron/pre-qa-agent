@@ -1,4 +1,4 @@
-import type { Api, Finding, Run } from "./api";
+import type { Api, Finding, Gate, Run } from "./api";
 
 export type Phase = "idle" | "quick" | "judging" | "saving" | "done" | "error";
 
@@ -44,6 +44,16 @@ export function sortFindings(findings: Finding[]): Finding[] {
       SEVERITY_ORDER[a.severity] - SEVERITY_ORDER[b.severity] ||
       a.rule_id.localeCompare(b.rule_id),
   );
+}
+
+/** A group's count; once anything is overridden, how many still block, how many are overridden, and the rest. */
+export function countLabel(findings: Finding[], blockers: Gate["blockers"]): string {
+  const blocking = findings.map((f) => blockers.find((b) => b.rule_id === f.rule_id)).filter((b) => b !== undefined);
+  const overridden = blocking.filter((b) => b.override).length;
+  if (!overridden) return String(findings.length);
+  const open = blocking.length - overridden;
+  const rest = findings.length - blocking.length;
+  return `${open} open, ${overridden} overridden${rest ? `, ${rest} not blocking` : ""}`;
 }
 
 export function groupFindings(findings: Finding[]) {

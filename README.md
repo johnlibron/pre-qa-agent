@@ -83,14 +83,14 @@ Open a report and press **Analyse**. Stop with `make down`, or `make reset` to a
 | `PREQA_MODEL` | Cost | Notes |
 |---|---|---|
 | `offline` (default) | free | not a model: each LLM rule's rough approximation in code |
-| `gemini:gemini-3.8-flash` (any Gemini model) | free tier, rate limited | needs `GEMINI_API_KEY` from Google AI Studio. Google may use free-tier prompts, so made-up reports only |
+| `gemini:gemini-3.5-flash-lite` (any Gemini model) | free tier, rate limited | needs `GEMINI_API_KEY` from Google AI Studio. Google may use free-tier prompts, so made-up reports only |
 | `ollama:qwen2.5:7b` (any Ollama model) | free | an open model on your machine; `make ollama` runs it in Docker. Private, but slow on a CPU (about 2½ minutes a batch here) and a weaker reader |
 | `claude-opus-5-5`, `claude-sonnet-5-5`, `claude-haiku-5-5` | per token | needs `ANTHROPIC_API_KEY` |
 
 For Gemini's free tier, create a key in Google AI Studio and put it in `.env`:
 
 ```bash
-PREQA_MODEL=gemini:gemini-3.8-flash
+PREQA_MODEL=gemini:gemini-3.5-flash-lite
 GEMINI_API_KEY=...
 ```
 

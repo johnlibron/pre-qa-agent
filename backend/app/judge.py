@@ -345,7 +345,7 @@ class GeminiJudge(ModelJudge):
         if response.status_code == 503:
             busy = f"Gemini's {self.model} is busy and still was after two retries."
             raise JudgeUnavailable(
-                f"{busy} Try again later, or set PREQA_MODEL to another model, e.g. gemini:gemini-3.5-flash."
+                f"{busy} Try again later, or set PREQA_MODEL to another model, e.g. gemini:gemini-3.5-flash-lite."
             )
         quota = _gemini_quota(response) if response.status_code == 429 else {"per_day": False}
         if quota["per_day"]:

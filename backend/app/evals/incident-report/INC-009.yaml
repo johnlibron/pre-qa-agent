@@ -1,0 +1,10 @@
+rule: INC-009
+cases:
+  - name: the actions fix the leaking seal
+    base: INC-2002
+    expect: passed
+  - name: the actions only remind people
+    base: INC-2002
+    set:
+      sections.corrective_actions: "Remind all staff to watch where they walk in the kitchen."
+    expect: flagged

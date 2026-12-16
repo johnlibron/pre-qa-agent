@@ -10,7 +10,7 @@ WEB_PORT ?= 3200
 VENV := backend/.venv
 OLLAMA_MODEL ?= qwen2.5:7b
 
-.PHONY: help up ollama logs down reset api-setup classifier-model api api-test api-lint review web-setup web web-test web-lint web-ci e2e
+.PHONY: help up ollama evals logs down reset api-setup classifier-model api api-test api-lint review web-setup web web-test web-lint web-ci e2e
 
 help: ## List available tasks
 	@grep -hE '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-10s\033[0m %s\n", $$1, $$2}'
@@ -26,6 +26,9 @@ ollama: ## Start the local Ollama judge in Docker and pull OLLAMA_MODEL (default
 	docker compose --profile ollama up -d --wait ollama
 	docker compose exec ollama ollama pull $(OLLAMA_MODEL)
 	@echo "Set PREQA_MODEL=ollama:$(OLLAMA_MODEL) and COMPOSE_PROFILES=ollama in .env, then: make up"
+
+evals: ## Model rule tests for the LLM rules: make evals JUDGE=ollama:qwen2.5:7b RUNS=3 (default: PREQA_MODEL)
+	cd backend && .venv/bin/python -m app.evals $(if $(JUDGE),--judge $(JUDGE)) --runs $(or $(RUNS),3)
 
 down: ## Stop the containers
 	docker compose down

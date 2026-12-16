@@ -1,0 +1,16 @@
+rule: INC-008
+cases:
+  - name: a bruise rated Low
+    base: INC-2002
+    expect: passed
+  - name: a fracture and an ambulance rated Low
+    base: INC-2002
+    set:
+      sections.what_happened: "At about 12:40 on 3 November an employee slipped on water pooled in front of the dishwasher in the level 2 kitchen, fractured her wrist and was taken to hospital by ambulance."
+    expect: flagged
+  - name: the same fracture rated High
+    base: INC-2002
+    set:
+      fields.severity: High
+      sections.what_happened: "At about 12:40 on 3 November an employee slipped on water pooled in front of the dishwasher in the level 2 kitchen, fractured her wrist and was taken to hospital by ambulance."
+    expect: passed

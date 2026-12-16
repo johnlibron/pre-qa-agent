@@ -34,6 +34,8 @@ jobs:
         run: python -m app.download_model
       - run: ruff check . && ruff format --check .
       - run: pytest -rs
+      - name: Model rule tests, offline stand-in against its baseline
+        run: python -m app.evals --judge offline --quiet
 
   web:
     name: Web

@@ -1,0 +1,10 @@
+rule: EXP-012
+cases:
+  - name: who, where, when and why
+    base: EXP-1001
+    expect: passed
+  - name: a one-line summary
+    base: EXP-1001
+    set:
+      sections.summary: "Conference trip."
+    expect: flagged

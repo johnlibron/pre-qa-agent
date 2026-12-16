@@ -1,0 +1,15 @@
+rule: EXP-009
+cases:
+  - name: a business-only trip
+    base: EXP-1001
+    expect: passed
+  - name: a partner and a weekend, with nothing excluded
+    base: EXP-1001
+    set:
+      sections.expense_notes: "All bookings were made through the travel portal at policy rates. My partner joined me and I extended my stay over the weekend."
+    expect: flagged
+  - name: the weekend was paid personally
+    base: EXP-1001
+    set:
+      sections.expense_notes: "All bookings were made through the travel portal at policy rates. My partner joined me and I extended my stay over the weekend; the two extra nights and my partner's costs were paid personally and are not in this claim."
+    expect: passed

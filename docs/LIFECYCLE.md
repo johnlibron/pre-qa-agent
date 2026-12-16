@@ -26,6 +26,7 @@ This document follows one report, **VAL-3001**, a property valuation that fails 
 16. [Step 9, the reviewer](#16-step-9-the-reviewer)
 17. [Fix and check again](#17-fix-and-check-again)
 18. [The lifecycle of a rule](#18-the-lifecycle-of-a-rule)
+    - [Model rule tests](#model-rule-tests)
 19. [Offline stand-in, a local model, Gemini or Claude](#19-offline-stand-in-a-local-model-gemini-or-claude)
 20. [Cost and time](#20-cost-and-time)
 21. [Everything VAL-3001 trips, in one table](#21-everything-val-3001-trips-in-one-table)
@@ -633,6 +634,32 @@ curl -s -X DELETE localhost:8200/rules/ACME-001
 
 A saved rule is an ordinary rule file. Commit the folder to version control and point `RULES_DIR` at it, and it becomes a bundled pack.
 
+### Model rule tests
+
+An LLM rule is a prompt, and a prompt can get worse when its wording or the model changes. Each enabled LLM rule has cases in `backend/app/evals/<pack>/<ID>.yaml`: a sample report, the changes that make it a case, and whether the rule should flag it.
+
+```yaml
+rule: EXP-011
+cases:
+  - name: the receipts add up to the claim
+    base: EXP-1001
+    expect: passed
+  - name: the claim is $100 more than the receipts
+    base: EXP-1001
+    set:
+      fields.total_claimed: 1586.4
+    expect: flagged
+```
+
+`set` takes `fields.<path>`, `sections.<id>`, `attachments.<name>`, `tags`, `type` and `title`. Every enabled LLM rule needs at least one case it should flag and one it should pass; a test enforces it.
+
+```bash
+make evals JUDGE=gemini:gemini-3.5-flash-lite RUNS=3     # each case three times
+cd backend && .venv/bin/python -m app.evals --judge offline --update-baseline
+```
+
+The runner calls the judge directly, without the result cache, and prints each rule's pass rate with the cases it got wrong. A model judge fails a rule under 80%, or more than 10 points under the rule's baseline for that judge in `app/evals/baseline.json`. The offline stand-in is only an approximation, so it's held to its own baseline and nothing else; CI runs it on every pull request and every push to main, so a rule change that breaks an offline approximation fails the build. `--update-baseline` records the current rates once you're happy with them. The command exits 1 when any rule fails, or when the judge becomes unavailable part-way (a spent quota, a timeout): it then prints the scores so far and doesn't update the baseline. With `--rules`, `--update-baseline` updates only those rules' baselines.
+
 ## 19. Offline stand-in, a local model, Gemini or Claude
 
 | | Offline stand-in (`offline`) | Local model (`ollama:qwen2.5:7b`) | Gemini (`gemini:gemini-3.5-flash-lite`) | Claude (`claude-opus-5-5`) |
@@ -644,6 +671,7 @@ A saved rule is an ordinary rule file. Commit the folder to version control and 
 | `decided_by` | `offline`, `offline+code` | `model`, `model+code` | `model`, `model+code` | `model`, `model+code` |
 | Speed | instant | 151 s for a batch of three rules on a 12-core CPU with no GPU; seconds with a GPU | seconds per batch | seconds per batch |
 | Cost | $0 | $0: it runs on your machine, and nothing leaves it | $0 on the free tier (rate limited; Google may use the prompts) | per token (section 20) |
+| Model rule tests (38 cases, one run each) | its own baseline | 7 of 15 rules pass, 29 min | 14 of 15 rules pass (37 of 38 cases), 4.6 min, `gemini-3.5-flash-lite` | not measured |
 | The answer is held to the schema by | – | Ollama's `format` | `responseJsonSchema` | structured output |
 
 The stand-in exists so the whole pipeline (batches, retries, value checks, caching, saving, marks) runs on any machine and in CI without a key. **It isn't a model.** VAL-010's offline approximation looks for words like *crack* and *damp* near *"no significant risks"*. Claude reads the report and would also notice a defect described in other words. The header shows which judge is active, and the How it works page warns when no model is configured.

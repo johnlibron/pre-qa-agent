@@ -1,0 +1,18 @@
+rule: VAL-011
+cases:
+  - name: the strata report records a special levy the risks ignore
+    base: VAL-3002
+    set:
+      attachments.strata_report: "Strata report for the building, prepared 10 November 2026. A special levy of $12,000 per lot was raised in October 2026 for roof repairs, payable in two instalments in 2027."
+    expect: flagged
+  - name: the strata report is clean
+    base: VAL-3002
+    set:
+      attachments.strata_report: "Strata report for the building, prepared 10 November 2026. Administrative and capital works funds are in credit. No special levies have been raised, no major works are planned and there are no disputes."
+    expect: passed
+  - name: the levy is in the strata report and addressed in the risks
+    base: VAL-3002
+    set:
+      attachments.strata_report: "Strata report for the building, prepared 10 November 2026. A special levy of $12,000 per lot was raised in October 2026 for roof repairs, payable in two instalments in 2027."
+      sections.risks: "The strata report records a special levy of $12,000 per lot for roof repairs, payable in 2027. The buyer should allow for it; it does not change our value."
+    expect: passed

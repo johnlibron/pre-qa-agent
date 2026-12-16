@@ -1,0 +1,17 @@
+rule: VAL-010
+cases:
+  - name: no defects were seen
+    base: VAL-3002
+    expect: passed
+  - name: a crack and damp are seen but the risks don't mention them
+    base: VAL-3002
+    set:
+      sections.property_details: "Second-floor two-bedroom apartment of 78 square metres in a 2009 building. A diagonal crack runs above the bathroom door and there is damp staining under the kitchen window."
+      sections.risks: "No significant risks identified."
+    expect: flagged
+  - name: the crack and damp are carried into the risks
+    base: VAL-3002
+    set:
+      sections.property_details: "Second-floor two-bedroom apartment of 78 square metres in a 2009 building. A diagonal crack runs above the bathroom door and there is damp staining under the kitchen window."
+      sections.risks: "The diagonal crack above the bathroom door and the damp under the kitchen window should be assessed by a building inspector before lending."
+    expect: passed

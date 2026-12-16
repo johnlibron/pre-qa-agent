@@ -371,6 +371,12 @@ class PreQaService:
         """Code and text rules, plus every rule that can't run. No model call."""
         return self._quick(self.prepared(report))
 
+    def quick_checked(self, report: Report) -> tuple[list[engine.Finding], gate.Checked]:
+        """The quick findings and what they were worked out from, read from the report once."""
+        prepared = self.prepared(report)
+        checked = gate.checked(prepared, self.rules)
+        return self._quick(prepared), checked
+
     def plan(self, report: Report) -> Plan:
         return self._plan(self.prepared(report))
 

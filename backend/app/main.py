@@ -508,9 +508,8 @@ def create_app(config: Settings = settings, judge: JudgementModel | None = None)
     def quick(body: ReportRef) -> QuickResult:
         """Decide every code and text rule, and list the rules that can't run. No model call."""
         report = report_or_404(body.report_id)
-        return QuickResult(
-            report_id=report.id, findings=sort_findings(service.quick(report)), checked=service.checked(report)
-        )
+        findings, checked = service.quick_checked(report)
+        return QuickResult(report_id=report.id, findings=sort_findings(findings), checked=checked)
 
     @app.post("/evaluations/plan", tags=["evaluation"])
     def plan(body: ReportRef) -> Plan:

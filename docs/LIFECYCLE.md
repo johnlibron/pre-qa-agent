@@ -608,8 +608,8 @@ The quick checks return `checked`: hashes of the report as the checks read it (t
 The API checks these itself, so a page left open on an old run can't get around them:
 
 * `POST /runs/{id}/overrides` takes only a finding that blocks this run (422 otherwise), once per finding (409), with a long enough reason (422).
-* `POST /runs/{id}/release` refuses (409) while any blocking finding is open, when a newer run of the report exists, or when the report, its files or its rules changed since the run's `checked`. Any edit, undoing edits, an upload or a deleted file makes the run stale.
-* A released or stale run takes no more overrides, withdrawals or releases (409). Two requests racing for the same write get one 201 and one 409.
+* `POST /runs/{id}/release` refuses (409) while any blocking finding is open, when a newer run of the report exists, or when the report, its files or its rules changed since the run's `checked`. A run is stale while the report, its files or its rules differ from what it checked: an edit, an upload or a deleted file makes it stale, and undoing that change makes it current again.
+* A released or stale run takes no more overrides, withdrawals or releases (409). Two requests racing to override the same finding or to release the same run get one 201 and one 409.
 * Names are trimmed first, so a blank name is refused (422).
 
 What the gate doesn't do: the findings of a run come from the browser, and the app has no sign-in. The gate keeps honest reviewers from releasing on an old or incomplete picture; it isn't a control against someone posting made-up findings to the API.

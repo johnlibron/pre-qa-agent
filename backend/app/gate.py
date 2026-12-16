@@ -15,7 +15,7 @@ import hashlib
 import json
 from typing import Literal
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from app.reports import Report
 from app.rules import Rule
@@ -26,8 +26,8 @@ GateState = Literal["blocked", "ready", "released", "stale"]
 class Checked(BaseModel):
     """Hashes of what a run's findings were worked out from."""
 
-    report: str
-    rules: str
+    report: str = Field(pattern=r"^[0-9a-f]{64}$")
+    rules: str = Field(pattern=r"^[0-9a-f]{64}$")
 
 
 def _digest(value: object) -> str:

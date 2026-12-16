@@ -175,3 +175,28 @@ def test_a_write_that_loses_a_race_answers_409_not_500(client, settings):
     with pytest.raises(fastapi.HTTPException) as refused:
         clash()
     assert refused.value.status_code == 409
+
+
+def test_a_file_added_during_the_quick_checks_leaves_the_run_stale(client):
+    service = client.app.state.service
+    real = service._quick
+
+    def upload_meanwhile(prepared):
+        found = real(prepared)
+        client.post("/reports/EXP-1001/files", files={"file": ("late.txt", b"Late note.", "text/plain")},
+                    data={"kind": "document", "attachment": "insurance"})  # fmt: skip
+        return found
+
+    service._quick = upload_meanwhile
+    quick = client.post("/evaluations/quick", json={"report_id": "EXP-1001"}).json()
+    service._quick = real
+    run = client.post("/runs", json={"report_id": "EXP-1001", "model": "offline", "findings": quick["findings"],
+                                     "checked": quick["checked"]}).json()  # fmt: skip
+    assert client.get(f"/runs/{run['id']}/gate").json()["state"] == "stale"
+
+
+def test_checked_must_be_two_hashes(client):
+    review = client.post("/review", json={"report_id": "EXP-1001"}).json()
+    bad = client.post("/runs", json={"report_id": "EXP-1001", "model": "offline", "findings": review["findings"],
+                                     "checked": {"report": "x" * 5000, "rules": ""}})  # fmt: skip
+    assert bad.status_code == 422

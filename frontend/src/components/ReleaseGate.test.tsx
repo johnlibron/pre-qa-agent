@@ -134,4 +134,8 @@ test("an overridden finding is greyed out with an Overridden badge", () => {
   expect(screen.getByText("Overridden")).toBeInTheDocument();
   expect(screen.getByTestId("finding-EXP-001")).toHaveAttribute("data-overridden", "true");
   expect(screen.getByTestId("finding-EXP-001")).toHaveClass("bg-slate-50");
+  rerender(<FindingCard finding={finding({ severity: "critical" })} override={props} />);
+  expect(screen.queryByText("Overridden")).not.toBeInTheDocument();
+  expect(screen.getByTestId("finding-EXP-001")).not.toHaveAttribute("data-overridden");
+  expect(screen.getByTestId("finding-EXP-001")).not.toHaveClass("bg-slate-50");
 });

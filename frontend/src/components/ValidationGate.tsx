@@ -31,7 +31,7 @@ export function ValidationGate({ validation, reviewer, onReviewer, onOverride, b
       </h3>
       <ul className="mt-2 space-y-0.5">
         {validation.problems.map((p) => (
-          <li key={p.path}>
+          <li key={`${p.path}: ${p.message}`}>
             <code className="font-mono text-xs">{p.path}</code> {p.message}
           </li>
         ))}
@@ -58,6 +58,7 @@ export function ValidationGate({ validation, reviewer, onReviewer, onOverride, b
             <label className="flex flex-col gap-1 text-xs font-medium">
               Why analyse it anyway?
               <textarea
+                maxLength={1000}
                 value={reason}
                 onChange={(e) => setReason(e.target.value)}
                 rows={2}

@@ -407,8 +407,8 @@ export const api = {
     request(`/rules/${encodeURIComponent(id)}`, RuleSchema, { method: "PUT", body: JSON.stringify(draft) }),
   deleteRule: (id: string) => request(`/rules/${encodeURIComponent(id)}`, z.undefined(), { method: "DELETE" }),
   compileRule: (req: CompileRequest) => request("/rules/compile", CompiledSchema, post(req)),
-  tryRule: (draft: RuleDraft, reportId: string, model?: string) =>
-    request("/rules/try", RuleTrialSchema, post({ rule: draft, report_id: reportId, model })),
+  tryRule: (draft: RuleDraft, reportId: string) =>
+    request("/rules/try", RuleTrialSchema, post({ rule: draft, report_id: reportId })),
   switches: () => request("/switches", z.array(SwitchSchema)),
   setSwitch: (name: string, body: { on: boolean; report_types: string[] | null; by: string }) =>
     request(`/switches/${encodeURIComponent(name)}`, SwitchSchema, { method: "PUT", body: JSON.stringify(body) }),

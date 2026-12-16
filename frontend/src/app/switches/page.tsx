@@ -14,6 +14,10 @@ type Scope = "off" | "all" | "some";
 export default function SwitchesPage() {
   const switches = useQuery({ queryKey: ["switches"], queryFn: api.switches });
   const info = useQuery({ queryKey: ["info"], queryFn: api.info });
+  const reports = useQuery({ queryKey: ["reports"], queryFn: api.reports });
+  const reportTypes = [
+    ...new Set([...(info.data?.report_types ?? []), ...(reports.data?.map((r) => r.type) ?? [])]),
+  ].sort();
   const [by, setBy] = useState(savedReviewer);
 
   return (
@@ -37,10 +41,10 @@ export default function SwitchesPage() {
           />
         </label>
       </header>
-      {switches.error && <ErrorNote error={switches.error} />}
+      {[switches.error, info.error, reports.error].map((e, i) => e && <ErrorNote key={i} error={e} />)}
       <ul className="space-y-3">
         {switches.data?.map((s) => (
-          <SwitchRow key={`${s.name}-${s.changed_at}`} item={s} by={by} reportTypes={info.data?.report_types ?? []} />
+          <SwitchRow key={`${s.name}-${s.changed_at}`} item={s} by={by} reportTypes={reportTypes} />
         ))}
       </ul>
     </div>

@@ -53,6 +53,10 @@ class Finding(BaseModel):
     classifier: list[ClassifierAnswer] = Field(default_factory=list)
 
 
+def _clip(text: str, limit: int = 500) -> str:
+    return text if len(text) <= limit else text[: limit - 1].rstrip() + "…"
+
+
 def _finding(rule: Rule, report: Report, status: Status, **extra) -> Finding:
     page = extra.pop("page", None) or report.page_of_section(rule.section)
     message = rule.wording if status == "flagged" else rule.title
@@ -116,7 +120,7 @@ def quick_checks(
             continue
         evidence = _matching_items(rule.when, data) if flagged else ""
         answers = [ClassifierAnswer(question=a.question, probability=a.probability, matched=list(a.matched),
-                                    engine=a.engine, passage=a.passage[:500]) for a in asker.answers]  # fmt: skip
+                                    engine=a.engine, passage=_clip(a.passage)) for a in asker.answers]  # fmt: skip
         findings.append(
             _finding(
                 rule,
@@ -189,7 +193,10 @@ def _apply_value_check(
     read = _number(recorded.value)
     if read is None:
         return judgement, False
-    expected = float(expected)
+    try:
+        expected = float(expected)
+    except (TypeError, ValueError):  # the data on file isn't a number (a report analysed past validation)
+        return judgement, False
     if abs(read - expected) <= check.tolerance:
         reason = f"{check.label} as read by {reader} ({read:,.2f}) matches the data on file."
         return judgement.model_copy(update={"flagged": False, "reason": reason}), True

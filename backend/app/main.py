@@ -364,6 +364,13 @@ def _release_out(release: RuleRelease) -> RuleReleaseOut:
     )  # fmt: skip
 
 
+def _cell(value):
+    """A CSV cell a spreadsheet won't run: text starting like a formula gets a leading quote."""
+    if isinstance(value, str) and value[:1] in ("=", "+", "-", "@", "\t", "\r"):
+        return "'" + value
+    return value
+
+
 def _rule_out(rule: Rule, release: str = "live") -> RuleOut:
     return RuleOut(
         release=release,
@@ -490,7 +497,7 @@ def create_app(config: Settings = settings, judge: JudgementModel | None = None)
 
     def model_allowed(report_types: list[str], model: str | None) -> str | None:
         chosen = model is not None and model != service.judge.name
-        if chosen and not any(service.switch_on("model_choice", t) for t in report_types):
+        if chosen and not all(service.switch_on("model_choice", t) for t in report_types):
             raise HTTPException(403, f"Choosing the model is switched off here: leave it out for {service.judge.name}.")
         return model
 
@@ -628,6 +635,10 @@ def create_app(config: Settings = settings, judge: JudgementModel | None = None)
             return service.set_switch(name, body.on, body.report_types, body.by)
         except KeyError as error:
             raise HTTPException(404, f"No switch {name}") from error
+        except RuleConflict as error:
+            raise HTTPException(409, str(error)) from error
+        except ValueError as error:
+            raise HTTPException(422, str(error)) from error
 
     @app.get("/rules", tags=["rules"])
     def list_rules(report_type: str | None = None, view: Literal["live", "draft"] = "live") -> list[RuleOut]:
@@ -646,7 +657,16 @@ def create_app(config: Settings = settings, judge: JudgementModel | None = None)
         ]
 
     @app.get("/rules/{rule_id}", tags=["rules"])
-    def get_rule(rule_id: str) -> RuleOut:
+    def get_rule(rule_id: str, view: Literal["live", "draft"] = "live") -> RuleOut:
+        """A live rule, or (`view=draft`) the rule as the working copy has it, with its change."""
+        if view == "draft":
+            kinds = {c.rule_id: c.kind for c in service.pending()}
+            rule = {r.id: r for r in service.draft_rules()}.get(rule_id) or (
+                service.rules_by_id.get(rule_id) if kinds.get(rule_id) == "deleted" else None
+            )
+            if rule is None:
+                raise HTTPException(404, f"No rule {rule_id}")
+            return _rule_out(rule, kinds.get(rule_id, "live"))
         rule = service.rules_by_id.get(rule_id)
         if rule is None:
             raise HTTPException(404, f"No rule {rule_id}")
@@ -790,7 +810,11 @@ def create_app(config: Settings = settings, judge: JudgementModel | None = None)
         `override_by` and `override_reason`."""
         override = None
         if override_by is not None or override_reason is not None:
-            override = ValidationOverrideIn(by=override_by or "", reason=override_reason or "")
+            try:
+                override = ValidationOverrideIn(by=override_by or "", reason=override_reason or "")
+            except ValidationError as error:
+                message = "; ".join(_validation_message(e) for e in error.errors())
+                raise HTTPException(422, f"override_by and override_reason: {message}") from error
         switched_on(report)
         admitted(report, override)
         return service.review(report, model=model_allowed([report.type], model))
@@ -877,12 +901,13 @@ def create_app(config: Settings = settings, judge: JudgementModel | None = None)
                 v = run.validation_override
                 released += [v.by, v.reason] if v else ["", ""]
                 for f in run.findings:
-                    writer.writerow([run.id, run.created_at.isoformat(), run.report_id, run.model, f["rule_id"],
+                    writer.writerow(map(_cell, [run.id, run.created_at.isoformat(), run.report_id, run.model,
+                                                f["rule_id"],
                                      f["severity"], f["status"], f.get("decided_by") or "", f.get("page") or "",
                                      f["message"], f.get("reason", ""), f.get("evidence", ""),
                                      marks.get(f["rule_id"], ""),
                                      getattr(overrides.get(f["rule_id"]), "by", ""),
-                                     getattr(overrides.get(f["rule_id"]), "reason", ""), *released])  # fmt: skip
+                                     getattr(overrides.get(f["rule_id"]), "reason", ""), *released]))  # fmt: skip
         return StreamingResponse(
             iter([buffer.getvalue()]),
             media_type="text/csv",

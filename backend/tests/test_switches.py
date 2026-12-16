@@ -27,6 +27,8 @@ def test_a_change_is_recorded_with_who_made_it(client):
     assert client.put("/switches/nope", json={"on": True, **BY}).status_code == 404
     assert client.put("/switches/pre_qa", json={"on": True}).status_code == 422  # who is required
     assert client.put("/switches/pre_qa", json={"on": True, "report_types": [], **BY}).status_code == 422
+    typo = client.put("/switches/pre_qa", json={"on": True, "report_types": ["valuaton"], **BY})
+    assert typo.status_code == 422 and "valuaton" in typo.json()["detail"]
 
 
 def test_pre_qa_can_be_rolled_out_to_some_report_types_first(client):
@@ -43,6 +45,8 @@ def test_pre_qa_can_be_rolled_out_to_some_report_types_first(client):
         ("/runs", {"report_id": "INC-2001", "model": "offline", "findings": []}),
     ]:
         assert client.post(path, json=body).status_code == 403, path
+    report = client.get("/reports/INC-2001").json()["report"]
+    assert client.post("/review/inline", json=report).status_code == 403
     assert client.get("/reports/INC-2001/features").json()["pre_qa"] is False
     assert client.get("/reports/EXP-1002/features").json()["pre_qa"] is True
 
@@ -76,3 +80,7 @@ def test_model_choice_can_be_switched_off(settings, monkeypatch):
         chosen = {"report_id": "VAL-3001", "model": "second-opinion"}
         assert client.post("/evaluations/plan", json=chosen).status_code == 403
         assert client.post("/evaluations/plan", json={**chosen, "model": "offline"}).status_code == 200
+        switch(client, "model_choice", True, ["expense_claim"])
+        compile_both = {"title": "t", "body": "Some rule text here.", "model": "second-opinion",
+                        "applies_to": ["expense_claim", "property_valuation"]}  # fmt: skip
+        assert client.post("/rules/compile", json=compile_both).status_code == 403

@@ -140,7 +140,10 @@ def paths_for(reports: list[Report], requires: list[str] | tuple[str, ...] = ())
         data = report.data()
         walk("$.type", data["type"])
         walk("$.fields", data["fields"])
-        shape.nodes.update({"$.sections", "$.attachments"})
+        shape.nodes.update({"$.sections", "$.attachments", "$.text"})
+        shape.examples.setdefault(
+            "$.text", '"every section\'s text, in order" (ask it with passages: true to read a paragraph at a time)'
+        )
         for section_id, body in data["sections"].items():
             shape.nodes.add(f"$.sections.{section_id}")
             shape.examples.setdefault(f"$.sections.{section_id}", json.dumps(body[:50] + "…"))

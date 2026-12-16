@@ -293,14 +293,38 @@ class GeminiJudge(ModelJudge):
     """
 
     BASE_URL = "https://generativelanguage.googleapis.com/v1beta"
+    RETRY_STATUSES = frozenset({429, 500, 502, 503, 504})
+    RETRY_WAITS = (5.0, 20.0)
 
-    def __init__(self, model: str, api_key: str, timeout_seconds: float = 300, client: httpx.Client | None = None):
+    def __init__(
+        self,
+        model: str,
+        api_key: str,
+        timeout_seconds: float = 120,
+        client: httpx.Client | None = None,
+        sleep: Any = time.sleep,
+    ):
         if not api_key:
             raise ValueError("PREQA_MODEL=gemini:… needs GEMINI_API_KEY (create one in Google AI Studio)")
         self.model = model
         self.name = f"gemini:{model}"
         self.api_key = api_key
         self.client = client or httpx.Client(timeout=timeout_seconds)
+        self.sleep = sleep
+
+    def _post(self, url: str, body: dict[str, Any]) -> httpx.Response:
+        """Busy (503), rate limited (429) or failing (5xx) answers are tried again twice, waiting
+        Retry-After when Google gives one (at most a minute), else 5 s and then 20 s."""
+        for wait in (*self.RETRY_WAITS, None):
+            try:
+                response = self.client.post(url, json=body, headers={"x-goog-api-key": self.api_key})
+            except httpx.TransportError as error:
+                raise JudgeUnavailable(f"Can't reach the Gemini API ({error.__class__.__name__}).") from error
+            if response.status_code not in self.RETRY_STATUSES or wait is None:
+                return response
+            retry_after = response.headers.get("retry-after", "")
+            self.sleep(min(float(retry_after), 60.0) if retry_after.isdigit() else wait)
+        raise AssertionError("unreachable")
 
     def request_body(self, system: str, blocks: list[str], schema: type[BaseModel]) -> dict[str, Any]:
         return {
@@ -315,12 +339,12 @@ class GeminiJudge(ModelJudge):
 
     def structured(self, system: str, blocks: list[str], schema: type[BaseModel]) -> Structured:
         url = f"{self.BASE_URL}/models/{self.model}:generateContent"
-        try:
-            response = self.client.post(
-                url, json=self.request_body(system, blocks, schema), headers={"x-goog-api-key": self.api_key}
+        response = self._post(url, self.request_body(system, blocks, schema))
+        if response.status_code == 503:
+            busy = f"Gemini's {self.model} is busy and still was after two retries."
+            raise JudgeUnavailable(
+                f"{busy} Try again later, or set PREQA_MODEL to another model, e.g. gemini:gemini-3.5-flash."
             )
-        except httpx.TransportError as error:
-            raise JudgeUnavailable(f"Can't reach the Gemini API ({error.__class__.__name__}).") from error
         if response.status_code == 429:
             raise JudgeUnavailable("Gemini's rate limit was reached (the free tier allows a few requests a minute). "
                                    "Wait a minute and Analyse again.")  # fmt: skip

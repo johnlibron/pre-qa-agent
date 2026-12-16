@@ -11,7 +11,7 @@ from typing import Literal
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, ValidationError
 from sqlalchemy import select
 
 from app import engine
@@ -19,8 +19,17 @@ from app.config import Settings, settings
 from app.db import Feedback, Run, make_sessionmaker
 from app.judge import JudgementModel
 from app.reports import Report
-from app.rules import Rule
-from app.service import Plan, PreQaService, Review, result_hash, sort_findings
+from app.rules import Bucket, Rule, RuleFileError, Severity, ValueCheck, to_markdown
+from app.service import (
+    Plan,
+    PreQaService,
+    Review,
+    RuleConflict,
+    RuleReadOnly,
+    RuleTrial,
+    result_hash,
+    sort_findings,
+)
 
 
 class ReportSummary(BaseModel):
@@ -61,9 +70,49 @@ class RuleOut(BaseModel):
     when: object | None
     value_check: dict | None
     has_offline: bool
+    offline: dict | None
     body: str
     file: str
     prose_hash: str
+    source: Literal["bundled", "custom"]
+    markdown: str
+
+
+class RuleDraft(BaseModel):
+    """A rule as written in the web app: the same fields as a rule file's frontmatter, plus its body."""
+
+    id: str
+    title: str
+    bucket: Bucket
+    severity: Severity
+    pack: str = Field("custom", pattern=r"^[a-z0-9][a-z0-9-]{0,39}$")
+    section: str | None = None
+    applies_to: list[str] = Field(min_length=1)
+    tags: list[str] | None = None
+    requires: list[str] = Field(default_factory=list)
+    disabled: bool = False
+    when: object | None = None
+    value_check: ValueCheck | None = None
+    offline: dict | None = None
+    wording: str = Field(min_length=1)
+    body: str = ""
+
+    def to_rule(self) -> Rule:
+        try:
+            return Rule(**self.model_dump(exclude_none=True), source="custom")
+        except ValidationError as error:
+            raise HTTPException(422, "; ".join(_validation_message(e) for e in error.errors())) from error
+
+
+class TryRule(BaseModel):
+    rule: RuleDraft
+    report_id: str
+
+
+def _validation_message(error: dict) -> str:
+    where = ".".join(str(part) for part in error.get("loc", ()))
+    message = str(error.get("msg", "")).removeprefix("Value error, ")
+    return f"{where}: {message}" if where else message
 
 
 class EvaluateRequest(BaseModel):
@@ -151,6 +200,9 @@ def _rule_out(rule: Rule) -> RuleOut:
         bucket=rule.bucket,
         severity=rule.severity,
         value_check=rule.value_check.model_dump() if rule.value_check else None,
+        source=rule.source,
+        markdown=to_markdown(rule),
+        offline=rule.offline.model_dump(mode="json", exclude_none=True) if rule.offline else None,
         has_offline=rule.offline is not None,
         prose_hash=rule.prose_hash,
     )
@@ -249,6 +301,45 @@ def create_app(config: Settings = settings, judge: JudgementModel | None = None)
         if rule is None:
             raise HTTPException(404, f"No rule {rule_id}")
         return _rule_out(rule)
+
+    @app.post("/rules", tags=["rules"], status_code=201)
+    def create_rule(draft: RuleDraft) -> RuleOut:
+        """Write a new rule. It is validated like a rule file, saved under CUSTOM_RULES_DIR and used at once."""
+        try:
+            return _rule_out(service.save_rule(draft.to_rule()))
+        except RuleConflict as error:
+            raise HTTPException(409, str(error)) from error
+        except RuleFileError as error:
+            raise HTTPException(422, str(error)) from error
+
+    @app.post("/rules/try", tags=["rules"])
+    def try_rule(body: TryRule) -> RuleTrial:
+        """Run a draft rule against one report without saving it. An LLM rule calls the judge."""
+        return service.try_rule(body.rule.to_rule(), report_or_404(body.report_id))
+
+    @app.put("/rules/{rule_id}", tags=["rules"])
+    def update_rule(rule_id: str, draft: RuleDraft) -> RuleOut:
+        """Change one of your own rules. Bundled rules are read-only: copy one to a new id instead."""
+        try:
+            return _rule_out(service.save_rule(draft.to_rule(), replacing=rule_id))
+        except KeyError as error:
+            raise HTTPException(404, f"No rule {rule_id}") from error
+        except RuleReadOnly as error:
+            raise HTTPException(403, str(error)) from error
+        except RuleConflict as error:
+            raise HTTPException(409, str(error)) from error
+        except RuleFileError as error:
+            raise HTTPException(422, str(error)) from error
+
+    @app.delete("/rules/{rule_id}", tags=["rules"], status_code=204)
+    def delete_rule(rule_id: str) -> None:
+        """Delete one of your own rules."""
+        try:
+            service.delete_rule(rule_id)
+        except KeyError as error:
+            raise HTTPException(404, f"No rule {rule_id}") from error
+        except RuleReadOnly as error:
+            raise HTTPException(403, str(error)) from error
 
     # ---------- Evaluation ----------
 

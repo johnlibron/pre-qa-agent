@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 
@@ -16,7 +17,7 @@ from app.config import Settings
 from app.db import CachedResult, StoredReport
 from app.judge import PRICES, ClaudeJudge, JudgementModel, OfflineJudge, cost_usd
 from app.reports import Report, load_samples
-from app.rules import Rule, load_rules
+from app.rules import Bucket, Rule, RuleFileError, file_name, load_rules, parse_rule_file, to_markdown
 
 
 def make_judge(settings: Settings) -> JudgementModel:
@@ -32,6 +33,24 @@ class Plan(BaseModel):
     model: str
     batches: list[list[str]]
     llm_rules: int
+
+
+class RuleTrial(BaseModel):
+    """What a draft rule says about one report, before it is saved."""
+
+    report_id: str
+    applies: bool
+    finding: engine.Finding | None = None
+    model: str
+    cost_usd: float = 0
+
+
+class RuleConflict(ValueError):
+    pass
+
+
+class RuleReadOnly(PermissionError):
+    pass
 
 
 class Review(BaseModel):
@@ -55,8 +74,8 @@ class PreQaService:
     def __init__(self, settings: Settings, sessions: sessionmaker, judge: JudgementModel | None = None) -> None:
         self.settings = settings
         self.sessions = sessions
-        self.rules: list[Rule] = load_rules(settings.rules_dir)
-        self.rules_by_id = {r.id: r for r in self.rules}
+        self._rules_lock = threading.Lock()
+        self._load_rules()
         self.samples: dict[str, Report] = load_samples(settings.samples_dir)
         self.judge = judge or make_judge(settings)
 
@@ -94,6 +113,74 @@ class PreQaService:
                 return False
             session.delete(row)
             return True
+
+    # ---------- Rules ----------
+
+    def _load_rules(self) -> None:
+        self.rules: list[Rule] = load_rules(self.settings.rules_dir, self.settings.custom_rules_dir)
+        self.rules_by_id = {r.id: r for r in self.rules}
+
+    def save_rule(self, draft: Rule, replacing: str | None = None) -> Rule:
+        """Write a rule file under CUSTOM_RULES_DIR and reload. Bundled rules are read-only."""
+        with self._rules_lock:
+            if replacing is not None:
+                old = self.rules_by_id.get(replacing)
+                if old is None:
+                    raise KeyError(replacing)
+                if old.source != "custom":
+                    raise RuleReadOnly(f"{replacing} is a bundled rule; copy it to a new id to change it")
+            else:
+                old = None
+            if draft.id in self.rules_by_id and draft.id != replacing:
+                raise RuleConflict(f"There is already a rule {draft.id}")
+
+            rule = draft.model_copy(update={"source": "custom", "pack": draft.pack or "custom"})
+            path = self.settings.custom_rules_dir / rule.pack / file_name(rule)
+            path.parent.mkdir(parents=True, exist_ok=True)
+            text = to_markdown(rule)
+            tmp = path.with_suffix(".md.tmp")
+            tmp.write_text(text, encoding="utf-8")
+            try:
+                parse_rule_file(tmp, pack=rule.pack, source="custom")
+            except RuleFileError:
+                tmp.unlink()
+                raise
+            if old is not None:
+                old_path = self.settings.custom_rules_dir / old.pack / old.file
+                if old_path != path:
+                    old_path.unlink(missing_ok=True)
+            tmp.replace(path)
+            self._load_rules()
+            return self.rules_by_id[rule.id]
+
+    def delete_rule(self, rule_id: str) -> None:
+        with self._rules_lock:
+            rule = self.rules_by_id.get(rule_id)
+            if rule is None:
+                raise KeyError(rule_id)
+            if rule.source != "custom":
+                raise RuleReadOnly(f"{rule_id} is a bundled rule and can't be deleted here")
+            (self.settings.custom_rules_dir / rule.pack / rule.file).unlink(missing_ok=True)
+            self._load_rules()
+
+    def try_rule(self, draft: Rule, report: Report) -> RuleTrial:
+        """Run a draft rule against one report, as Analyse would, without saving anything."""
+        rule = draft.model_copy(update={"disabled": False, "pack": draft.pack or "custom"})
+        base = {"report_id": report.id, "model": self.judge.name}
+        if not rule.applies(report.type, report.tags):
+            return RuleTrial(**base, applies=False)
+        runnable, not_run = engine.select([rule], report)
+        if not_run:
+            return RuleTrial(**base, applies=True, finding=not_run[0])
+        if rule.bucket != Bucket.LLM:
+            return RuleTrial(**base, applies=True, finding=engine.quick_checks(report, runnable)[0])
+        findings, usage, model = engine.judge_batch(report, runnable, self.judge)
+        return RuleTrial(
+            **{**base, "model": model},
+            applies=True,
+            finding=findings[0],
+            cost_usd=round(cost_usd(self.judge.name, usage), 6),
+        )
 
     # ---------- Evaluation ----------
 

@@ -33,6 +33,7 @@ It works for any kind of report. Rules are Markdown files in packs, and a report
 - **Points at the evidence:** clicking a card scrolls the report to its page and highlights the quoted sentence.
 - **Never drops a rule silently:** a rule that needs an attachment the report lacks is listed under "Checks that could not run", with the reason. So is a rule the model skips twice.
 - **Learns from reviewers:** each run is saved. Reviewers mark findings as useful, fixed or wrong, and the Runs page exports every finding and mark as CSV.
+- **Lets you add rules:** write a new rule on the Rules page, try it on a report before saving, and it's used from the next Analyse. It's saved as the same Markdown file as the bundled rules.
 - **Lets you try fixes:** edit a report's JSON (or copy it to a new one), analyse again and watch the finding clear. Identical requests come back from a cache at no cost.
 - **Runs without a key:** with no API key, each LLM rule's rough offline approximation stands in for the model, so the whole pipeline runs locally. Set `PREQA_MODEL` to use Claude.
 

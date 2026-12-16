@@ -5,15 +5,17 @@ code and text rules, the expression that decides it. The body is the check in th
 team's own words: the model reads it for LLM rules, and people read it for all of them.
 
 Rules live in packs, one folder per report type family, under ``RULES_DIR`` (``app/rules`` by
-default). Point ``RULES_DIR`` at your own folder to check your own reports.
+default). Point ``RULES_DIR`` at your own folder to check your own reports. Rules written in the web
+app are saved as the same kind of file under ``CUSTOM_RULES_DIR`` and loaded after the bundled ones.
 """
 
 from __future__ import annotations
 
 import hashlib
+import re
 from enum import StrEnum
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 import yaml
 from pydantic import BaseModel, Field, ValidationError, field_validator, model_validator
@@ -74,6 +76,7 @@ class Rule(BaseModel):
     pack: str = ""
     body: str = ""
     file: str = ""
+    source: Literal["bundled", "custom"] = "bundled"
 
     @field_validator("when")
     @classmethod
@@ -110,25 +113,56 @@ class RuleFileError(RuntimeError):
     pass
 
 
-def parse_rule_file(path: Path, pack: str = "") -> Rule:
+FRONTMATTER_ORDER = [
+    "id", "title", "bucket", "severity", "section", "applies_to", "tags", "requires", "disabled",
+    "when", "value_check", "offline", "wording",
+]  # fmt: skip
+
+
+def to_markdown(rule: Rule) -> str:
+    """The rule as a rule file: frontmatter for code, then the body. ``parse_rule_file`` reads it back."""
+    data = rule.model_dump(mode="json", exclude_none=True)
+    front = {key: data[key] for key in FRONTMATTER_ORDER if key in data}
+    if not front.get("requires"):
+        front.pop("requires", None)
+    if not front.get("disabled"):
+        front.pop("disabled", None)
+    if front.get("offline") == {"values": {}}:
+        front.pop("offline")
+    yaml_text = yaml.safe_dump(front, sort_keys=False, allow_unicode=True, width=100)
+    return f"---\n{yaml_text}---\n{rule.body.strip()}\n"
+
+
+def file_name(rule: Rule) -> str:
+    slug = re.sub(r"[^a-z0-9]+", "-", rule.title.lower()).strip("-")[:48].rstrip("-")
+    return f"{rule.id}-{slug or 'rule'}.md"
+
+
+def parse_rule_file(path: Path, pack: str = "", source: str = "bundled") -> Rule:
     text = path.read_text(encoding="utf-8")
     if not text.startswith("---\n"):
         raise RuleFileError(f"{path}: must start with a --- frontmatter block")
     try:
         _, front, body = text.split("---\n", 2)
         data = yaml.safe_load(front) or {}
-        return Rule(**data, pack=pack, body=body.strip(), file=path.name)
+        return Rule(**data, pack=pack, body=body.strip(), file=path.name, source=source)
     except (ValueError, yaml.YAMLError, ValidationError) as error:
         raise RuleFileError(f"{path}: {error}") from error
 
 
-def load_rules(directory: Path = DEFAULT_RULES_DIR) -> list[Rule]:
-    """Load every rule file. A malformed file stops the service from starting, naming the file."""
-    rules = [
-        parse_rule_file(path, pack=path.parent.name if path.parent != directory else "")
+def _read_dir(directory: Path, source: str) -> list[Rule]:
+    if not directory.is_dir():
+        return []
+    return [
+        parse_rule_file(path, pack=path.parent.name if path.parent != directory else "", source=source)
         for path in sorted(directory.rglob("*.md"))
         if path.name.upper() != "README.MD"
     ]
+
+
+def load_rules(directory: Path = DEFAULT_RULES_DIR, custom_dir: Path | None = None) -> list[Rule]:
+    """Load every rule file, bundled then custom. A malformed file stops loading, naming the file."""
+    rules = _read_dir(directory, "bundled") + (_read_dir(custom_dir, "custom") if custom_dir else [])
     seen: set[str] = set()
     for rule in rules:
         if rule.id in seen:

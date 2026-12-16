@@ -13,6 +13,8 @@ class Settings(BaseSettings):
 
     database_url: str = f"sqlite:///{BACKEND_DIR / 'data' / 'preqa.db'}"
     rules_dir: Path = DEFAULT_RULES_DIR
+    # Rules written in the web app. Inside the data folder, so they survive restarts and rebuilds.
+    custom_rules_dir: Path = BACKEND_DIR / "data" / "rules"
     samples_dir: Path = SAMPLES_DIR
     web_origins: str = "http://localhost:3200"
 

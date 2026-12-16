@@ -1,17 +1,50 @@
 "use client";
 
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import { Badge, BUCKET_TONE } from "@/components/Badge";
+import { Button } from "@/components/Button";
 import { ErrorNote } from "@/components/Card";
 import { RuleBody } from "@/components/RuleBody";
-import { api, type Rule } from "@/lib/api";
+import { RuleEditor } from "@/components/RuleEditor";
+import { api, type Rule, type RuleDraft } from "@/lib/api";
 import { BUCKET_LABEL, humanize } from "@/lib/format";
+import { emptyForm, formFromRule, type RuleForm } from "@/lib/rule-form";
+
+type Editing = { title: string; form: RuleForm; id: string | null };
 
 const ALL = "all";
 
 export default function RulesPage() {
   const rules = useQuery({ queryKey: ["rules"], queryFn: api.rules });
+  const info = useQuery({ queryKey: ["info"], queryFn: api.info });
+  const reports = useQuery({ queryKey: ["reports"], queryFn: api.reports });
+  const queryClient = useQueryClient();
+  const [editing, setEditing] = useState<Editing | null>(null);
+  const [actionError, setActionError] = useState<unknown>(null);
+  const reportTypes = useMemo(
+    () => [...new Set([...(info.data?.report_types ?? []), ...(reports.data?.map((r) => r.type) ?? [])])].sort(),
+    [info.data, reports.data],
+  );
+  const refresh = () =>
+    Promise.all([
+      queryClient.invalidateQueries({ queryKey: ["rules"] }),
+      queryClient.invalidateQueries({ queryKey: ["info"] }),
+    ]);
+  const save = async (draft: RuleDraft) => {
+    if (editing?.id) await api.updateRule(editing.id, draft);
+    else await api.createRule(draft);
+    await refresh();
+  };
+  const remove = async (rule: Rule) => {
+    setActionError(null);
+    try {
+      await api.deleteRule(rule.id);
+      await refresh();
+    } catch (e) {
+      setActionError(e);
+    }
+  };
   const [pack, setPack] = useState(ALL);
   const [bucket, setBucket] = useState(ALL);
   const packs = useMemo(() => [...new Set(rules.data?.map((r) => r.pack))], [rules.data]);
@@ -21,11 +54,17 @@ export default function RulesPage() {
   return (
     <div className="mx-auto max-w-5xl space-y-5">
       <header>
-        <h1 className="text-xl font-semibold">Rules</h1>
+        <div className="flex items-start justify-between gap-4">
+          <h1 className="text-xl font-semibold">Rules</h1>
+          <Button onClick={() => setEditing({ title: "New rule", form: emptyForm(reportTypes.slice(0, 1)), id: null })}>
+            New rule
+          </Button>
+        </div>
         <p className="mt-1 text-sm text-slate-600">
           One Markdown file per check. The frontmatter decides whether a rule applies, and for code rules what flags it. The body
           is the check in plain words, which the LLM reads for judgement rules. {counts("code")} code, {counts("text")} code +
-          classifier and {counts("llm")} LLM rules are switched on.
+          classifier and {counts("llm")} LLM rules are switched on. Rules you add here are saved as the same kind of file and
+          used on the next Analyse; the bundled ones are read-only, but you can copy one to a new rule.
         </p>
       </header>
       <div className="flex flex-wrap gap-3 text-sm">
@@ -53,16 +92,37 @@ export default function RulesPage() {
         </label>
       </div>
       {rules.error && <ErrorNote error={rules.error} />}
+      {actionError !== null && <ErrorNote error={actionError} />}
       <ul className="space-y-2">
         {shown?.map((rule) => (
-          <RuleRow key={rule.id} rule={rule} />
+          <RuleRow
+            key={rule.id}
+            rule={rule}
+            onEdit={() => setEditing({ title: `Edit ${rule.id}`, form: formFromRule(rule, rule.offline), id: rule.id })}
+            onCopy={() => setEditing({ title: `New rule from ${rule.id}`, form: formFromRule(rule, rule.offline, true), id: null })}
+            onDelete={() => remove(rule)}
+          />
         ))}
       </ul>
+      {editing && (
+        <RuleEditor
+          title={editing.title}
+          initial={editing.form}
+          editingId={editing.id}
+          reportTypes={reportTypes}
+          packs={packs}
+          reports={reports.data ?? []}
+          onSave={save}
+          onClose={() => setEditing(null)}
+        />
+      )}
     </div>
   );
 }
 
-function RuleRow({ rule }: { rule: Rule }) {
+type RowProps = { rule: Rule; onEdit: () => void; onCopy: () => void; onDelete: () => void };
+
+function RuleRow({ rule, onEdit, onCopy, onDelete }: RowProps) {
   return (
     <li className="rounded-md border border-slate-200 bg-white shadow-xs" data-testid={`rule-${rule.id}`}>
       <details>
@@ -71,6 +131,7 @@ function RuleRow({ rule }: { rule: Rule }) {
           <span className="flex-1 font-medium text-slate-900">{rule.title}</span>
           <Badge tone={rule.severity === "critical" ? "red" : "amber"}>{rule.severity}</Badge>
           <Badge tone={BUCKET_TONE[rule.bucket]}>{BUCKET_LABEL[rule.bucket]}</Badge>
+          {rule.source === "custom" && <Badge tone="teal">yours</Badge>}
           {rule.disabled && <Badge>switched off</Badge>}
         </summary>
         <div className="space-y-3 border-t border-slate-100 px-4 py-3 text-sm">
@@ -110,6 +171,26 @@ function RuleRow({ rule }: { rule: Rule }) {
           {rule.when !== null && rule.when !== undefined && (
             <pre className="overflow-x-auto rounded bg-slate-50 p-3 text-xs text-slate-700">{JSON.stringify(rule.when, null, 2)}</pre>
           )}
+          <details className="text-xs">
+            <summary className="cursor-pointer text-slate-500">Rule file</summary>
+            <pre className="mt-1 overflow-x-auto rounded bg-slate-50 p-3 text-slate-700">{rule.markdown}</pre>
+          </details>
+          <div className="flex gap-2">
+            {rule.source === "custom" ? (
+              <>
+                <Button variant="secondary" onClick={onEdit}>
+                  Edit
+                </Button>
+                <Button variant="ghost" onClick={onDelete}>
+                  Delete
+                </Button>
+              </>
+            ) : (
+              <Button variant="secondary" onClick={onCopy}>
+                Copy to a new rule
+              </Button>
+            )}
+          </div>
         </div>
       </details>
     </li>

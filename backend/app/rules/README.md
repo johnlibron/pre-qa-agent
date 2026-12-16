@@ -46,3 +46,24 @@ Paths start with `$.` (the report: `$.fields.…`, `$.sections.<id>`, `$.attachm
 `contains_any` `regex` · `ask`
 
 `app/expr.py` documents each one.
+
+## Adding rules from the web app
+
+The Rules page has a **New rule** button. The form has the same fields as the frontmatter above,
+a starting template for each bucket, and **Try it**, which runs the draft against one report and
+shows the card it would produce, without saving anything.
+
+**Save rule** validates the rule exactly as a file is validated at start-up. A rule that fails is
+refused with the reason and nothing is written. A rule that passes is written as a Markdown file to
+`CUSTOM_RULES_DIR/<pack>/<ID>-<slug>.md` (`backend/data/rules` by default; in Docker it sits in the
+data volume) and is used from the next Analyse. Rules you add are marked *yours* and can be edited
+or deleted. Bundled rules are read-only, but **Copy to a new rule** starts a form from any of them.
+
+The API behind it:
+
+| Method and path | What it does |
+|---|---|
+| `POST /rules` | create a rule (409 if the id is taken, 422 with the reason if invalid) |
+| `POST /rules/try` | run a draft against one report; saves nothing |
+| `PUT /rules/{id}` | change one of your rules (403 for a bundled rule) |
+| `DELETE /rules/{id}` | delete one of your rules |

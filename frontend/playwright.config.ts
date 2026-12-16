@@ -21,10 +21,11 @@ export default defineConfig({
   webServer: [
     {
       name: "api",
-      command: "rm -f data/e2e.db && .venv/bin/uvicorn app.main:app --port 8200",
+      command: "rm -rf data/e2e.db data/e2e-rules && .venv/bin/uvicorn app.main:app --port 8200",
       cwd: "../backend",
       env: {
         DATABASE_URL: "sqlite:///data/e2e.db",
+        CUSTOM_RULES_DIR: "data/e2e-rules",
         PREQA_MODEL: "offline",
         OFFLINE_DELAY_SECONDS: "0.2",
         WEB_ORIGINS: "http://localhost:3200",

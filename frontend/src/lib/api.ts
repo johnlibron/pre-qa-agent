@@ -71,11 +71,41 @@ export const RuleSchema = z.object({
   when: z.unknown(),
   value_check: z.object({ label: z.string(), path: z.string(), tolerance: z.number() }).nullable(),
   has_offline: z.boolean(),
+  offline: z.record(z.string(), z.unknown()).nullable(),
   body: z.string(),
   file: z.string(),
   prose_hash: z.string(),
+  source: z.enum(["bundled", "custom"]),
+  markdown: z.string(),
 });
 export type Rule = z.infer<typeof RuleSchema>;
+
+export type RuleDraft = {
+  id: string;
+  title: string;
+  bucket: z.infer<typeof Bucket>;
+  severity: z.infer<typeof Severity>;
+  pack: string;
+  section: string | null;
+  applies_to: string[];
+  tags: string[] | null;
+  requires: string[];
+  disabled: boolean;
+  when: unknown;
+  value_check: { label: string; path: string; tolerance: number } | null;
+  offline: Record<string, unknown> | null;
+  wording: string;
+  body: string;
+};
+
+export const RuleTrialSchema = z.object({
+  report_id: z.string(),
+  applies: z.boolean(),
+  finding: FindingSchema.nullable(),
+  model: z.string(),
+  cost_usd: z.number(),
+});
+export type RuleTrial = z.infer<typeof RuleTrialSchema>;
 
 export const InfoSchema = z.object({
   model: z.string(),
@@ -186,6 +216,12 @@ export const api = {
     }),
   resetReport: (id: string) => request(`/reports/${encodeURIComponent(id)}`, z.undefined(), { method: "DELETE" }),
   rules: () => request("/rules", z.array(RuleSchema)),
+  createRule: (draft: RuleDraft) => request("/rules", RuleSchema, post(draft)),
+  updateRule: (id: string, draft: RuleDraft) =>
+    request(`/rules/${encodeURIComponent(id)}`, RuleSchema, { method: "PUT", body: JSON.stringify(draft) }),
+  deleteRule: (id: string) => request(`/rules/${encodeURIComponent(id)}`, z.undefined(), { method: "DELETE" }),
+  tryRule: (draft: RuleDraft, reportId: string) =>
+    request("/rules/try", RuleTrialSchema, post({ rule: draft, report_id: reportId })),
   quick: (reportId: string) => request("/evaluations/quick", QuickSchema, post({ report_id: reportId })),
   plan: (reportId: string) => request("/evaluations/plan", PlanSchema, post({ report_id: reportId })),
   evaluate: (reportId: string, ruleIds: string[]) =>

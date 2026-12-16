@@ -26,7 +26,7 @@ This document follows one report, **VAL-3001**, a property valuation that fails 
 16. [Step 9, the reviewer](#16-step-9-the-reviewer)
 17. [Fix and check again](#17-fix-and-check-again)
 18. [The lifecycle of a rule](#18-the-lifecycle-of-a-rule)
-19. [Offline stand-in or Claude](#19-offline-stand-in-or-claude)
+19. [Offline stand-in, a local model, Gemini or Claude](#19-offline-stand-in-a-local-model-gemini-or-claude)
 20. [Cost and time](#20-cost-and-time)
 21. [Everything VAL-3001 trips, in one table](#21-everything-val-3001-trips-in-one-table)
 

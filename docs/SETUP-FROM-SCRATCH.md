@@ -216,7 +216,7 @@ Then `make up` again. The header changes from `offline (no API key)` to the mode
 
 For a free hosted model, use Gemini's free tier: create a key in Google AI Studio, then set `PREQA_MODEL=gemini:gemini-3.8-flash` and `GEMINI_API_KEY` in `.env`. It's fast, but rate limited, and Google may use free-tier prompts to improve its products, so use it with made-up reports only.
 
-For a free model on your own machine, use Ollama instead. `make ollama` starts it in Docker and pulls `qwen2.5:7b`; then set `PREQA_MODEL=ollama:qwen2.5:7b` and `COMPOSE_PROFILES=ollama` in `.env`, and run `make up`. It's slow on a CPU (151 s for a batch of three rules on this 12-core machine with no GPU) and a weaker reader, but it costs nothing and the report never leaves your machine. [`LIFECYCLE.md`, section 19](LIFECYCLE.md#19-offline-stand-in-a-local-model-or-claude) compares the three judges.
+For a free model on your own machine, use Ollama instead. `make ollama` starts it in Docker and pulls `qwen2.5:7b`; then set `PREQA_MODEL=ollama:qwen2.5:7b` and `COMPOSE_PROFILES=ollama` in `.env`, and run `make up`. It's slow on a CPU (151 s for a batch of three rules on this 12-core machine with no GPU) and a weaker reader, but it costs nothing and the report never leaves your machine. [`LIFECYCLE.md`, section 19](LIFECYCLE.md#19-offline-stand-in-a-local-model-gemini-or-claude) compares the four judges.
 
 ## 8. Adding your own kind of report
 

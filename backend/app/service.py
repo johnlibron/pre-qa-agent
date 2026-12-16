@@ -363,8 +363,11 @@ class PreQaService:
     def set_switch(self, name: str, on: bool, report_types: list[str] | None, by: str) -> switches.Switch:
         if name not in switches.definitions(self.settings):
             raise KeyError(name)
-        unknown = sorted(set(report_types or []) - self.report_types())
-        if unknown:  # a typo would quietly switch the feature off for every report
+        stored = next(s for s in self.switches() if s.name == name).report_types or []
+        # A type already on the switch may stay after its last report goes; a new one must exist, as a
+        # typo would quietly switch the feature off for every report.
+        unknown = sorted(set(report_types or []) - self.report_types() - set(stored))
+        if unknown:
             raise ValueError(
                 f"No reports of type {', '.join(unknown)}; choose from {', '.join(sorted(self.report_types()))}"
             )

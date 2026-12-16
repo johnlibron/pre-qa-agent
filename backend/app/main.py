@@ -292,7 +292,7 @@ class GateOut(BaseModel):
 
 class SwitchIn(BaseModel):
     on: bool
-    report_types: list[Annotated[str, StringConstraints(pattern=r"^[a-z0-9_]+$")]] | None = Field(
+    report_types: list[Annotated[str, StringConstraints(min_length=1, max_length=80)]] | None = Field(
         None, min_length=1, description="On only for these report types; leave out for every report."
     )
     by: Name

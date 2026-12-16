@@ -30,3 +30,14 @@ export const BUCKET_LABEL: Record<string, string> = {
 /** "nli:nli-deberta-v3-base" → "NLI model nli-deberta-v3-base"; "phrases" → "phrase matcher". */
 export const classifierLabel = (engine: string) =>
   engine.startsWith("nli:") ? `NLI model ${engine.slice(4)}` : engine === "phrases" ? "phrase matcher" : engine;
+
+export const READ_BY: Record<string, string> = {
+  ocr: "OCR",
+  "text-layer": "PDF text",
+  "text-layer+ocr": "PDF text + OCR",
+  text: "text file",
+  none: "not read",
+};
+
+export const fileSize = (bytes: number) =>
+  bytes < 1024 * 1024 ? `${Math.max(1, Math.round(bytes / 1024))} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`;

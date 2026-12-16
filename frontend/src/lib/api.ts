@@ -52,14 +52,48 @@ export const ReportSchema = z.object({
   fields: z.record(z.string(), z.unknown()),
   sections: z.array(z.object({ id: z.string(), title: z.string(), body: z.string() })),
   attachments: z.record(z.string(), z.string()),
+  photos: z
+    .array(
+      z.object({
+        id: z.string(),
+        caption: z.string(),
+        date_stamp: z.string().nullable(),
+        stamp_text: z.string(),
+      }),
+    )
+    .default([]),
+  files: z
+    .array(z.object({ path: z.string(), attachment: z.string().nullable(), photo: z.string().nullable() }))
+    .default([]),
 });
 export type Report = z.infer<typeof ReportSchema>;
+
+export const FileInfoSchema = z.object({
+  id: z.string(),
+  report_id: z.string(),
+  source: z.enum(["sample", "uploaded"]),
+  kind: z.enum(["document", "photo"]),
+  attachment: z.string().nullable(),
+  caption: z.string(),
+  filename: z.string(),
+  content_type: z.string(),
+  size: z.number(),
+  method: z.string(),
+  pages: z.number(),
+  ocr_pages: z.number(),
+  text: z.string(),
+  date_stamp: z.string().nullable(),
+  stamp_text: z.string(),
+  notes: z.array(z.string()),
+});
+export type FileInfo = z.infer<typeof FileInfoSchema>;
 
 export const ReportDetailSchema = z.object({
   report: ReportSchema,
   source: Source,
   pages: z.array(z.object({ number: z.number(), id: z.string(), title: z.string(), body: z.string() })),
   inputs: z.array(z.string()),
+  files: z.array(FileInfoSchema).default([]),
 });
 export type ReportDetail = z.infer<typeof ReportDetailSchema>;
 
@@ -123,6 +157,7 @@ export const InfoSchema = z.object({
   report_types: z.array(z.string()),
   batch_max_rules: z.number(),
   classifier: z.string().default("phrases"),
+  ocr: z.string().nullable().default(null),
 });
 export type Info = z.infer<typeof InfoSchema>;
 
@@ -177,6 +212,8 @@ export const RunSchema = z.object({
 });
 export type Run = z.infer<typeof RunSchema>;
 
+export type FileUpload = { file: File; kind: "document" | "photo"; attachment: string; caption: string };
+
 export class ApiError extends Error {
   constructor(
     message: string,
@@ -188,10 +225,11 @@ export class ApiError extends Error {
 
 async function request<T>(path: string, schema: z.ZodType<T>, init?: RequestInit): Promise<T> {
   let response: Response;
+  const json = !(init?.body instanceof FormData);
   try {
     response = await fetch(`${API_URL}${path}`, {
       ...init,
-      headers: { "Content-Type": "application/json", ...init?.headers },
+      headers: { ...(json ? { "Content-Type": "application/json" } : {}), ...init?.headers },
     });
   } catch {
     throw new ApiError(`The Pre-QA API isn't reachable at ${API_URL}.`, 0);
@@ -223,6 +261,20 @@ export const api = {
       body: JSON.stringify(report),
     }),
   resetReport: (id: string) => request(`/reports/${encodeURIComponent(id)}`, z.undefined(), { method: "DELETE" }),
+  uploadFile: (reportId: string, upload: FileUpload) => {
+    const form = new FormData();
+    form.append("file", upload.file);
+    form.append("kind", upload.kind);
+    if (upload.kind === "document") form.append("attachment", upload.attachment);
+    form.append("caption", upload.caption);
+    return request(`/reports/${encodeURIComponent(reportId)}/files`, FileInfoSchema, { method: "POST", body: form });
+  },
+  deleteFile: (reportId: string, fileId: string) =>
+    request(`/reports/${encodeURIComponent(reportId)}/files/${encodeURIComponent(fileId)}`, z.undefined(), {
+      method: "DELETE",
+    }),
+  fileUrl: (reportId: string, fileId: string) =>
+    `${API_URL}/reports/${encodeURIComponent(reportId)}/files/${encodeURIComponent(fileId)}/content`,
   rules: () => request("/rules", z.array(RuleSchema)),
   createRule: (draft: RuleDraft) => request("/rules", RuleSchema, post(draft)),
   updateRule: (id: string, draft: RuleDraft) =>

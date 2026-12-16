@@ -74,12 +74,41 @@ test("a valuation that fails every check, with LLM rules marked as settled offli
   await analyse(page);
 
   const panel = page.getByRole("complementary", { name: "Pre-QA review" });
-  await expect(panel.locator('[data-testid^="finding-VAL-"][data-status="flagged"]')).toHaveCount(14);
+  // VAL-015 reads the photo date stamps: flagged where Tesseract is installed, "could not run" where it isn't.
+  await expect(panel.locator('[data-testid^="finding-VAL-"]:not([data-testid="finding-VAL-015"])[data-status="flagged"]')).toHaveCount(14);
+  await expect(panel.getByTestId("finding-VAL-015")).toHaveAttribute("data-status", /flagged|not_run/);
   await expect(panel.getByTestId("finding-VAL-001")).toContainText("Code");
   await expect(panel.getByTestId("finding-VAL-007")).toContainText("Code + classifier");
   await expect(panel.getByTestId("finding-VAL-012")).toContainText("985,000.00, but the data on file says 958,000.00");
   await expect(panel.getByTestId("finding-VAL-009")).toContainText("LLM rule · offline");
   await expect(panel.getByTestId("finding-VAL-009")).not.toContainText("LLM judgement");
+});
+
+test("a report's scans and photos are listed with what was read, and an uploaded document feeds the checks", async ({ page }) => {
+  await openReport(page, "Valuation: Townhouse 4, 14 Wattle Grove, Riverbend");
+  const files = page.getByRole("region", { name: "Attachments and photos" });
+  await expect(files.getByTestId("document-file")).toHaveCount(2);
+  await expect(files.getByTestId("photo-file")).toHaveCount(3);
+  await expect(files.getByRole("link", { name: "strata-report.pdf" })).toBeVisible();
+  await expect(files.getByAltText("Garage wall, damp staining")).toBeVisible();
+
+  await openReport(page, "Valuation: Unit 7, 22 Harbour Street, Northport");
+  const sound = page.getByRole("region", { name: "Attachments and photos" });
+  await sound.getByLabel("Choose a file").setInputFiles({
+    name: "strata.txt",
+    mimeType: "text/plain",
+    buffer: Buffer.from("Strata report. A special levy of $9,000 per lot was raised in 2026 for roof works."),
+  });
+  await sound.getByLabel("Attachment name").fill("strata_report");
+  await sound.getByRole("button", { name: "Upload and read" }).click();
+  await expect(sound.getByRole("link", { name: "strata.txt" })).toBeVisible();
+
+  await analyse(page);
+  const panel = page.getByRole("complementary", { name: "Pre-QA review" });
+  await expect(panel.getByTestId("finding-VAL-011")).toHaveAttribute("data-status", "flagged");
+
+  await sound.getByRole("button", { name: "Remove strata.txt" }).click();
+  await expect(sound.getByRole("link", { name: "strata.txt" })).toHaveCount(0);
 });
 
 test("adding a rule: try it on a report, save it, and see it in the next analysis", async ({ page }) => {

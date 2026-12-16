@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
+import { ReportFiles } from "@/components/ReportFiles";
 import type { ReportDetail } from "@/lib/api";
 import { humanize } from "@/lib/format";
 import { highlight } from "@/lib/highlight";
@@ -49,6 +50,7 @@ export function ReportPreview({ detail, focus }: { detail: ReportDetail; focus: 
           </article>
         );
       })}
+      <ReportFiles detail={detail} />
       <details className="rounded-md border border-slate-200 bg-white px-5 py-3 text-sm shadow-sm">
         <summary className="cursor-pointer font-medium text-slate-800">Report data and attachments</summary>
         <dl className="mt-3 grid grid-cols-[max-content_1fr] gap-x-4 gap-y-1 text-xs">
@@ -63,7 +65,11 @@ export function ReportPreview({ detail, focus }: { detail: ReportDetail; focus: 
         </dl>
         {attachments.map(([name, text]) => (
           <div key={name} className="mt-4">
-            <p className="text-xs font-medium text-slate-500">Attachment: {humanize(name)}</p>
+            <p className="text-xs font-medium text-slate-500">
+              Attachment: {humanize(name)}
+              {detail.files.some((f) => f.attachment === name && f.text && f.notes.length === 0) &&
+                " (typed transcript; the checks read the text from the file above)"}
+            </p>
             <pre className="mt-1 rounded bg-slate-50 p-3 text-xs whitespace-pre-wrap text-slate-700">{text}</pre>
           </div>
         ))}

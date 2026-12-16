@@ -39,6 +39,8 @@ export function SiteHeader() {
             {info.data.offline && " (no API key)"}
             <span className="mx-2 text-slate-300">·</span>
             Classifier: <span className="font-mono text-slate-700">{info.data.classifier}</span>
+            <span className="mx-2 text-slate-300">·</span>
+            OCR: <span className="font-mono text-slate-700">{info.data.ocr ?? "not installed"}</span>
           </span>
         )}
       </div>

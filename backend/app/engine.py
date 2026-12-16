@@ -205,8 +205,13 @@ def judge_batch(report: Report, rules: list[Rule], judge: JudgementModel) -> tup
     return findings, usage, model
 
 
+# Bump when the shape or wording of findings changes, so cached results from older code aren't replayed.
+FINDINGS_VERSION = 2
+
+
 def request_key(report: Report, rules: list[Rule], model: str) -> str:
     payload = {
+        "version": FINDINGS_VERSION,
         "report": report.model_dump(exclude={"note", "title"}),
         "rules": [[r.id, r.prose_hash, r.model_dump_json(exclude={"body"})] for r in rules],
         "model": model,

@@ -240,12 +240,14 @@ def judge_batch(report: Report, rules: list[Rule], judge: JudgementModel) -> tup
     got = {j.rule_id: j for j in result.judgements if j.rule_id in by_id}
 
     unavailable: dict[str, str] = {}
-    for rule_id in [rid for rid in by_id if rid not in got]:
+    missing = [rid for rid in by_id if rid not in got]
+    for rule_id in missing:
         try:
             retry = judge.judge(report, [by_id[rule_id]])
         except JudgeUnavailable as error:
-            unavailable[rule_id] = str(error)
-            continue
+            # asking again for the others would only wait out the same timeout or quota
+            unavailable = {rid: str(error) for rid in missing if rid not in got}
+            break
         usage.add(retry.usage)
         got.update({j.rule_id: j for j in retry.judgements if j.rule_id == rule_id})
 

@@ -125,6 +125,8 @@ def test_a_quote_from_the_report_data_is_found_whatever_its_characters(samples):
     for quote in ["Café Road – East", "line one line two", 'He said "hi"', "ünit 7"]:
         assert report.contains_quote(quote), quote
     assert not report.contains_quote("Café Road West")
+    adjacent = samples["VAL-3001"].model_copy(update={"fields": {"pool": "No", "easement": "Easement"}})
+    assert not adjacent.contains_quote("no easement")
 
 
 def test_a_retry_the_judge_cannot_answer_is_not_run_and_keeps_the_first_call_tokens(samples):
@@ -142,9 +144,12 @@ def test_a_retry_the_judge_cannot_answer_is_not_run_and_keeps_the_first_call_tok
                 raise JudgeUnavailable("Gemini's free daily quota is used up.")
             return JudgeResult(judgements=[], usage=Usage(input_tokens=1000, output_tokens=50), model="x")
 
-    findings, usage, _ = engine.judge_batch(samples["VAL-3001"], [RULES["VAL-012"]], FirstOnly())
-    assert findings[0].status == "not_run" and "daily quota" in findings[0].reason
+    judge = FirstOnly()
+    rules = [RULES["VAL-012"], RULES["VAL-013"], RULES["VAL-009"]]
+    findings, usage, _ = engine.judge_batch(samples["VAL-3001"], rules, judge)
+    assert [f.status for f in findings] == ["not_run"] * 3 and all("daily quota" in f.reason for f in findings)
     assert usage.input_tokens == 1000
+    assert judge.calls == 2  # one failed retry is enough: the rest aren't asked
 
 
 def test_every_judgement_is_advisory_never_a_pass_or_fail():

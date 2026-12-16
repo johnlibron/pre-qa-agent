@@ -282,8 +282,28 @@ export const RunSchema = z.object({
   feedback: z.array(FeedbackSchema),
   overrides: z.array(OverrideSchema).default([]),
   released: ReleaseSchema.nullable().default(null),
+  validation_override: z
+    .object({
+      by: z.string(),
+      reason: z.string(),
+      problems: z.array(z.object({ path: z.string(), message: z.string() })),
+    })
+    .nullable()
+    .default(null),
 });
 export type Run = z.infer<typeof RunSchema>;
+
+const ProblemSchema = z.object({ path: z.string(), message: z.string() });
+export type Problem = z.infer<typeof ProblemSchema>;
+export const ValidationSchema = z.object({
+  report_id: z.string(),
+  valid: z.boolean(),
+  problems: z.array(ProblemSchema),
+  can_override: z.boolean(),
+  override_min_reason: z.number(),
+});
+export type Validation = z.infer<typeof ValidationSchema>;
+export type ValidationOverride = { by: string; reason: string };
 
 export type FileUpload = { file: File; kind: "document" | "photo"; attachment: string; caption: string };
 
@@ -362,10 +382,12 @@ export const api = {
   compileRule: (req: CompileRequest) => request("/rules/compile", CompiledSchema, post(req)),
   tryRule: (draft: RuleDraft, reportId: string) =>
     request("/rules/try", RuleTrialSchema, post({ rule: draft, report_id: reportId })),
-  quick: (reportId: string) => request("/evaluations/quick", QuickSchema, post({ report_id: reportId })),
+  validation: (reportId: string) => request(`/reports/${encodeURIComponent(reportId)}/validation`, ValidationSchema),
+  quick: (reportId: string, override?: ValidationOverride) =>
+    request("/evaluations/quick", QuickSchema, post({ report_id: reportId, validation_override: override })),
   plan: (reportId: string) => request("/evaluations/plan", PlanSchema, post({ report_id: reportId })),
-  evaluate: (reportId: string, ruleIds: string[]) =>
-    request("/evaluations", BatchSchema, post({ report_id: reportId, rule_ids: ruleIds })),
+  evaluate: (reportId: string, ruleIds: string[], override?: ValidationOverride) =>
+    request("/evaluations", BatchSchema, post({ report_id: reportId, rule_ids: ruleIds, validation_override: override })),
   saveRun: (body: {
     report_id: string;
     model: string;
@@ -375,6 +397,7 @@ export const api = {
     output_tokens: number;
     cost_usd: number;
     duration_ms: number;
+    validation_override?: ValidationOverride;
   }) => request("/runs", RunSchema, post(body)),
   runs: (reportId?: string) =>
     request(`/runs${reportId ? `?report_id=${encodeURIComponent(reportId)}` : ""}`, z.array(RunSchema)),

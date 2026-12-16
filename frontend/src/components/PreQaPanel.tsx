@@ -3,7 +3,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { type AnalysisState, groupFindings, IDLE, runAnalysis } from "@/lib/analysis";
-import { api, type Finding, type Gate, type Mark } from "@/lib/api";
+import { api, type Finding, type Gate, type Mark, type ValidationOverride } from "@/lib/api";
 import { canChange, saveReviewer, savedReviewer } from "@/lib/gate";
 import { seconds, tokens, usd } from "@/lib/format";
 import { Button } from "./Button";
@@ -11,6 +11,7 @@ import { ErrorNote } from "./Card";
 import { FindingCard } from "./FindingCard";
 import type { OverrideProps } from "./OverrideControl";
 import { ReleaseGate } from "./ReleaseGate";
+import { ValidationGate } from "./ValidationGate";
 
 /** Mount with `key={reportId}` so switching reports starts from a clean panel. */
 type Props = { reportId: string; onSelect: (finding: Finding) => void };
@@ -32,6 +33,14 @@ export function PreQaPanel({ reportId, onSelect }: Props) {
     refetchOnWindowFocus: true,
   });
   const gate = gateQuery.data;
+  const validationQuery = useQuery({
+    queryKey: ["validation", reportId],
+    queryFn: () => api.validation(reportId),
+    staleTime: 0,
+    refetchOnWindowFocus: true,
+  });
+  const validation = validationQuery.data;
+  const invalid = validation !== undefined && !validation.valid;
 
   function changeReviewer(name: string) {
     setReviewer(name);
@@ -79,9 +88,9 @@ export function PreQaPanel({ reportId, onSelect }: Props) {
 
   const busy = state.phase === "quick" || state.phase === "judging" || state.phase === "saving";
 
-  async function analyse() {
+  async function analyse(validationOverride?: ValidationOverride) {
     setMarks({});
-    await runAnalysis(api, reportId, setState);
+    await runAnalysis(api, reportId, setState, { validationOverride });
     queryClient.invalidateQueries({ queryKey: ["runs"] });
   }
 
@@ -100,12 +109,33 @@ export function PreQaPanel({ reportId, onSelect }: Props) {
       <div className="rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
         <div className="flex items-center justify-between gap-2">
           <h2 className="font-semibold text-slate-900">Pre-QA review</h2>
-          <Button onClick={analyse} loading={busy}>
+          <Button
+            onClick={() => analyse()}
+            loading={busy}
+            disabled={invalid || validation === undefined}
+            title={invalid ? "Fix the validation problems first, or override" : undefined}
+          >
             {state.phase === "idle" ? "Analyse" : busy ? "Analysing" : "Analyse again"}
           </Button>
         </div>
         <Status state={state} />
+        {state.run?.validation_override && (
+          <p className="mt-2 text-xs text-amber-800" data-testid="validation-override">
+            Analysed despite {state.run.validation_override.problems.length} validation problems: overridden by{" "}
+            {state.run.validation_override.by}: {state.run.validation_override.reason}
+          </p>
+        )}
       </div>
+      {invalid && (
+        <ValidationGate
+          validation={validation}
+          reviewer={reviewer}
+          onReviewer={changeReviewer}
+          busy={busy}
+          onOverride={(override) => analyse(override)}
+        />
+      )}
+      {validationQuery.error && <ErrorNote error={validationQuery.error} />}
 
       {state.error && <ErrorNote error={new Error(state.error)} />}
       {gate && (

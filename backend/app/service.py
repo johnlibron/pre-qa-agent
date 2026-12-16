@@ -15,7 +15,7 @@ from pydantic import BaseModel
 from sqlalchemy import select as sql_select
 from sqlalchemy.orm import sessionmaker
 
-from app import classifier, compiler, documents, engine, gate, releases
+from app import classifier, compiler, documents, engine, gate, releases, validation
 from app import judge as judges
 from app.config import Settings
 from app.db import CachedExtraction, CachedResult, RuleRelease, StoredFile, StoredReport
@@ -118,6 +118,7 @@ class PreQaService:
         self._files_lock = threading.Lock()
         self._load_rules()
         self.samples: dict[str, Report] = load_samples(settings.samples_dir)
+        self.schemas = validation.load_schemas(settings.schemas_dir)
         self.judge = judge or make_judge(settings)
         self.classifier = classifier.make_classifier(settings.classifier, settings.classifier_model_dir)
         self._start_releases()
@@ -291,6 +292,10 @@ class PreQaService:
         """Read every sample's files once, so the first Analyse doesn't wait for OCR."""
         for report in self.samples.values():
             self.list_files(report)
+
+    def validate(self, report: Report) -> list[validation.Problem]:
+        """How the report breaks its type's schema; empty when it keeps to it or its type has none."""
+        return validation.validate(report, self.schemas.get(report.type))
 
     # ---------- Rules ----------
 

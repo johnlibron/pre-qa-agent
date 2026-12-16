@@ -1,0 +1,21 @@
+# The shape an expense claim must have before it is analysed. Content is the rules' job: this only
+# checks that each field is there, with the right kind of value.
+type: expense_claim
+fields:
+  employee: {type: string}
+  department: {type: string}
+  approver: {type: string, nullable: true}
+  submitted: {type: date}
+  trip_start: {type: date}
+  trip_end: {type: date}
+  total_claimed: {type: number, min: 0}
+  lines:
+    type: list
+    min_items: 1
+    items:
+      date: {type: date}
+      category: {type: string}
+      description: {type: string}
+      amount: {type: number}
+      receipt: {type: boolean}
+sections: [summary, expense_notes, declaration]

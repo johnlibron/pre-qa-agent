@@ -58,5 +58,6 @@ export const run = (overrides: Partial<Run> = {}): Run => ({
   feedback: [],
   overrides: [],
   released: null,
+  validation_override: null,
   ...overrides,
 });

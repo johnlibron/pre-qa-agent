@@ -1,0 +1,24 @@
+type: property_valuation
+fields:
+  address: {type: string}
+  property_type: {type: string}
+  land_area_sqm: {type: number, min: 0, nullable: true}
+  bedrooms: {type: integer, min: 0, nullable: true}
+  inspection_date: {type: date}
+  valuation_date: {type: date}
+  market_value: {type: number, min: 0}
+  comparables:
+    type: list
+    items:
+      address: {type: string}
+      sale_date: {type: date}
+      price: {type: number, min: 0}
+      land_area_sqm: {type: number, min: 0, nullable: true}
+      notes: {type: string, optional: true}
+  valuer:
+    type: object
+    fields:
+      name: {type: string}
+      licence_number: {type: string, nullable: true}
+      signed_date: {type: date, nullable: true}
+sections: [summary, sales_evidence, valuation_rationale, sign_off]

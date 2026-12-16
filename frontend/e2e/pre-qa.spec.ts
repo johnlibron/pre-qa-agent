@@ -60,6 +60,35 @@ test("editing a report and checking it again clears the finding it fixed", async
   await expect(page.getByRole("navigation", { name: "Reports" })).not.toContainText("edited");
 });
 
+test("a report that breaks its schema can't be analysed until a reviewer overrides it with a reason", async ({ page }) => {
+  await openReport(page, "Client visit to Chicago");
+  await page.getByRole("button", { name: "Edit report" }).click();
+  const editor = page.getByRole("textbox", { name: "Report JSON" });
+  const json = JSON.parse(await editor.inputValue());
+  delete json.fields.submitted;
+  await editor.fill(JSON.stringify(json, null, 2));
+  await page.getByRole("button", { name: "Save" }).click();
+
+  const panel = page.getByRole("complementary", { name: "Pre-QA review" });
+  const validation = panel.getByRole("region", { name: "Validation" });
+  await expect(validation).toContainText("1 validation problem");
+  await expect(validation).toContainText("fields.submitted is missing");
+  await expect(panel.getByRole("button", { name: "Analyse" })).toBeDisabled();
+
+  await validation.getByRole("button", { name: "Override" }).click();
+  const form = validation.getByRole("form", { name: "Override validation" });
+  await form.getByRole("textbox", { name: "Your name" }).fill("Sam Reviewer");
+  await form.getByRole("textbox", { name: "Why analyse it anyway?" }).fill("The submitted date is on the paper form.");
+  await form.getByRole("button", { name: "Override and analyse" }).click();
+  await expect(panel.getByTestId("validation-override")).toContainText("overridden by Sam Reviewer");
+  await expect(panel.getByTestId("finding-EXP-005")).toBeVisible();
+
+  await page.getByRole("button", { name: "Edit report" }).click();
+  await page.getByRole("button", { name: "Undo my changes" }).click();
+  await expect(validation).toHaveCount(0);
+  await expect(panel.getByRole("button", { name: /Analyse/ })).toBeEnabled();
+});
+
 test("the rules page filters by who decides", async ({ page }) => {
   await page.goto("/rules");
   await page.getByLabel("Decided by").selectOption("llm");

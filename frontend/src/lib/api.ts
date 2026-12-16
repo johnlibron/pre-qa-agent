@@ -195,6 +195,7 @@ export type RuleTrial = z.infer<typeof RuleTrialSchema>;
 
 export const InfoSchema = z.object({
   model: z.string(),
+  models: z.array(z.string()).default([]),
   offline: z.boolean(),
   rules: z.number(),
   llm_rules: z.number(),
@@ -381,14 +382,14 @@ export const api = {
     request(`/rules/${encodeURIComponent(id)}`, RuleSchema, { method: "PUT", body: JSON.stringify(draft) }),
   deleteRule: (id: string) => request(`/rules/${encodeURIComponent(id)}`, z.undefined(), { method: "DELETE" }),
   compileRule: (req: CompileRequest) => request("/rules/compile", CompiledSchema, post(req)),
-  tryRule: (draft: RuleDraft, reportId: string) =>
-    request("/rules/try", RuleTrialSchema, post({ rule: draft, report_id: reportId })),
+  tryRule: (draft: RuleDraft, reportId: string, model?: string) =>
+    request("/rules/try", RuleTrialSchema, post({ rule: draft, report_id: reportId, model })),
   validation: (reportId: string) => request(`/reports/${encodeURIComponent(reportId)}/validation`, ValidationSchema),
   quick: (reportId: string, override?: ValidationOverride) =>
     request("/evaluations/quick", QuickSchema, post({ report_id: reportId, validation_override: override })),
-  plan: (reportId: string) => request("/evaluations/plan", PlanSchema, post({ report_id: reportId })),
-  evaluate: (reportId: string, ruleIds: string[], override?: ValidationOverride) =>
-    request("/evaluations", BatchSchema, post({ report_id: reportId, rule_ids: ruleIds, validation_override: override })),
+  plan: (reportId: string, model?: string) => request("/evaluations/plan", PlanSchema, post({ report_id: reportId, model })),
+  evaluate: (reportId: string, ruleIds: string[], override?: ValidationOverride, model?: string) =>
+    request("/evaluations", BatchSchema, post({ report_id: reportId, rule_ids: ruleIds, validation_override: override, model })),
   saveRun: (body: {
     report_id: string;
     model: string;

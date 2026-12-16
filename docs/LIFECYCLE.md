@@ -30,6 +30,7 @@ This document follows one report, **VAL-3001**, a property valuation that fails 
 18. [The lifecycle of a rule](#18-the-lifecycle-of-a-rule)
     - [Model rule tests](#model-rule-tests)
 19. [Offline stand-in, a local model, Gemini or Claude](#19-offline-stand-in-a-local-model-gemini-or-claude)
+    - [Choosing the model per request](#choosing-the-model-per-request)
 20. [Cost and time](#20-cost-and-time)
 21. [Everything VAL-3001 trips, in one table](#21-everything-val-3001-trips-in-one-table)
 
@@ -831,6 +832,19 @@ COMPOSE_PROFILES=ollama          # so `make up` starts the ollama service too
 **Gemini.** `gemini:<model>` calls the Gemini API's `generateContent` with the key in an `x-goog-api-key` header, the system prompt as `systemInstruction`, the two blocks as parts, temperature 0 and `responseJsonSchema` set to the answer schema (with every `$ref` expanded). A busy model (503), a rate limit (429) or a server error is tried twice more, after 5 s and 20 s (or Google's Retry-After, up to a minute). If it still fails, a rate limit answers 503 with "wait a minute and Analyse again" and a busy model suggests another one. A spent daily quota (the free tier allows as few as 20 requests a day per model) isn't retried: the 503 says when it resets and suggests another model; a bad key answers 503 with Google's message; a blocked prompt counts as a declined batch. The free tier costs nothing, so runs show $0. If your project is billed, set `GEMINI_PRICE_IN` and `GEMINI_PRICE_OUT` (US$ per million tokens) so the cost shown is right.
 
 A 7B model is a weaker reader than Claude: it misses more and invents more. The guardrails matter more with it. Quotes that aren't really in the report are dropped, value checks let code settle figures, and every flag stays advisory. If Ollama is down, Analyse answers 503 with the reason, for example "Can't reach Ollama at http://ollama:11434".
+
+### Choosing the model per request
+
+`PREQA_MODEL` is the default. `PREQA_MODELS` lists the other models a request may choose, comma-separated:
+
+```bash
+PREQA_MODEL=gemini:gemini-3.5-flash-lite
+PREQA_MODELS=offline,ollama:qwen3:4b,claude-haiku-5-5
+```
+
+Each is set up at start-up the same way as `PREQA_MODEL`, so a model with no price row stops start-up, and one whose key is missing answers 503 when it's used. `GET /info` lists them as `models`, default first. With more than one, the panel shows a **Model** picker next to Analyse; the choice is remembered in the browser.
+
+A request names its model with `model`: `POST /evaluations/plan`, `/evaluations`, `/review`, `/rules/try` and `/rules/compile` in the body, `POST /review/inline` as a query parameter. Leave it out for the default. A model that isn't offered answers 422 and lists the ones that are. Each model has its own result-cache entries (the model's name is part of the key), and the run records the model that judged it.
 
 ## 20. Cost and time
 

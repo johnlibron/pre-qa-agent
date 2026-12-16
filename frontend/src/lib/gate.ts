@@ -19,6 +19,26 @@ export function saveReviewer(name: string): void {
   }
 }
 
+const MODEL_KEY = "preqa.model";
+
+/** The model this browser last chose, if the API still offers it; otherwise the API's default. */
+export function savedModel(models: string[]): string | undefined {
+  try {
+    const model = localStorage.getItem(MODEL_KEY);
+    return model && models.includes(model) ? model : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+export function saveModel(model: string): void {
+  try {
+    localStorage.setItem(MODEL_KEY, model);
+  } catch {
+    // private mode: the choice is just not remembered
+  }
+}
+
 export function headline(gate: Gate): string {
   switch (gate.state) {
     case "released":

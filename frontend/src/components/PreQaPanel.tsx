@@ -4,7 +4,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { type AnalysisState, groupFindings, IDLE, runAnalysis } from "@/lib/analysis";
 import { api, type Finding, type Gate, type Mark, type ValidationOverride } from "@/lib/api";
-import { canChange, saveReviewer, savedReviewer } from "@/lib/gate";
+import { canChange, saveModel, savedModel, saveReviewer, savedReviewer } from "@/lib/gate";
 import { seconds, tokens, usd } from "@/lib/format";
 import { Button } from "./Button";
 import { ErrorNote } from "./Card";
@@ -40,6 +40,14 @@ export function PreQaPanel({ reportId, onSelect }: Props) {
     refetchOnWindowFocus: true,
   });
   const validation = validationQuery.data;
+  const info = useQuery({ queryKey: ["info"], queryFn: api.info });
+  const models = info.data?.models ?? [];
+  const [chosen, setChosen] = useState<string | undefined>();
+  const model = chosen ?? savedModel(models);
+  function chooseModel(name: string) {
+    setChosen(name);
+    saveModel(name);
+  }
   const invalid = validation !== undefined && !validation.valid;
 
   function changeReviewer(name: string) {
@@ -90,7 +98,7 @@ export function PreQaPanel({ reportId, onSelect }: Props) {
 
   async function analyse(validationOverride?: ValidationOverride) {
     setMarks({});
-    await runAnalysis(api, reportId, setState, { validationOverride });
+    await runAnalysis(api, reportId, setState, { validationOverride, model });
     queryClient.invalidateQueries({ queryKey: ["runs"] });
   }
 
@@ -109,6 +117,23 @@ export function PreQaPanel({ reportId, onSelect }: Props) {
       <div className="rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
         <div className="flex items-center justify-between gap-2">
           <h2 className="font-semibold text-slate-900">Pre-QA review</h2>
+          {models.length > 1 && (
+            <label className="ml-auto flex items-center gap-1 text-xs text-slate-600">
+              Model
+              <select
+                value={model ?? models[0]}
+                onChange={(e) => chooseModel(e.target.value)}
+                disabled={busy}
+                className="rounded border border-slate-300 bg-white px-1.5 py-1 text-xs"
+              >
+                {models.map((m) => (
+                  <option key={m} value={m}>
+                    {m}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
           <Button
             onClick={() => analyse()}
             loading={busy}

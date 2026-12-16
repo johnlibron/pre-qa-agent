@@ -68,7 +68,8 @@ export async function runAnalysis(
     parallel = 3,
     now = () => Date.now(),
     validationOverride,
-  }: { parallel?: number; now?: () => number; validationOverride?: ValidationOverride } = {},
+    model,
+  }: { parallel?: number; now?: () => number; validationOverride?: ValidationOverride; model?: string } = {},
 ): Promise<AnalysisState> {
   const started = now();
   let state: AnalysisState = { ...IDLE, phase: "quick" };
@@ -79,7 +80,7 @@ export async function runAnalysis(
   emit({});
 
   try {
-    const [quick, plan] = await Promise.all([api.quick(reportId, validationOverride), api.plan(reportId)]);
+    const [quick, plan] = await Promise.all([api.quick(reportId, validationOverride), api.plan(reportId, model)]);
     emit({
       phase: plan.batches.length ? "judging" : "saving",
       findings: sortFindings(quick.findings),
@@ -89,7 +90,7 @@ export async function runAnalysis(
     });
 
     const judgeBatch = async (ruleIds: string[]) => {
-      const batch = await api.evaluate(reportId, ruleIds, validationOverride);
+      const batch = await api.evaluate(reportId, ruleIds, validationOverride, model);
       emit({
         findings: sortFindings([...state.findings, ...batch.findings]),
         pending: state.pending.filter((id) => !ruleIds.includes(id)),

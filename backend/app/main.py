@@ -32,6 +32,7 @@ from app.service import (
     RuleConflict,
     RuleReadOnly,
     RuleTrial,
+    UnknownModel,
     result_hash,
     sort_findings,
 )
@@ -123,18 +124,20 @@ class CompileRequest(BaseModel):
     body: str = Field(min_length=10, max_length=4000)
     applies_to: list[str] = Field(min_length=1, max_length=10)
     tags: list[str] | None = None
+    model: str | None = Field(None, description="A model from /info's models; the default when left out.")
     requires: list[str] = Field(default_factory=list)
     severity: Severity = Severity.WARNING
     wording: str = Field("", max_length=300)
 
     def to_rule(self) -> Rule:
-        data = self.model_dump(exclude_none=True)
+        data = self.model_dump(exclude_none=True, exclude={"model"})
         return Rule(**{**data, "wording": self.wording or self.title}, id="NEW-001", bucket=Bucket.LLM)
 
 
 class TryRule(BaseModel):
     rule: RuleDraft
     report_id: str
+    model: str | None = Field(None, description="A model from /info's models; the default when left out.")
 
 
 def _validation_message(error: dict) -> str:
@@ -173,11 +176,13 @@ class EvaluateRequest(BaseModel):
     report_id: str
     rule_ids: list[str] = Field(min_length=1, max_length=50)
     validation_override: ValidationOverrideIn | None = OVERRIDE_FIELD
+    model: str | None = Field(None, description="A model from /info's models; the default when left out.")
 
 
 class ReportRef(BaseModel):
     report_id: str
     validation_override: ValidationOverrideIn | None = OVERRIDE_FIELD
+    model: str | None = Field(None, description="A model from /info's models; the default when left out.")
 
 
 class QuickResult(BaseModel):
@@ -286,6 +291,7 @@ class GateOut(BaseModel):
 
 class AppInfo(BaseModel):
     model: str
+    models: list[str] = Field(description="Every model a request may choose; the first is the default.")
     offline: bool
     rules: int
     llm_rules: int
@@ -415,6 +421,10 @@ def create_app(config: Settings = settings, judge: JudgementModel | None = None)
         "code first, a text classifier for yes/no questions, and an LLM only where judgement is needed.",
     )
 
+    @app.exception_handler(UnknownModel)
+    async def unknown_model(_: Request, error: UnknownModel) -> JSONResponse:
+        return JSONResponse(status_code=422, content={"detail": str(error)})
+
     @app.exception_handler(JudgeUnavailable)
     async def judge_unavailable(_: Request, error: JudgeUnavailable) -> JSONResponse:
         return JSONResponse(status_code=503, content={"detail": str(error)})
@@ -457,6 +467,7 @@ def create_app(config: Settings = settings, judge: JudgementModel | None = None)
     def info() -> AppInfo:
         return AppInfo(
             model=service.judge.name,
+            models=list(service.judges),
             offline=service.judge.name == "offline",
             rules=len(service.rules),
             llm_rules=sum(r.bucket == "llm" for r in service.rules),
@@ -595,14 +606,14 @@ def create_app(config: Settings = settings, judge: JudgementModel | None = None)
         """Turn a rule written in words into an expression, with the model, and try it on the sample
         reports. Saves nothing: review the expression, then save the rule."""
         try:
-            return service.compile_rule(body.to_rule())
+            return service.compile_rule(body.to_rule(), body.model)
         except CompileError as error:
             raise HTTPException(422, f"The rule couldn't be compiled: {error}") from error
 
     @app.post("/rules/try", tags=["rules"])
     def try_rule(body: TryRule) -> RuleTrial:
         """Run a draft rule against one report without saving it. An LLM rule calls the judge."""
-        return service.try_rule(body.rule.to_rule(), report_or_404(body.report_id))
+        return service.try_rule(body.rule.to_rule(), report_or_404(body.report_id), body.model)
 
     @app.put("/rules/{rule_id}", tags=["rules"])
     def update_rule(rule_id: str, draft: RuleDraft) -> RuleOut:
@@ -685,7 +696,7 @@ def create_app(config: Settings = settings, judge: JudgementModel | None = None)
     @app.post("/evaluations/plan", tags=["evaluation"])
     def plan(body: ReportRef) -> Plan:
         """Which LLM rules apply, split into batches. Calls no model."""
-        return service.plan(report_or_404(body.report_id))
+        return service.plan(report_or_404(body.report_id), body.model)
 
     @app.post("/evaluations", tags=["evaluation"])
     def evaluate(body: EvaluateRequest) -> engine.BatchResult:
@@ -693,7 +704,7 @@ def create_app(config: Settings = settings, judge: JudgementModel | None = None)
         report = report_or_404(body.report_id)
         admitted(report, body.validation_override)
         try:
-            return service.evaluate(report, body.rule_ids)
+            return service.evaluate(report, body.rule_ids, body.model)
         except ValueError as error:
             raise HTTPException(422, str(error)) from error
 
@@ -702,13 +713,14 @@ def create_app(config: Settings = settings, judge: JudgementModel | None = None)
         """Every check in one call: quick checks, then the LLM batches in parallel."""
         report = report_or_404(body.report_id)
         admitted(report, body.validation_override)
-        return service.review(report)
+        return service.review(report, model=body.model)
 
     @app.post("/review/inline", tags=["evaluation"])
     def review_inline(
         report: Report,
         override_by: Annotated[str | None, Query(min_length=2, max_length=80)] = None,
         override_reason: Annotated[str | None, Query(max_length=1000)] = None,
+        model: Annotated[str | None, Query(description="A model from /info's models")] = None,
     ) -> Review:
         """Review a report sent in the body, without storing it. A report that breaks its schema needs
         `override_by` and `override_reason`."""
@@ -716,7 +728,7 @@ def create_app(config: Settings = settings, judge: JudgementModel | None = None)
         if override_by is not None or override_reason is not None:
             override = ValidationOverrideIn(by=override_by or "", reason=override_reason or "")
         admitted(report, override)
-        return service.review(report)
+        return service.review(report, model=model)
 
     # ---------- Runs ----------
 

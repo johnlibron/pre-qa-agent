@@ -24,7 +24,15 @@ from app.reports import Photo, Report, load_samples
 from app.rules import Bucket, Rule, RuleFileError, file_name, load_rules, parse_rule_file, to_markdown
 
 
-def make_judge(settings: Settings) -> JudgementModel:
+def model_choices(settings: Settings) -> list[str]:
+    """PREQA_MODEL first (the default), then each other model in PREQA_MODELS, once."""
+    extra = [m.strip() for m in settings.preqa_models.split(",") if m.strip()]
+    return list(dict.fromkeys([settings.preqa_model, *extra]))
+
+
+def make_judge(settings: Settings, spec: str | None = None) -> JudgementModel:
+    if spec is not None:
+        settings = settings.model_copy(update={"preqa_model": spec})
     if settings.preqa_model == "offline":
         return OfflineJudge(delay_seconds=settings.offline_delay_seconds)
     if settings.preqa_model.startswith("ollama:"):
@@ -89,6 +97,10 @@ class RuleConflict(ValueError):
     pass
 
 
+class UnknownModel(ValueError):
+    pass
+
+
 class RuleReadOnly(PermissionError):
     pass
 
@@ -120,6 +132,10 @@ class PreQaService:
         self.samples: dict[str, Report] = load_samples(settings.samples_dir)
         self.schemas = validation.load_schemas(settings.schemas_dir)
         self.judge = judge or make_judge(settings)
+        self.judges: dict[str, JudgementModel] = {self.judge.name: self.judge}
+        for spec in model_choices(settings)[1:]:
+            extra = make_judge(settings, spec)
+            self.judges.setdefault(extra.name, extra)
         self.classifier = classifier.make_classifier(settings.classifier, settings.classifier_model_dir)
         self._start_releases()
 
@@ -303,6 +319,14 @@ class PreQaService:
         self.rules: list[Rule] = load_rules(self.settings.rules_dir, self.settings.custom_rules_dir)
         self.rules_by_id = {r.id: r for r in self.rules}
 
+    def judge_for(self, model: str | None) -> JudgementModel:
+        """The judge a request asked for, by name; the default when it asked for none."""
+        if model is None:
+            return self.judge
+        if model not in self.judges:
+            raise UnknownModel(f"{model} isn't offered here; choose one of {', '.join(self.judges)}")
+        return self.judges[model]
+
     # ---------- Rule releases ----------
 
     @property
@@ -429,17 +453,19 @@ class PreQaService:
                 raise RuleReadOnly(f"{rule_id} is a bundled rule and can't be deleted here")
             (self.drafts_dir / rule.pack / rule.file).unlink(missing_ok=True)
 
-    def compile_rule(self, draft: Rule) -> compiler.Compiled:
+    def compile_rule(self, draft: Rule, model: str | None = None) -> compiler.Compiled:
         """The model's expression for a rule written in words, tried on every report of its type."""
+        judge = self.judge_for(model)
         reports = [self.prepared(r) for r, _ in self.list_reports()]
         bundled = [r for r in self.rules if r.source == "bundled"]
-        return compiler.compile_rule(draft, self.judge, reports, bundled, self.classifier)
+        return compiler.compile_rule(draft, judge, reports, bundled, self.classifier)
 
-    def try_rule(self, draft: Rule, report: Report) -> RuleTrial:
+    def try_rule(self, draft: Rule, report: Report, model: str | None = None) -> RuleTrial:
         """Run a draft rule against one report, as Analyse would, without saving anything."""
+        judge = self.judge_for(model)
         rule = draft.model_copy(update={"disabled": False, "pack": draft.pack or "custom"})
         report = self.prepared(report)
-        base = {"report_id": report.id, "model": self.judge.name}
+        base = {"report_id": report.id, "model": judge.name}
         if not rule.applies(report.type, report.tags):
             return RuleTrial(**base, applies=False)
         runnable, not_run = engine.select([rule], report)
@@ -447,12 +473,12 @@ class PreQaService:
             return RuleTrial(**base, applies=True, finding=not_run[0])
         if rule.bucket != Bucket.LLM:
             return RuleTrial(**base, applies=True, finding=engine.quick_checks(report, runnable, self.classifier)[0])
-        findings, usage, model = engine.judge_batch(report, runnable, self.judge)
+        findings, usage, model = engine.judge_batch(report, runnable, judge)
         return RuleTrial(
             **{**base, "model": model},
             applies=True,
             finding=findings[0],
-            cost_usd=round(cost_usd(self.judge.name, usage), 6),
+            cost_usd=round(cost_usd(judge.name, usage), 6),
         )
 
     # ---------- Evaluation ----------
@@ -467,22 +493,22 @@ class PreQaService:
         checked = gate.checked(prepared, self.rules)
         return self._quick(prepared), checked
 
-    def plan(self, report: Report) -> Plan:
-        return self._plan(self.prepared(report))
+    def plan(self, report: Report, model: str | None = None) -> Plan:
+        return self._plan(self.prepared(report), self.judge_for(model))
 
-    def evaluate(self, report: Report, rule_ids: list[str]) -> engine.BatchResult:
-        return self._evaluate(self.prepared(report), rule_ids)
+    def evaluate(self, report: Report, rule_ids: list[str], model: str | None = None) -> engine.BatchResult:
+        return self._evaluate(self.prepared(report), rule_ids, self.judge_for(model))
 
     def _quick(self, report: Report) -> list[engine.Finding]:
         runnable, not_run = engine.select(self.rules, report)
         return engine.quick_checks(report, runnable, self.classifier) + not_run
 
-    def _plan(self, report: Report) -> Plan:
+    def _plan(self, report: Report, judge: JudgementModel) -> Plan:
         runnable, _ = engine.select(self.rules, report)
         batches = engine.plan_batches(runnable, self.settings.batch_max_rules, self.settings.batch_max_chars)
-        return Plan(report_id=report.id, model=self.judge.name, batches=batches, llm_rules=sum(map(len, batches)))
+        return Plan(report_id=report.id, model=judge.name, batches=batches, llm_rules=sum(map(len, batches)))
 
-    def _evaluate(self, report: Report, rule_ids: list[str]) -> engine.BatchResult:
+    def _evaluate(self, report: Report, rule_ids: list[str], judge: JudgementModel) -> engine.BatchResult:
         runnable, _ = engine.select(self.rules, report)
         allowed = {r.id: r for r in runnable if r.bucket == "llm"}
         unknown = [rid for rid in rule_ids if rid not in allowed]
@@ -490,13 +516,13 @@ class PreQaService:
             raise ValueError(f"not LLM rules that apply to this report: {', '.join(unknown)}")
         rules = [allowed[rid] for rid in rule_ids]
 
-        key = engine.request_key(report, rules, self.judge.name)
+        key = engine.request_key(report, rules, judge.name)
         with self.sessions() as session:
             hit = session.get(CachedResult, key)
             if hit:
                 return engine.BatchResult(**{**hit.payload, "cached": True, "cost_usd": 0})
 
-        findings, usage, model = engine.judge_batch(report, rules, self.judge)
+        findings, usage, model = engine.judge_batch(report, rules, judge)
         result = engine.BatchResult(
             findings=findings,
             model=model,
@@ -504,7 +530,7 @@ class PreQaService:
             output_tokens=usage.output_tokens,
             cache_read_tokens=usage.cache_read_tokens,
             cache_write_tokens=usage.cache_write_tokens,
-            cost_usd=round(cost_usd(self.judge.name, usage), 6),
+            cost_usd=round(cost_usd(judge.name, usage), 6),
         )
         if not any(f.status == "not_run" for f in findings):
             with self.sessions.begin() as session:
@@ -512,19 +538,20 @@ class PreQaService:
                     session.add(CachedResult(key=key, payload=result.model_dump(mode="json")))
         return result
 
-    def review(self, report: Report, parallel: int = 3) -> Review:
+    def review(self, report: Report, parallel: int = 3, model: str | None = None) -> Review:
         """The whole pipeline in one call, for the API's /review and the command line."""
+        judge = self.judge_for(model)
         started = time.monotonic()
         report = self.prepared(report)
         findings = self._quick(report)
-        plan = self._plan(report)
+        plan = self._plan(report, judge)
         with ThreadPoolExecutor(max_workers=parallel) as pool:
-            results = list(pool.map(lambda ids: self._evaluate(report, ids), plan.batches))
+            results = list(pool.map(lambda ids: self._evaluate(report, ids, judge), plan.batches))
         for result in results:
             findings += result.findings
         return Review(
             report_id=report.id,
-            model=self.judge.name,
+            model=judge.name,
             findings=sort_findings(findings),
             input_tokens=sum(r.input_tokens for r in results),
             output_tokens=sum(r.output_tokens for r in results),

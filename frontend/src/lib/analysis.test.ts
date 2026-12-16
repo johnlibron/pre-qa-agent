@@ -55,6 +55,17 @@ test("an API failure stops the run with its message", async () => {
   expect(api.saveRun).not.toHaveBeenCalled();
 });
 
+test("the chosen model and a validation override go with every request", async () => {
+  const { api } = fakeApi([["EXP-011"], ["EXP-012"]]);
+  const override = { by: "Sam Reviewer", reason: "The approver is on leave this week." };
+  await runAnalysis(api, "EXP-1002", () => {}, { model: "ollama:qwen3:4b", validationOverride: override });
+  expect(api.quick).toHaveBeenCalledWith("EXP-1002", override);
+  expect(api.plan).toHaveBeenCalledWith("EXP-1002", "ollama:qwen3:4b");
+  expect(api.evaluate).toHaveBeenCalledWith("EXP-1002", ["EXP-011"], override, "ollama:qwen3:4b");
+  expect(api.evaluate).toHaveBeenCalledWith("EXP-1002", ["EXP-012"], override, "ollama:qwen3:4b");
+  expect(api.saveRun).toHaveBeenCalledWith(expect.objectContaining({ validation_override: override }));
+});
+
 test("findings sort flagged critical first, could-not-run before passed", () => {
   const sorted = sortFindings([
     finding({ rule_id: "A-003", status: "passed" }),

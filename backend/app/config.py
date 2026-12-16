@@ -40,6 +40,8 @@ class Settings(BaseSettings):
 
     # "offline" runs with no API key. Set a Claude model id (and ANTHROPIC_API_KEY) to use the model.
     preqa_model: str = "offline"
+    # Other models a request may choose, comma-separated, e.g. "offline,ollama:qwen3:4b,claude-haiku-5-5".
+    preqa_models: str = ""
     preqa_effort: str = "medium"
     # For PREQA_MODEL=ollama:<model>. In Docker, compose points this at the ollama service.
     ollama_url: str = "http://localhost:11434"

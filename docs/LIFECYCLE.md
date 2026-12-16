@@ -874,7 +874,10 @@ COMPOSE_PROFILES=ollama          # start the ollama service with the stack; `mak
 
 - It stands in for every model on offer except `offline` and itself.
 - When the chosen model can't be reached, that call goes to the fallback, and the chosen model then rests for `PREQA_FALLBACK_MINUTES` (10 by default), so later batches don't wait out its retries first. After the rest it is tried again.
-- A batch the fallback answered names it as its `model` and says why in `fallback`. The panel shows a notice, and the run is saved under the fallback's name.
+- A batch the fallback answered names it as its `model` and says why in `fallback`. The panel shows a notice, and the run is saved under the fallback's name. `POST /review` and the command line name it too, and a rule compiled by it gives it as the compile's `model`.
+- A missing key counts as unreachable. With a fallback set, `PREQA_MODEL` may lack its key: the fallback answers every call, with the reason. A fallback that lacks its own key doesn't stop start-up either; it answers 503 when it's needed.
+- While the chosen model rests, a batch the fallback has already answered comes from the cache. Asking for the fallback model by name gets the same cached answer, without the notice.
+- `offline` can be the fallback: no key and no download, but it only applies each rule's offline approximation, and it can't compile rules.
 - Its cost is priced as the fallback (Ollama is free), and its results are cached under the fallback's name, never under the chosen model's.
 - When the fallback can't be reached either, the request answers 503 and names both reasons.
 - `GET /info` gives it as `fallback_model`.

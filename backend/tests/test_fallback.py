@@ -80,3 +80,79 @@ def test_when_both_are_down_the_error_names_both():
 
 def test_without_a_fallback_nothing_changes(client):
     assert client.get("/info").json()["fallback_model"] is None
+
+
+def test_compile_works_with_a_fallback_and_names_the_model_that_answered():
+    from app import compiler
+    from app.reports import load_samples
+    from app.rules import load_rules
+    from tests.test_compiler import THREE_SALES, ScriptedModel, draft
+
+    class SpentModel(ScriptedModel):
+        name = "gemini:spent"
+
+        def structured(self, system, blocks, schema):
+            raise JudgeUnavailable("Gemini's daily quota is spent.")
+
+    stand_in = ScriptedModel(THREE_SALES)
+    judge = FallbackJudge(SpentModel(), stand_in, rest_seconds=600)
+    samples, rules = list(load_samples().values()), load_rules()
+    compiled = compiler.compile_rule(
+        draft("Flag when fewer than four comparable sales are listed."), judge, samples, rules
+    )
+    assert compiled.model == "scripted"
+
+    healthy = FallbackJudge(ScriptedModel(THREE_SALES), stand_in, rest_seconds=600)
+    assert compiler.compile_rule(draft("Fewer than four sales."), healthy, samples, rules).model == "scripted"
+
+
+def test_a_review_names_the_fallback_that_answered(settings, monkeypatch):
+    with app_with(settings, monkeypatch, Spent()) as client:
+        review = client.post("/review", json={"report_id": "VAL-3001"}).json()
+        assert review["model"] == "ollama:local" and "daily quota is spent" in review["fallback"]
+
+
+def test_an_offline_fallback_is_labelled_offline(settings, monkeypatch):
+    main = Spent()
+    monkeypatch.setattr("app.service.make_judge", lambda s, spec=None: OfflineJudge() if spec == "offline" else main)
+    s = settings.model_copy(update={"preqa_fallback_model": "offline"})
+    with TestClient(create_app(s, main)) as client:
+        review = client.post("/review", json={"report_id": "VAL-3001"}).json()
+        assert review["model"] == "offline"
+        assert all(f["decided_by"].startswith("offline") for f in review["findings"] if f["bucket"] == "llm")
+
+
+def test_a_main_model_without_its_key_starts_when_there_is_a_fallback(settings):
+    s = settings.model_copy(update={"preqa_model": "gemini:x", "gemini_api_key": "", "preqa_fallback_model": "offline"})
+    with TestClient(create_app(s)) as client:
+        assert client.get("/info").json()["fallback_model"] == "offline"
+        review = client.post("/review", json={"report_id": "VAL-3001"}).json()
+        assert review["model"] == "offline" and "GEMINI_API_KEY" in review["fallback"]
+
+
+def test_a_fallback_without_its_key_does_not_stop_start_up(settings):
+    s = settings.model_copy(update={"preqa_fallback_model": "gemini:x", "gemini_api_key": ""})
+    with TestClient(create_app(s)) as client:
+        assert client.get("/info").json()["fallback_model"] == "gemini:x"
+
+
+def test_while_the_main_model_rests_a_cached_fallback_answer_is_reused(settings, monkeypatch):
+    main = Spent()
+    with app_with(settings, monkeypatch, main) as client:
+        plan = client.post("/evaluations/plan", json={"report_id": "VAL-3001"}).json()
+        batch = {"report_id": "VAL-3001", "rule_ids": plan["batches"][0]}
+        client.post("/evaluations", json=batch)
+        again = client.post("/evaluations", json=batch).json()
+        assert again["cached"] and again["model"] == "ollama:local" and again["fallback"]
+
+
+def test_asking_the_fallback_itself_gets_its_cached_answer_without_the_notice(settings, monkeypatch):
+    fallback, main = Local(), Spent()
+    monkeypatch.setattr("app.service.make_judge", lambda s, spec=None: fallback if spec == "ollama:local" else main)
+    s = settings.model_copy(update={"preqa_fallback_model": "ollama:local", "preqa_models": "ollama:local"})
+    with TestClient(create_app(s, main)) as client:
+        plan = client.post("/evaluations/plan", json={"report_id": "VAL-3001"}).json()
+        batch = {"report_id": "VAL-3001", "rule_ids": plan["batches"][0]}
+        assert client.post("/evaluations", json=batch).json()["fallback"]
+        direct = client.post("/evaluations", json={**batch, "model": "ollama:local"}).json()
+        assert direct["cached"] and direct["fallback"] is None

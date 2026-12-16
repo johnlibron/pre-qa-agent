@@ -122,6 +122,7 @@ class Review(BaseModel):
 
     report_id: str
     model: str
+    fallback: str | None = None  # why the fallback model answered some batches, when it did
     findings: list[engine.Finding]
     input_tokens: int = 0
     output_tokens: int = 0
@@ -145,7 +146,12 @@ class PreQaService:
         self._load_rules()
         self.samples: dict[str, Report] = load_samples(settings.samples_dir)
         self.schemas = validation.load_schemas(settings.schemas_dir)
-        self.judge = judge or make_judge(settings)
+        try:
+            self.judge = judge or make_judge(settings)
+        except MissingKey as error:
+            if not settings.preqa_fallback_model.strip():
+                raise
+            self.judge = UnavailableJudge(settings.preqa_model, str(error))  # its fallback answers
         self.judges: dict[str, JudgementModel] = {self.judge.name: self.judge}
         for spec in model_choices(settings)[1:]:
             try:
@@ -387,7 +393,10 @@ class PreQaService:
         spec = settings.preqa_fallback_model.strip()
         if not spec:
             return None
-        fallback = self.judges.get(spec) or make_judge(settings, spec)
+        try:
+            fallback = self.judges.get(spec) or make_judge(settings, spec)
+        except MissingKey as error:
+            fallback = UnavailableJudge(spec, str(error))
         rest = settings.preqa_fallback_minutes * 60
         for name, judge in list(self.judges.items()):
             if name not in ("offline", fallback.name):
@@ -600,10 +609,16 @@ class PreQaService:
         rules = [allowed[rid] for rid in rule_ids]
 
         key = engine.request_key(report, rules, judge.name)
+        keys = [key]
+        if isinstance(judge, FallbackJudge) and judge.resting():  # the fallback would answer: reuse its result
+            keys.append(engine.request_key(report, rules, judge.fallback.name))
         with self.sessions() as session:
-            hit = session.get(CachedResult, key)
-            if hit:
-                return engine.BatchResult(**{**hit.payload, "cached": True, "cost_usd": 0})
+            for k in keys:
+                if hit := session.get(CachedResult, k):
+                    payload = {**hit.payload, "cached": True, "cost_usd": 0}
+                    if k == key:  # asked of the model that answered: no stand-in this time
+                        payload["fallback"] = None
+                    return engine.BatchResult(**payload)
 
         judged = engine.judge_batch(report, rules, judge)
         usage = judged.usage
@@ -636,9 +651,11 @@ class PreQaService:
             results = list(pool.map(lambda ids: self._evaluate(report, ids, judge), plan.batches))
         for result in results:
             findings += result.findings
+        stood_in = next((r for r in results if r.fallback), None)
         return Review(
             report_id=report.id,
-            model=judge.name,
+            model=stood_in.model if stood_in else judge.name,
+            fallback=stood_in.fallback if stood_in else None,
             findings=sort_findings(findings),
             input_tokens=sum(r.input_tokens for r in results),
             output_tokens=sum(r.output_tokens for r in results),

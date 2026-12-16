@@ -245,7 +245,7 @@ def examples(rules: list[Rule], limit: int = 3) -> str:
 
 
 def compile_rule(draft: Rule, judge: ModelJudge, reports: list[Report], bundled: list[Rule], text_classifier=None):
-    if not isinstance(judge, ModelJudge):
+    if judge.name == "offline" or not hasattr(judge, "structured"):
         raise JudgeUnavailable(
             "The rule compiler needs a model. Set PREQA_MODEL to ollama:<model>, gemini:<model> or a Claude model."
         )
@@ -259,11 +259,13 @@ def compile_rule(draft: Rule, judge: ModelJudge, reports: list[Report], bundled:
         f"{examples(same_type)}",
         f'Compile this rule.\n<rule title="{escape(draft.title)}">\n{escape(draft.body.strip(), quote=False)}\n</rule>',
     ]
-    usage, attempts, error = Usage(), 0, None
+    usage, attempts, error, answered_by = Usage(), 0, None, judge.name
     while attempts < 2:
         attempts += 1
         result = judge.structured(SYSTEM_PROMPT, blocks, CompilerAnswer)
         usage.add(result.usage)
+        if result.fallback:
+            answered_by = result.model
         answer = result.parsed
         if not isinstance(answer, CompilerAnswer):
             error = CompileError("the model's answer didn't fit the schema")
@@ -299,7 +301,7 @@ def compile_rule(draft: Rule, judge: ModelJudge, reports: list[Report], bundled:
         explanation=answer.explanation,
         compiled_from=draft.model_copy(update={"body": draft.body.strip()}).prose_hash,
         trials=trials,
-        model=judge.name,
+        model=answered_by,
         input_tokens=usage.input_tokens + usage.cache_read_tokens,
         output_tokens=usage.output_tokens,
         attempts=attempts,

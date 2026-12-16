@@ -83,13 +83,18 @@ class FallbackJudge:
         self.until = 0.0  # time.monotonic() before which the main model rests
         self.reason = ""
 
+    def resting(self) -> bool:
+        return time.monotonic() < self.until
+
     def _call(self, method: str, *args):
-        if time.monotonic() >= self.until:
+        if not self.resting():
             try:
                 return getattr(self.main, method)(*args), ""
             except JudgeUnavailable as error:
                 self.reason = f"{self.main.name} is unavailable: {error}"
                 self.until = time.monotonic() + self.rest_seconds
+        if not hasattr(self.fallback, method):  # the offline stand-in can't compile rules
+            raise JudgeUnavailable(f"{self.reason} The fallback, {self.fallback.name}, can't stand in for this.")
         try:
             return getattr(self.fallback, method)(*args), self.reason
         except JudgeUnavailable as error:
@@ -105,7 +110,7 @@ class FallbackJudge:
 
     def structured(self, system: str, blocks: list[str], schema: type[BaseModel]) -> Structured:
         result, reason = self._call("structured", system, blocks, schema)
-        return replace(result, model=self.fallback.name) if reason else result
+        return replace(result, model=self.fallback.name, fallback=reason) if reason else result
 
 
 class RecordedValue(BaseModel):
@@ -208,6 +213,7 @@ class Structured:
     usage: Usage = field(default_factory=Usage)
     model: str = ""
     refused: bool = False
+    fallback: str = ""  # why the fallback model answered instead of the one asked; empty when it didn't
 
 
 def inline_schema(model: type[BaseModel]) -> dict[str, Any]:

@@ -278,7 +278,7 @@ def judge_batch(report: Report, rules: list[Rule], judge: JudgementModel) -> Jud
     findings = []
     for rule in rules:
         if rule.id in got:
-            findings.append(to_finding(rule, report, got[rule.id], offline=judge.name == "offline"))
+            findings.append(to_finding(rule, report, got[rule.id], offline=model == "offline"))
         elif rule.id in unavailable:
             reason = f"The model couldn't be asked again: {unavailable[rule.id]}"
             findings.append(_finding(rule, report, "not_run", reason=f"Not assessed: {reason}"))

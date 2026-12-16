@@ -1,0 +1,85 @@
+"""Storage: edited and uploaded reports, saved runs, reviewer feedback and the result cache."""
+
+import uuid
+from datetime import UTC, datetime
+from pathlib import Path
+
+from sqlalchemy import JSON, ForeignKey, String, create_engine
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship, sessionmaker
+
+
+class Base(DeclarativeBase):
+    pass
+
+
+def _now() -> datetime:
+    return datetime.now(UTC)
+
+
+def _id() -> str:
+    return str(uuid.uuid4())
+
+
+class StoredReport(Base):
+    """A report uploaded through the API, or a sample someone edited. Samples on disk stay untouched."""
+
+    __tablename__ = "reports"
+
+    id: Mapped[str] = mapped_column(String(40), primary_key=True)
+    data: Mapped[dict] = mapped_column(JSON)
+    updated_at: Mapped[datetime] = mapped_column(default=_now, onupdate=_now)
+
+
+class Run(Base):
+    __tablename__ = "runs"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_id)
+    created_at: Mapped[datetime] = mapped_column(default=_now, index=True)
+    report_id: Mapped[str] = mapped_column(String(40), index=True)
+    report_title: Mapped[str] = mapped_column(String(200))
+    model: Mapped[str] = mapped_column(String(60))
+    result_hash: Mapped[str] = mapped_column(String(64), index=True)
+    flagged_critical: Mapped[int]
+    flagged_warning: Mapped[int]
+    passed: Mapped[int]
+    not_run: Mapped[int]
+    input_tokens: Mapped[int] = mapped_column(default=0)
+    output_tokens: Mapped[int] = mapped_column(default=0)
+    cost_usd: Mapped[float] = mapped_column(default=0)
+    duration_ms: Mapped[int] = mapped_column(default=0)
+    findings: Mapped[list] = mapped_column(JSON)
+
+    feedback: Mapped[list["Feedback"]] = relationship(
+        back_populates="run", order_by="Feedback.created_at", lazy="selectin"
+    )
+
+
+class Feedback(Base):
+    __tablename__ = "feedback"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_id)
+    run_id: Mapped[str] = mapped_column(ForeignKey("runs.id"), index=True)
+    rule_id: Mapped[str] = mapped_column(String(20))
+    created_at: Mapped[datetime] = mapped_column(default=_now)
+    mark: Mapped[str] = mapped_column(String(20))
+    note: Mapped[str | None] = mapped_column(String(500))
+
+    run: Mapped[Run] = relationship(back_populates="feedback")
+
+
+class CachedResult(Base):
+    """Identical requests (same report, same rules, same model) are answered without a model call."""
+
+    __tablename__ = "result_cache"
+
+    key: Mapped[str] = mapped_column(String(64), primary_key=True)
+    created_at: Mapped[datetime] = mapped_column(default=_now)
+    payload: Mapped[dict] = mapped_column(JSON)
+
+
+def make_sessionmaker(database_url: str) -> sessionmaker:
+    if database_url.startswith("sqlite:///"):
+        Path(database_url.removeprefix("sqlite:///")).parent.mkdir(parents=True, exist_ok=True)
+    engine = create_engine(database_url, connect_args={"check_same_thread": False})
+    Base.metadata.create_all(engine)
+    return sessionmaker(engine, expire_on_commit=False)

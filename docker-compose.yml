@@ -8,6 +8,14 @@ services:
       PREQA_MODEL: ${PREQA_MODEL:-offline}
       CLASSIFIER: ${CLASSIFIER:-auto}
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GEMINI_PRICE_IN: ${GEMINI_PRICE_IN:-0}
+      GEMINI_PRICE_OUT: ${GEMINI_PRICE_OUT:-0}
+      # PREQA_MODEL=ollama:<model> talks to the ollama service below; for an Ollama on the host
+      # instead, set OLLAMA_URL=http://host.docker.internal:11434.
+      OLLAMA_URL: ${OLLAMA_URL:-http://ollama:11434}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
       # To check your own reports, mount a rules folder and point RULES_DIR at it, e.g.
       #   volumes: ["./my-rules:/rules:ro"]   and   RULES_DIR: /rules
     ports:
@@ -30,5 +38,21 @@ services:
       timeout: 5s
       retries: 30
 
+  # A free local LLM judge. Off unless the "ollama" profile is on: `make ollama`, or
+  # COMPOSE_PROFILES=ollama in .env so `make up` starts it too.
+  ollama:
+    image: ollama/ollama:0.40.22
+    profiles: [ollama]
+    ports:
+      - "127.0.0.1:${OLLAMA_PORT:-11434}:11434"   # so `make evals` and `make api` reach it too
+    volumes:
+      - ollama-models:/root/.ollama
+    healthcheck:
+      test: ["CMD", "ollama", "list"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
 volumes:
   api-data:
+  ollama-models:

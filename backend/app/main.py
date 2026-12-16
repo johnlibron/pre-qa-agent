@@ -177,6 +177,7 @@ class AppInfo(BaseModel):
     packs: list[str]
     report_types: list[str]
     batch_max_rules: int
+    classifier: str
 
 
 def _rule_out(rule: Rule) -> RuleOut:
@@ -258,6 +259,7 @@ def create_app(config: Settings = settings, judge: JudgementModel | None = None)
             packs=sorted({r.pack for r in service.rules if r.pack}),
             report_types=sorted({t for r in service.rules for t in r.applies_to}),
             batch_max_rules=config.batch_max_rules,
+            classifier=service.classifier.name,
         )
 
     # ---------- Reports ----------

@@ -9,7 +9,7 @@ API_PORT ?= 8200
 WEB_PORT ?= 3200
 VENV := backend/.venv
 
-.PHONY: help up logs down reset api-setup api api-test api-lint review web-setup web web-test web-lint web-ci e2e
+.PHONY: help up logs down reset api-setup classifier-model api api-test api-lint review web-setup web web-test web-lint web-ci e2e
 
 help: ## List available tasks
 	@grep -hE '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-10s\033[0m %s\n", $$1, $$2}'
@@ -32,6 +32,9 @@ reset: ## Stop the containers and delete saved runs and edited reports
 api-setup: ## Create the Python virtualenv and install packages
 	python3.12 -m venv $(VENV)
 	$(VENV)/bin/pip install -r backend/requirements-dev.txt
+
+classifier-model: ## Download the text classifier's NLI model (~250 MB) for local runs
+	cd backend && .venv/bin/python -m app.download_model
 
 api: ## Run the API with reload on API_PORT (default 8200)
 	cd backend && WEB_ORIGINS=http://localhost:$(WEB_PORT) .venv/bin/uvicorn app.main:app --reload --port $(API_PORT)

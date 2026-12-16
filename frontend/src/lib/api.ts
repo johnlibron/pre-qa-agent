@@ -20,7 +20,14 @@ export const FindingSchema = z.object({
   values: z.array(z.object({ label: z.string(), value: z.string() })),
   decided_by: z.enum(["code", "classifier", "model", "model+code", "offline", "offline+code"]).nullable(),
   verdict: z.enum(["manual_review", "no_concern"]).nullable(),
-  classifier: z.array(z.object({ question: z.string(), probability: z.number(), matched: z.array(z.string()) })),
+  classifier: z.array(
+    z.object({
+      question: z.string(),
+      probability: z.number(),
+      matched: z.array(z.string()),
+      engine: z.string().default("phrases"),
+    }),
+  ),
 });
 export type Finding = z.infer<typeof FindingSchema>;
 
@@ -115,6 +122,7 @@ export const InfoSchema = z.object({
   packs: z.array(z.string()),
   report_types: z.array(z.string()),
   batch_max_rules: z.number(),
+  classifier: z.string().default("phrases"),
 });
 export type Info = z.infer<typeof InfoSchema>;
 

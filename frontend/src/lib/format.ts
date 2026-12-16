@@ -26,3 +26,7 @@ export const BUCKET_LABEL: Record<string, string> = {
   text: "Code + classifier",
   llm: "LLM judgement",
 };
+
+/** "nli:nli-deberta-v3-base" → "NLI model nli-deberta-v3-base"; "phrases" → "phrase matcher". */
+export const classifierLabel = (engine: string) =>
+  engine.startsWith("nli:") ? `NLI model ${engine.slice(4)}` : engine === "phrases" ? "phrase matcher" : engine;

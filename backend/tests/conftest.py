@@ -17,6 +17,7 @@ def settings(tmp_path):
         preqa_model="offline",
         offline_delay_seconds=0,
         custom_rules_dir=tmp_path / "rules",
+        classifier="phrases",
     )
 
 

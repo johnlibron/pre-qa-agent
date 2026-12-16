@@ -12,7 +12,7 @@ from pydantic import BaseModel
 from sqlalchemy import select as sql_select
 from sqlalchemy.orm import sessionmaker
 
-from app import engine
+from app import classifier, engine
 from app.config import Settings
 from app.db import CachedResult, StoredReport
 from app.judge import PRICES, ClaudeJudge, JudgementModel, OfflineJudge, cost_usd
@@ -78,6 +78,7 @@ class PreQaService:
         self._load_rules()
         self.samples: dict[str, Report] = load_samples(settings.samples_dir)
         self.judge = judge or make_judge(settings)
+        self.classifier = classifier.make_classifier(settings.classifier, settings.classifier_model_dir)
 
     # ---------- Reports ----------
 
@@ -173,7 +174,7 @@ class PreQaService:
         if not_run:
             return RuleTrial(**base, applies=True, finding=not_run[0])
         if rule.bucket != Bucket.LLM:
-            return RuleTrial(**base, applies=True, finding=engine.quick_checks(report, runnable)[0])
+            return RuleTrial(**base, applies=True, finding=engine.quick_checks(report, runnable, self.classifier)[0])
         findings, usage, model = engine.judge_batch(report, runnable, self.judge)
         return RuleTrial(
             **{**base, "model": model},
@@ -187,7 +188,7 @@ class PreQaService:
     def quick(self, report: Report) -> list[engine.Finding]:
         """Code and text rules, plus every rule that can't run. No model call."""
         runnable, not_run = engine.select(self.rules, report)
-        return engine.quick_checks(report, runnable) + not_run
+        return engine.quick_checks(report, runnable, self.classifier) + not_run
 
     def plan(self, report: Report) -> Plan:
         runnable, _ = engine.select(self.rules, report)

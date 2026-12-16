@@ -35,6 +35,7 @@ export const TEMPLATES: Record<Bucket, { when: string; offline: string; body: st
       ask: {
         text: "$.sections.summary",
         question: "Does the summary mention a refund?",
+        statement: "The summary says money was refunded or reimbursed.",
         phrases: ["refund", "reimbursed", "money back"],
       },
     }),

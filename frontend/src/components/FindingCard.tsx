@@ -1,7 +1,7 @@
 "use client";
 
 import type { Finding, Mark } from "@/lib/api";
-import { BUCKET_LABEL, DECIDED_BY, isOffline } from "@/lib/format";
+import { BUCKET_LABEL, classifierLabel, DECIDED_BY, isOffline } from "@/lib/format";
 import { Badge, BUCKET_TONE } from "./Badge";
 
 const MARKS: { mark: Mark; label: string }[] = [
@@ -64,7 +64,8 @@ export function FindingCard({ finding, onSelect, mark, onMark }: Props) {
             ))}
             {finding.classifier.map((a, i) => (
               <li key={i}>
-                Classifier: “{a.question}” → {a.probability >= 0.5 ? "yes" : "no"} ({Math.round(a.probability * 100)}%)
+                {`Classifier (${classifierLabel(a.engine)}): “${a.question}” → ${a.probability >= 0.5 ? "yes" : "no"} (${Math.round(a.probability * 100)}%)`}
+                {a.matched.length > 0 && `, matched ${a.matched.join(", ")}`}
               </li>
             ))}
           </ul>

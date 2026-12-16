@@ -2,6 +2,7 @@ from pathlib import Path
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+from app.classifier import DEFAULT_MODEL_DIR
 from app.reports import SAMPLES_DIR
 from app.rules import DEFAULT_RULES_DIR
 
@@ -17,6 +18,11 @@ class Settings(BaseSettings):
     custom_rules_dir: Path = BACKEND_DIR / "data" / "rules"
     samples_dir: Path = SAMPLES_DIR
     web_origins: str = "http://localhost:3200"
+
+    # The text classifier for `ask`: "auto" uses the local NLI model when its files are present
+    # (python -m app.download_model) and the phrase matcher otherwise; "nli" or "phrases" force one.
+    classifier: str = "auto"
+    classifier_model_dir: Path = DEFAULT_MODEL_DIR
 
     # "offline" runs with no API key. Set a Claude model id (and ANTHROPIC_API_KEY) to use the model.
     preqa_model: str = "offline"

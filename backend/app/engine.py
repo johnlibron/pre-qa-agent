@@ -32,6 +32,7 @@ class ClassifierAnswer(BaseModel):
     question: str
     probability: float
     matched: list[str]
+    engine: str = "phrases"
 
 
 class Finding(BaseModel):
@@ -83,21 +84,23 @@ def select(rules: list[Rule], report: Report) -> tuple[list[Rule], list[Finding]
     return runnable, not_run
 
 
-def quick_checks(report: Report, rules: list[Rule]) -> list[Finding]:
-    """Decide every code and text rule. No model call; the text classifier is local."""
+def quick_checks(
+    report: Report, rules: list[Rule], text_classifier: classifier.Classifier | None = None
+) -> list[Finding]:
+    """Decide every code and text rule. No LLM call; the text classifier runs locally."""
     data = report.data()
     findings = []
     for rule in rules:
         if rule.bucket == Bucket.LLM:
             continue
-        asker = classifier.RecordingAsker()
+        asker = classifier.RecordingAsker(text_classifier)
         try:
             flagged = bool(expr.evaluate(rule.when, data, asker))
         except (TypeError, ValueError) as error:
             findings.append(_finding(rule, report, "not_run", reason=f"The check couldn't read the data: {error}"))
             continue
-        answers = [ClassifierAnswer(question=a.question, probability=a.probability, matched=list(a.matched))
-                   for a in asker.answers]  # fmt: skip
+        answers = [ClassifierAnswer(question=a.question, probability=a.probability, matched=list(a.matched),
+                                    engine=a.engine) for a in asker.answers]  # fmt: skip
         findings.append(
             _finding(
                 rule,

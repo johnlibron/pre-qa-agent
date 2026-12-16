@@ -10,6 +10,7 @@ when:
     ask:
       text: $.sections.summary
       question: Does the summary state the basis of value?
+      statement: The summary says on what basis the property was valued, such as market value as is or as if complete.
       phrases: [market value, basis of value, as is, as if complete, fair value]
 wording: The summary doesn't say what basis the value is on (market value as is, as if complete...).
 ---

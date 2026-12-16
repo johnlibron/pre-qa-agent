@@ -31,13 +31,21 @@ test("reviewers can mark a finding once the run is saved", async () => {
   expect(onMark).toHaveBeenCalledWith(expect.objectContaining({ rule_id: "EXP-001" }), "wrong");
 });
 
-test("classifier answers are shown with their probability", () => {
+test("classifier answers are shown with their probability and the engine that gave them", () => {
   render(
     <FindingCard
-      finding={finding({ bucket: "text", decided_by: "classifier", classifier: [{ question: "Alcohol?", probability: 0.7, matched: ["wine"] }] })}
+      finding={finding({
+        bucket: "text",
+        decided_by: "classifier",
+        classifier: [
+          { question: "Alcohol?", probability: 0.98, matched: [], engine: "nli:nli-deberta-v3-base" },
+          { question: "Alcohol?", probability: 0.7, matched: ["wine"], engine: "phrases" },
+        ],
+      })}
     />,
   );
-  expect(screen.getByText(/“Alcohol\?” → yes \(70%\)/)).toBeInTheDocument();
+  expect(screen.getByText(/Classifier \(NLI model nli-deberta-v3-base\): “Alcohol\?” → yes \(98%\)/)).toBeInTheDocument();
+  expect(screen.getByText(/Classifier \(phrase matcher\): “Alcohol\?” → yes \(70%\)/)).toHaveTextContent("matched wine");
 });
 
 test("an LLM rule settled by the offline stand-in never claims a model judged it", () => {

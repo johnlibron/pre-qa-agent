@@ -185,7 +185,8 @@ export function RuleEditor({ title, initial, editingId, reportTypes, packs, repo
                 Paths: <code>$.fields.…</code>, <code>$.sections.&lt;id&gt;</code>, <code>$.attachments.&lt;name&gt;</code>, and{" "}
                 <code>@.…</code> for the current item inside <code>any</code>/<code>all</code>. Operators: and, or, not, present, absent,
                 eq, ne, gt, gte, lt, lte, in, add, sub, mul, abs, len, sum, min, max, days_between, any, all, contains_any, regex
-                {form.bucket === "text" && ", and ask {text, question, phrases} for the classifier"}.
+                {form.bucket === "text" &&
+                  ", and ask {text, question, statement, phrases} for the classifier: the ML model tests whether the text entails the statement, and the phrases are its fallback"}.
               </span>
               <textarea aria-label="When to flag" className={`${mono} h-40`} spellCheck={false} value={form.when} onChange={(e) => set({ when: e.target.value })} />
             </label>

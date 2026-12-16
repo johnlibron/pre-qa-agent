@@ -86,6 +86,26 @@ def test_a_busy_or_rate_limited_gemini_is_tried_again_before_giving_up(samples):
     assert len(calls) == 3
 
 
+def test_a_spent_daily_quota_is_not_retried_and_says_when_it_resets(samples):
+    body = {"error": {"code": 429, "message": "You exceeded your current quota", "details": [
+        {"@type": "type.googleapis.com/google.rpc.QuotaFailure", "violations": [
+            {"quotaId": "GenerateRequestsPerDayPerProjectPerModel-FreeTier", "quotaValue": "20"}]},
+        {"@type": "type.googleapis.com/google.rpc.RetryInfo", "retryDelay": "79609s"}]}}  # fmt: skip
+    calls = []
+    judge = gemini(lambda r: calls.append(r) or httpx.Response(429, json=body))
+    with pytest.raises(JudgeUnavailable, match=r"free daily quota of 20 requests .* used up\. It resets in about 22 h"):
+        judge.judge(samples["VAL-3001"], [RULES["VAL-012"]])
+    assert len(calls) == 1
+
+    per_minute = {"error": {"code": 429, "details": [{"retryDelay": "33s"}]}}
+    replies = [httpx.Response(429, json=per_minute), httpx.Response(200, json=answer({"judgements": []}))]
+    waits = []
+    judge = gemini(lambda r: replies.pop(0))
+    judge.sleep = waits.append
+    judge.structured("s", ["b"], AssessmentPayload)
+    assert waits == [33.0]
+
+
 def test_thought_parts_are_ignored_and_a_garbled_answer_is_retried(samples):
     replies = iter(
         [

@@ -1,0 +1,12 @@
+rule: INC-010
+cases:
+  - name: the witness agrees on time, place and sequence
+    base: INC-2002
+    set:
+      attachments.witness_statements: "Colleague: I was making coffee at about 12:40 when she slipped on the water in front of the dishwasher and hit her elbow."
+    expect: passed
+  - name: the witness gives another time and place
+    base: INC-2002
+    set:
+      attachments.witness_statements: "Colleague: It was about 9 in the morning, in the level 3 corridor. She tripped over a box that had been left on the floor."
+    expect: flagged

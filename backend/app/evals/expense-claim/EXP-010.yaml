@@ -1,0 +1,15 @@
+rule: EXP-010
+cases:
+  - name: everything within policy
+    base: EXP-1001
+    expect: passed
+  - name: an upgrade with no approver
+    base: EXP-1001
+    set:
+      sections.expense_notes: "All bookings were made through the travel portal. I upgraded the return flight to business class."
+    expect: flagged
+  - name: an upgrade approved in advance by name
+    base: EXP-1001
+    set:
+      sections.expense_notes: "All bookings were made through the travel portal. The return flight was upgraded to business class for a medical reason, approved in advance by Marcus Lee, head of Engineering."
+    expect: passed

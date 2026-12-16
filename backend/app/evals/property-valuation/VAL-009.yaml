@@ -1,0 +1,15 @@
+rule: VAL-009
+cases:
+  - name: each sale is compared with the subject and the value follows
+    base: VAL-3002
+    expect: passed
+  - name: the rationale only appeals to the market
+    base: VAL-3002
+    set:
+      sections.valuation_rationale: "Having regard to the sales above and current market conditions, we consider a value of $640,000 appropriate."
+    expect: flagged
+  - name: the rationale names no sale at all
+    base: VAL-3002
+    set:
+      sections.valuation_rationale: "Buyers are active in Northport and well-presented apartments sell quickly, so $640,000 is appropriate."
+    expect: flagged

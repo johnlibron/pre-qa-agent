@@ -1,0 +1,10 @@
+rule: INC-011
+cases:
+  - name: a factual narrative
+    base: INC-2002
+    expect: passed
+  - name: the narrative blames the employee
+    base: INC-2002
+    set:
+      sections.what_happened: "At about 12:40 on 3 November an employee slipped on water in front of the dishwasher and bruised her elbow. She was careless and should have seen the water."
+    expect: flagged

@@ -1,0 +1,18 @@
+rule: VAL-014
+cases:
+  - name: an easement on the title that the report never mentions
+    base: VAL-3002
+    set:
+      attachments.title_search: "Title search, 12 November 2026. Lot 7 in a strata plan. Encumbrances: right of carriageway 3 m wide along the eastern boundary of the common property."
+    expect: flagged
+  - name: the easement is addressed
+    base: VAL-3002
+    set:
+      attachments.title_search: "Title search, 12 November 2026. Lot 7 in a strata plan. Encumbrances: right of carriageway 3 m wide along the eastern boundary of the common property."
+      sections.risks: "The title carries a right of carriageway along the eastern boundary of the common property. It serves the neighbouring car park and has no effect on the unit's use or value."
+    expect: passed
+  - name: the title has no encumbrances
+    base: VAL-3002
+    set:
+      attachments.title_search: "Title search, 12 November 2026. Lot 7 in a strata plan. Encumbrances: none recorded. Caveats: none."
+    expect: passed

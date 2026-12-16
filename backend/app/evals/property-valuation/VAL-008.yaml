@@ -1,0 +1,10 @@
+rule: VAL-008
+cases:
+  - name: the report's land area disagrees with the title search
+    base: VAL-3001
+    expect: flagged
+  - name: the land area matches the title search
+    base: VAL-3001
+    set:
+      fields.land_area_sqm: 612
+    expect: passed

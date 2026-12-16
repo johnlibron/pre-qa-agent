@@ -1,0 +1,15 @@
+rule: VAL-013
+cases:
+  - name: plain description
+    base: VAL-3002
+    expect: passed
+  - name: selling language and a price forecast
+    base: VAL-3002
+    set:
+      sections.summary: "Market value as is of Unit 7, 22 Harbour Street, Northport: $640,000, as at 18 November 2026. This stunning apartment is a rare opportunity, and prices here can only go up."
+    expect: flagged
+  - name: a factual note on past prices is not a forecast
+    base: VAL-3002
+    set:
+      sections.risks: "Supply of new apartments nearby is moderate. The three sales above show prices in the area were steady between May and September 2026."
+    expect: passed

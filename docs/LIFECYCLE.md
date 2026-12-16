@@ -26,6 +26,7 @@ This document follows one report, **VAL-3001**, a property valuation that fails 
 16. [Step 9, the reviewer](#16-step-9-the-reviewer)
 17. [Fix and check again](#17-fix-and-check-again)
 18. [The lifecycle of a rule](#18-the-lifecycle-of-a-rule)
+18a. [Model rule tests](#model-rule-tests)
 19. [Offline stand-in, a local model, Gemini or Claude](#19-offline-stand-in-a-local-model-gemini-or-claude)
 20. [Cost and time](#20-cost-and-time)
 21. [Everything VAL-3001 trips, in one table](#21-everything-val-3001-trips-in-one-table)
@@ -632,6 +633,32 @@ curl -s -X DELETE localhost:8200/rules/ACME-001
 ```
 
 A saved rule is an ordinary rule file. Commit the folder to version control and point `RULES_DIR` at it, and it becomes a bundled pack.
+
+### Model rule tests
+
+An LLM rule is a prompt, and a prompt can get worse when its wording or the model changes. Each enabled LLM rule has cases in `backend/app/evals/<pack>/<ID>.yaml`: a sample report, the changes that make it a case, and whether the rule should flag it.
+
+```yaml
+rule: EXP-011
+cases:
+  - name: the receipts add up to the claim
+    base: EXP-1001
+    expect: passed
+  - name: the claim is $100 more than the receipts
+    base: EXP-1001
+    set:
+      fields.total_claimed: 1586.4
+    expect: flagged
+```
+
+`set` takes `fields.<path>`, `sections.<id>`, `attachments.<name>`, `tags`, `type` and `title`. Every enabled LLM rule needs at least one case it should flag and one it should pass; a test enforces it.
+
+```bash
+make evals JUDGE=gemini:gemini-3.8-flash RUNS=3     # each case three times
+cd backend && .venv/bin/python -m app.evals --judge offline --update-baseline
+```
+
+The runner calls the judge directly, without the result cache, and prints each rule's pass rate with the cases it got wrong. A model judge fails a rule under 80%, or more than 10 points under the rule's baseline for that judge in `app/evals/baseline.json`. The offline stand-in is only an approximation, so it's held to its own baseline and nothing else; CI runs it on every push, so a rule change that breaks an offline approximation fails the build. `--update-baseline` records the current rates once you're happy with them. The command exits 1 when any rule fails, so it can gate a release.
 
 ## 19. Offline stand-in, a local model, Gemini or Claude
 

@@ -1,0 +1,10 @@
+rule: VAL-012
+cases:
+  - name: the summary repeats the value on file
+    base: VAL-3002
+    expect: passed
+  - name: the summary has the digits swapped
+    base: VAL-3002
+    set:
+      sections.summary: "Market value as is of Unit 7, 22 Harbour Street, Northport: $604,000, as at 18 November 2026."
+    expect: flagged

@@ -1,0 +1,10 @@
+rule: EXP-011
+cases:
+  - name: the receipts add up to the claim
+    base: EXP-1001
+    expect: passed
+  - name: the claim is $100 more than the receipts
+    base: EXP-1001
+    set:
+      fields.total_claimed: 1586.4
+    expect: flagged

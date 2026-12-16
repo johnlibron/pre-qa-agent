@@ -15,7 +15,11 @@ export const DECIDED_BY: Record<string, string> = {
   classifier: "Text classifier",
   model: "LLM",
   "model+code": "LLM + code check",
+  offline: "Offline stand-in (no model call): the rule's rough approximation in code",
+  "offline+code": "Offline stand-in (no model call) + code check",
 };
+
+export const isOffline = (decidedBy: string | null) => Boolean(decidedBy?.startsWith("offline"));
 
 export const BUCKET_LABEL: Record<string, string> = {
   code: "Code",

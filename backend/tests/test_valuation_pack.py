@@ -26,8 +26,8 @@ def test_the_worst_case_valuation_fails_every_check_through_every_bucket(samples
     decided = {f.rule_id: f.decided_by for f in findings.values()}
     assert decided["VAL-001"] == "code"
     assert decided["VAL-007"] == "classifier"
-    assert decided["VAL-009"] == "model"
-    assert decided["VAL-008"] == decided["VAL-012"] == "model+code"
+    assert decided["VAL-009"] == "offline"
+    assert decided["VAL-008"] == decided["VAL-012"] == "offline+code"
     assert "985,000.00, but the data on file says 958,000.00" in findings["VAL-012"].reason
     assert "612.00, but the data on file says 650.00" in findings["VAL-008"].reason
 
@@ -36,4 +36,4 @@ def test_the_sound_valuation_passes_and_lists_what_could_not_run(samples):
     findings, not_run = review(samples["VAL-3002"])
     assert {f.rule_id for f in not_run} == {"VAL-008", "VAL-011", "VAL-014"}
     assert all(f.status == "passed" for f in findings.values())
-    assert findings["VAL-012"].decided_by == "model+code"
+    assert findings["VAL-012"].decided_by == "offline+code"

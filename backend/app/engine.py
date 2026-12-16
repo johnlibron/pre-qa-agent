@@ -25,7 +25,7 @@ from app.reports import Report
 from app.rules import Bucket, Rule
 
 Status = Literal["flagged", "passed", "not_run"]
-DecidedBy = Literal["code", "classifier", "model", "model+code"]
+DecidedBy = Literal["code", "classifier", "model", "model+code", "offline", "offline+code"]
 
 
 class ClassifierAnswer(BaseModel):
@@ -150,8 +150,10 @@ def _apply_value_check(rule: Rule, report: Report, judgement: Judgement) -> tupl
     return judgement.model_copy(update={"flagged": True, "reason": reason}), True
 
 
-def to_finding(rule: Rule, report: Report, judgement: Judgement) -> Finding:
+def to_finding(rule: Rule, report: Report, judgement: Judgement, offline: bool = False) -> Finding:
+    """``offline`` marks a verdict from the keyless stand-in, so no card claims a model judged it."""
     judgement, by_code = _apply_value_check(rule, report, judgement)
+    judged_by = "offline" if offline else "model"
     page = judgement.page if judgement.page and 1 <= judgement.page <= len(report.sections) else None
     return _finding(
         rule,
@@ -161,7 +163,7 @@ def to_finding(rule: Rule, report: Report, judgement: Judgement) -> Finding:
         page=page or report.page_of(judgement.evidence),
         evidence=judgement.evidence,
         values=judgement.values,
-        decided_by="model+code" if by_code else "model",
+        decided_by=f"{judged_by}+code" if by_code else judged_by,
         verdict="manual_review" if judgement.flagged else "no_concern",
     )
 
@@ -193,7 +195,7 @@ def judge_batch(report: Report, rules: list[Rule], judge: JudgementModel) -> tup
     findings = []
     for rule in rules:
         if rule.id in got:
-            findings.append(to_finding(rule, report, got[rule.id]))
+            findings.append(to_finding(rule, report, got[rule.id], offline=judge.name == "offline"))
         else:
             reason = "The model declined this batch." if result.refused else "The model didn't assess it, twice."
             findings.append(_finding(rule, report, "not_run", reason=f"Not assessed: {reason}"))

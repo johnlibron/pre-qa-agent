@@ -18,7 +18,7 @@ export const FindingSchema = z.object({
   page: z.number().nullable(),
   evidence: z.string(),
   values: z.array(z.object({ label: z.string(), value: z.string() })),
-  decided_by: z.enum(["code", "classifier", "model", "model+code"]).nullable(),
+  decided_by: z.enum(["code", "classifier", "model", "model+code", "offline", "offline+code"]).nullable(),
   verdict: z.enum(["manual_review", "no_concern"]).nullable(),
   classifier: z.array(z.object({ question: z.string(), probability: z.number(), matched: z.array(z.string()) })),
 });

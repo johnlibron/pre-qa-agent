@@ -39,3 +39,10 @@ test("classifier answers are shown with their probability", () => {
   );
   expect(screen.getByText(/“Alcohol\?” → yes \(70%\)/)).toBeInTheDocument();
 });
+
+test("an LLM rule settled by the offline stand-in never claims a model judged it", () => {
+  render(<FindingCard finding={finding({ rule_id: "VAL-009", bucket: "llm", decided_by: "offline" })} />);
+  expect(screen.getByText("LLM rule · offline")).toBeInTheDocument();
+  expect(screen.queryByText("LLM judgement")).not.toBeInTheDocument();
+  expect(screen.getByText(/Decided by: Offline stand-in \(no model call\)/)).toBeInTheDocument();
+});

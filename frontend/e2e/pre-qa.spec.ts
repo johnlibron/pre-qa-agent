@@ -68,3 +68,16 @@ test("the rules page filters by who decides", async ({ page }) => {
   await page.getByTestId("rule-EXP-011").locator("summary").click();
   await expect(page.getByTestId("rule-EXP-011")).toContainText("code compares it with $.fields.total_claimed");
 });
+
+test("a valuation that fails every check, with LLM rules marked as settled offline", async ({ page }) => {
+  await openReport(page, "Valuation: Townhouse 4, 14 Wattle Grove, Riverbend");
+  await analyse(page);
+
+  const panel = page.getByRole("complementary", { name: "Pre-QA review" });
+  await expect(panel.locator('[data-testid^="finding-VAL-"][data-status="flagged"]')).toHaveCount(14);
+  await expect(panel.getByTestId("finding-VAL-001")).toContainText("Code");
+  await expect(panel.getByTestId("finding-VAL-007")).toContainText("Code + classifier");
+  await expect(panel.getByTestId("finding-VAL-012")).toContainText("985,000.00, but the data on file says 958,000.00");
+  await expect(panel.getByTestId("finding-VAL-009")).toContainText("LLM rule · offline");
+  await expect(panel.getByTestId("finding-VAL-009")).not.toContainText("LLM judgement");
+});

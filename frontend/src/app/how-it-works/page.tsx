@@ -53,6 +53,13 @@ export default function HowItWorksPage() {
             ` This server has ${info.data.rules} rules in ${info.data.packs.length} packs, ${info.data.llm_rules} of them for the LLM, judged by ${info.data.model}.`}
         </p>
       </header>
+      {info.data?.offline && (
+        <p className="rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900" data-testid="offline-note">
+          <strong>No model is configured, so no LLM is being called.</strong> LLM rules are settled by an offline stand-in: each
+          rule&apos;s rough approximation in code, so the pipeline still runs end to end. Their cards say{" "}
+          <em>LLM rule · offline</em>. Set <code>PREQA_MODEL</code> and <code>ANTHROPIC_API_KEY</code> to have Claude judge them.
+        </p>
+      )}
       <div className="grid gap-4 md:grid-cols-3">
         {BUCKETS.map((b) => (
           <Card key={b.name} title={b.name}>

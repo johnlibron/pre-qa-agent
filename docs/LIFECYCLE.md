@@ -273,7 +273,7 @@ While the report breaks its schema, the panel lists each problem with its path (
 `engine.select()` decides which rules run, in code and never by the model:
 
 1. **Type**: the report's `type` must be in the rule's `applies_to`. VAL-3001 is `property_valuation`, so 16 rules apply and the 25 expense and incident rules don't.
-2. **Client**: a rule with `clients` runs only on reports for one of them, so one client's stricter requirements don't reach anyone else's reports. HM-001 asks for a comparable sold within 3 months of the valuation, for `harbour-mutual` only (a made-up lender); both sample valuations name it in `client`, so it runs. Every other rule leaves `clients` out and runs for every client, and a report with no `client` gets only those.
+2. **Client**: a rule with `clients` runs only on reports for one of them, so one client's stricter requirements don't reach anyone else's reports. HM-001 asks for a comparable sold in the 3 months before the valuation, for `harbour-mutual` only (a made-up lender); both sample valuations name it in `client`, so it runs. Every other rule leaves `clients` out and runs for every client, and a report with no `client` gets only those.
 3. **Tags**: a rule with `tags` runs only on reports carrying one of them. VAL-011 has `tags: [strata]`, and VAL-3001 is tagged `strata`, so it runs.
 4. **Switched off**: `disabled: true` rules never run.
 5. **Attachments**: a rule whose `requires` names an attachment the report lacks becomes a **could not run** finding with the reason, never a silent pass.

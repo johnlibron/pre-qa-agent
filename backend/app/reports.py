@@ -66,7 +66,7 @@ class Report(BaseModel):
     tags: list[str] = Field(default_factory=list)
     client: str | None = Field(
         None,
-        pattern=r"^[a-z0-9][a-z0-9-]*$",
+        pattern=r"^[a-z0-9][a-z0-9-]*$",  # rules.CLIENT_PATTERN
         description="Who the report is for; rules may apply only to some clients.",
     )
     note: str = Field("", description="What this sample demonstrates. Not part of the report.")

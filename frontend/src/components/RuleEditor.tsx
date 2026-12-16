@@ -82,6 +82,7 @@ export function RuleEditor({ title, initial, editingId, reportTypes, packs, repo
     setCompiling(true);
     try {
       const tags = list(form.tags);
+      const clients = list(form.clients);
       const body = form.body.trim();
       const sent = { types: form.appliesTo.join(), when: form.when };
       const result = await api.compileRule({
@@ -89,6 +90,7 @@ export function RuleEditor({ title, initial, editingId, reportTypes, packs, repo
         body,
         applies_to: form.appliesTo,
         tags: tags.length ? tags : null,
+        clients: clients.length ? clients : null,
         requires: list(form.requires),
       });
       if (latest.current.appliesTo.join() !== sent.types || latest.current.when !== sent.when) {

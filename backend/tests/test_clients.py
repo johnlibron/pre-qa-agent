@@ -1,4 +1,8 @@
+import pytest
+
 from tests.test_custom_rules import LATE_RECEIPT, publish
+from tests.test_gate import save_run
+from tests.test_validation import OVERRIDE
 
 
 def quick(client, report_id):
@@ -39,3 +43,33 @@ def test_a_custom_rule_can_name_its_clients(client):
 def test_a_badly_formed_client_is_refused(client):
     report = client.get("/reports/VAL-3001").json()["report"]
     assert client.put("/reports/VAL-3001", json=report | {"client": "Harbour Mutual"}).status_code == 422
+
+
+@pytest.mark.parametrize("clients", [["Harbour Mutual"], []])
+def test_a_rule_naming_a_client_no_report_can_have_is_refused(client, clients):
+    assert client.post("/rules", json={**LATE_RECEIPT, "clients": clients}).status_code == 422
+
+
+@pytest.mark.parametrize(
+    ("sales", "status"),
+    [
+        (["2026-12-20"], "flagged"),  # after the valuation: not evidence of the market on the day
+        (["2026-09-14", None], "passed"),
+        ([None], "flagged"),
+        (["2026-08-01", "2026-11-01"], "passed"),
+    ],
+)
+def test_the_client_rule_wants_a_sale_from_the_three_months_before_the_valuation(client, sales, status):
+    report = client.get("/reports/VAL-3002").json()["report"]
+    template = report["fields"]["comparables"][0]
+    report["fields"]["comparables"] = [{**template, "sale_date": d} for d in sales]
+    client.put("/reports/VAL-3002", json=report)
+    found = client.post("/evaluations/quick", json={"report_id": "VAL-3002", "validation_override": OVERRIDE})
+    assert {f["rule_id"]: f for f in found.json()["findings"]}["HM-001"]["status"] == status
+
+
+def test_a_rule_for_another_client_does_not_make_a_saved_run_stale(client):
+    run = save_run(client, "EXP-1002")
+    client.post("/rules", json={**LATE_RECEIPT, "clients": ["acme-corp"]})
+    publish(client)
+    assert client.get(f"/runs/{run['id']}/gate").json()["state"] != "stale"

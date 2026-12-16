@@ -35,9 +35,14 @@ def _digest(value: object) -> str:
 
 
 def checked(prepared: Report, rules: list[Rule]) -> Checked:
-    """`prepared` is the report as the checks see it, files included; only the rules for its type count."""
+    """`prepared` is the report as the checks see it, files included; only the rules for its type and
+    client count, so a rule for another client doesn't make the run stale."""
     for_type = sorted(
-        (r.model_dump(mode="json", exclude={"file"}) for r in rules if prepared.type in r.applies_to),
+        (
+            r.model_dump(mode="json", exclude={"file"})
+            for r in rules
+            if prepared.type in r.applies_to and (r.clients is None or prepared.client in r.clients)
+        ),
         key=lambda r: r["id"],
     )
     return Checked(report=_digest(prepared.model_dump(mode="json")), rules=_digest(for_type))

@@ -172,7 +172,14 @@ export type RuleDraft = {
   compiled_from?: string | null;
 };
 
-export type CompileRequest = { title: string; body: string; applies_to: string[]; tags: string[] | null; requires: string[] };
+export type CompileRequest = {
+  title: string;
+  body: string;
+  applies_to: string[];
+  tags: string[] | null;
+  clients: string[] | null;
+  requires: string[];
+};
 
 export const CompiledSchema = z.object({
   bucket: Bucket,

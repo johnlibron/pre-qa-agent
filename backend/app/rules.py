@@ -15,12 +15,14 @@ import hashlib
 import re
 from enum import StrEnum
 from pathlib import Path
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
 import yaml
-from pydantic import BaseModel, Field, ValidationError, field_validator, model_validator
+from pydantic import BaseModel, Field, StringConstraints, ValidationError, field_validator, model_validator
 
 from app import expr
+
+CLIENT_PATTERN = r"^[a-z0-9][a-z0-9-]*$"  # a report's client and a rule's clients: lower case, hyphens
 
 DEFAULT_RULES_DIR = Path(__file__).resolve().parent / "rules"
 
@@ -67,7 +69,9 @@ class Rule(BaseModel):
     section: str | None = None
     applies_to: list[str]
     tags: list[str] | None = None
-    clients: list[str] | None = Field(None, description="Only reports for these clients; every client when left out.")
+    clients: list[Annotated[str, StringConstraints(pattern=CLIENT_PATTERN)]] | None = Field(
+        None, min_length=1, description="Only reports for these clients; every client when left out."
+    )
     requires: list[str] = Field(default_factory=list)
     when: Any = None
     wording: str

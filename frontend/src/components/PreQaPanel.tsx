@@ -1,13 +1,21 @@
 "use client";
 
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { type AnalysisState, groupFindings, IDLE, runAnalysis } from "@/lib/analysis";
-import { api, type Finding, type Mark } from "@/lib/api";
+import {
+  type AnalysisState,
+  groupFindings,
+  IDLE,
+  runAnalysis,
+} from "@/lib/analysis";
+import { api, type Finding, type Gate, type Mark } from "@/lib/api";
+import { canChange, saveReviewer, savedReviewer } from "@/lib/gate";
 import { seconds, tokens, usd } from "@/lib/format";
 import { Button } from "./Button";
 import { ErrorNote } from "./Card";
 import { FindingCard } from "./FindingCard";
+import type { OverrideProps } from "./OverrideControl";
+import { ReleaseGate } from "./ReleaseGate";
 
 /** Mount with `key={reportId}` so switching reports starts from a clean panel. */
 type Props = { reportId: string; onSelect: (finding: Finding) => void };
@@ -16,8 +24,52 @@ export function PreQaPanel({ reportId, onSelect }: Props) {
   const queryClient = useQueryClient();
   const [state, setState] = useState<AnalysisState>(IDLE);
   const [marks, setMarks] = useState<Record<string, Mark>>({});
+  // read lazily: the name field only shows once a run is saved, so the server render never has it
+  const [reviewer, setReviewer] = useState(savedReviewer);
 
-  const busy = state.phase === "quick" || state.phase === "judging" || state.phase === "saving";
+  const runId = state.phase === "done" ? state.run?.id : undefined;
+  const gateQuery = useQuery({
+    queryKey: ["gate", runId],
+    queryFn: () => api.gate(runId!),
+    enabled: Boolean(runId),
+  });
+  const gate = gateQuery.data;
+
+  function changeReviewer(name: string) {
+    setReviewer(name);
+    saveReviewer(name);
+  }
+
+  function setGate(next: Gate) {
+    queryClient.setQueryData(["gate", next.run_id], next);
+    queryClient.invalidateQueries({ queryKey: ["runs"] });
+  }
+
+  function overrideFor(finding: Finding): OverrideProps | undefined {
+    const blocker = gate?.blockers.find((b) => b.rule_id === finding.rule_id);
+    if (!gate || !blocker) return undefined;
+    return {
+      current: blocker.override,
+      open: canChange(gate),
+      reviewer,
+      minReason: gate.override_min_reason,
+      onSave: async (reason) =>
+        setGate(
+          await api.override(gate.run_id, {
+            rule_id: finding.rule_id,
+            by: reviewer.trim(),
+            reason,
+          }),
+        ),
+      onWithdraw: async () =>
+        setGate(await api.withdrawOverride(gate.run_id, finding.rule_id)),
+    };
+  }
+
+  const busy =
+    state.phase === "quick" ||
+    state.phase === "judging" ||
+    state.phase === "saving";
 
   async function analyse() {
     setMarks({});
@@ -41,46 +93,103 @@ export function PreQaPanel({ reportId, onSelect }: Props) {
         <div className="flex items-center justify-between gap-2">
           <h2 className="font-semibold text-slate-900">Pre-QA review</h2>
           <Button onClick={analyse} loading={busy}>
-            {state.phase === "idle" ? "Analyse" : busy ? "Analysing" : "Analyse again"}
+            {state.phase === "idle"
+              ? "Analyse"
+              : busy
+                ? "Analysing"
+                : "Analyse again"}
           </Button>
         </div>
         <Status state={state} />
       </div>
 
       {state.error && <ErrorNote error={new Error(state.error)} />}
+      {gate && (
+        <ReleaseGate
+          gate={gate}
+          reviewer={reviewer}
+          onReviewer={changeReviewer}
+          onRelease={async () =>
+            setGate(await api.release(gate.run_id, reviewer.trim()))
+          }
+        />
+      )}
+      {gateQuery.error && <ErrorNote error={gateQuery.error} />}
 
       {state.phase !== "idle" && (
         <div className="space-y-4">
-          <Group title="Critical" count={groups.critical.length} tone="text-red-700">
+          <Group
+            title="Critical"
+            count={groups.critical.length}
+            tone="text-red-700"
+          >
             {groups.critical.map((f) => (
-              <FindingCard key={f.rule_id} finding={f} mark={marks[f.rule_id]} {...cardProps} />
+              <FindingCard
+                key={f.rule_id}
+                finding={f}
+                mark={marks[f.rule_id]}
+                {...cardProps}
+                override={overrideFor(f)}
+              />
             ))}
           </Group>
-          <Group title="Warnings" count={groups.warning.length} tone="text-amber-700">
+          <Group
+            title="Warnings"
+            count={groups.warning.length}
+            tone="text-amber-700"
+          >
             {groups.warning.map((f) => (
-              <FindingCard key={f.rule_id} finding={f} mark={marks[f.rule_id]} {...cardProps} />
+              <FindingCard
+                key={f.rule_id}
+                finding={f}
+                mark={marks[f.rule_id]}
+                {...cardProps}
+              />
             ))}
           </Group>
           {state.pending.length > 0 && (
             <p className="flex items-center gap-2 rounded-md border border-dashed border-violet-300 bg-violet-50 px-3 py-2 text-sm text-violet-900">
-              <span className="size-3 animate-spin rounded-full border-2 border-current border-t-transparent" aria-hidden />
-              The LLM is judging {state.pending.length} more rule{state.pending.length === 1 ? "" : "s"}
+              <span
+                className="size-3 animate-spin rounded-full border-2 border-current border-t-transparent"
+                aria-hidden
+              />
+              The LLM is judging {state.pending.length} more rule
+              {state.pending.length === 1 ? "" : "s"}
             </p>
           )}
           {groups.notRun.length > 0 && (
-            <Group title="Checks that could not run" count={groups.notRun.length} tone="text-slate-600">
+            <Group
+              title="Checks that could not run"
+              count={groups.notRun.length}
+              tone="text-slate-600"
+            >
               {groups.notRun.map((f) => (
-                <FindingCard key={f.rule_id} finding={f} {...cardProps} onMark={undefined} />
+                <FindingCard
+                  key={f.rule_id}
+                  finding={f}
+                  {...cardProps}
+                  onMark={undefined}
+                  override={overrideFor(f)}
+                />
               ))}
             </Group>
           )}
           {groups.passed.length > 0 && (
             <details className="rounded-md border border-slate-200 bg-white px-3 py-2 text-sm">
-              <summary className="cursor-pointer font-medium text-emerald-800">Passed ({groups.passed.length})</summary>
+              <summary className="cursor-pointer font-medium text-emerald-800">
+                Passed ({groups.passed.length})
+              </summary>
               <ul className="mt-2 space-y-1 text-slate-600">
                 {groups.passed.map((f) => (
-                  <li key={f.rule_id} data-testid={`finding-${f.rule_id}`} data-status="passed">
-                    <span className="font-mono text-xs text-slate-400">{f.rule_id}</span> {f.title}
+                  <li
+                    key={f.rule_id}
+                    data-testid={`finding-${f.rule_id}`}
+                    data-status="passed"
+                  >
+                    <span className="font-mono text-xs text-slate-400">
+                      {f.rule_id}
+                    </span>{" "}
+                    {f.title}
                   </li>
                 ))}
               </ul>
@@ -96,7 +205,8 @@ function Status({ state }: { state: AnalysisState }) {
   if (state.phase === "idle") {
     return (
       <p className="mt-2 text-sm text-slate-600">
-        Code and the text classifier answer first, in a moment. The LLM judges only the rules that need a reading of the report.
+        Code and the text classifier answer first, in a moment. The LLM judges
+        only the rules that need a reading of the report.
       </p>
     );
   }
@@ -113,9 +223,12 @@ function Status({ state }: { state: AnalysisState }) {
       <p data-testid="analysis-status">{label}</p>
       {state.phase === "done" && (
         <p>
-          Judged by <span className="font-mono">{state.model}</span> in {seconds(state.durationMs)} ·{" "}
-          {tokens(state.inputTokens + state.outputTokens)} tokens · {usd(state.costUsd)}
-          {state.cachedBatches > 0 && ` · ${state.cachedBatches} batch${state.cachedBatches === 1 ? "" : "es"} from cache`}
+          Judged by <span className="font-mono">{state.model}</span> in{" "}
+          {seconds(state.durationMs)} ·{" "}
+          {tokens(state.inputTokens + state.outputTokens)} tokens ·{" "}
+          {usd(state.costUsd)}
+          {state.cachedBatches > 0 &&
+            ` · ${state.cachedBatches} batch${state.cachedBatches === 1 ? "" : "es"} from cache`}
           {state.run?.duplicate && " · same result as the last run"}
         </p>
       )}
@@ -123,13 +236,27 @@ function Status({ state }: { state: AnalysisState }) {
   );
 }
 
-function Group({ title, count, tone, children }: { title: string; count: number; tone: string; children: React.ReactNode }) {
+function Group({
+  title,
+  count,
+  tone,
+  children,
+}: {
+  title: string;
+  count: number;
+  tone: string;
+  children: React.ReactNode;
+}) {
   return (
     <section>
       <h3 className={`mb-2 text-sm font-semibold ${tone}`}>
         {title} <span className="font-normal text-slate-500">({count})</span>
       </h3>
-      {count === 0 ? <p className="text-sm text-slate-400">None so far.</p> : <ul className="space-y-2">{children}</ul>}
+      {count === 0 ? (
+        <p className="text-sm text-slate-400">None so far.</p>
+      ) : (
+        <ul className="space-y-2">{children}</ul>
+      )}
     </section>
   );
 }

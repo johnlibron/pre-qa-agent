@@ -19,6 +19,9 @@ class Settings(BaseSettings):
     # Uploaded documents and photos.
     files_dir: Path = BACKEND_DIR / "data" / "files"
     max_upload_mb: int = 15
+    # The release gate: critical findings block a release until fixed or overridden with a reason.
+    gate_blocks_not_run: bool = True  # a critical check that couldn't run blocks too
+    override_min_reason: int = 20
     # Read the samples' scans and photos in the background at start-up, so the first Analyse is quick.
     warm_files: bool = True
     samples_dir: Path = SAMPLES_DIR

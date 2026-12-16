@@ -345,6 +345,8 @@ environment:
 | `DATABASE_URL` | `sqlite:///backend/data/preqa.db` | runs, marks, edits and the cache |
 | `FILES_DIR` | `backend/data/files` | uploaded documents and photos (in Docker: `/app/data/files`, in the volume) |
 | `MAX_UPLOAD_MB` | 15 | the largest file an upload accepts |
+| `GATE_BLOCKS_NOT_RUN` | `true` | whether a critical check that couldn't run blocks the release |
+| `OVERRIDE_MIN_REASON` | 20 | the shortest reason an override accepts, in characters |
 | `CLASSIFIER` | `auto` | `auto` (the NLI model if downloaded, else phrases), `nli` or `phrases` |
 | `CLASSIFIER_MODEL_DIR` | `backend/models/nli-deberta-v3-base` | where `make classifier-model` puts the model |
 | `WEB_ORIGINS` | `http://localhost:3200` | CORS origins, comma-separated |

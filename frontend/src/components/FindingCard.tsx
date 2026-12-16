@@ -1,8 +1,14 @@
 "use client";
 
 import type { Finding, Mark } from "@/lib/api";
-import { BUCKET_LABEL, classifierLabel, DECIDED_BY, isOffline } from "@/lib/format";
+import {
+  BUCKET_LABEL,
+  classifierLabel,
+  DECIDED_BY,
+  isOffline,
+} from "@/lib/format";
 import { Badge, BUCKET_TONE } from "./Badge";
+import { OverrideControl, type OverrideProps } from "./OverrideControl";
 
 const MARKS: { mark: Mark; label: string }[] = [
   { mark: "useful", label: "Useful" },
@@ -15,10 +21,23 @@ type Props = {
   onSelect?: (finding: Finding) => void;
   mark?: Mark;
   onMark?: (finding: Finding, mark: Mark) => void;
+  /** Set when this finding blocks the release of a saved run. */
+  override?: OverrideProps;
 };
 
-export function FindingCard({ finding, onSelect, mark, onMark }: Props) {
-  const tone = finding.status !== "flagged" ? "border-slate-200" : finding.severity === "critical" ? "border-l-red-600" : "border-l-amber-500";
+export function FindingCard({
+  finding,
+  onSelect,
+  mark,
+  onMark,
+  override,
+}: Props) {
+  const tone =
+    finding.status !== "flagged"
+      ? "border-slate-200"
+      : finding.severity === "critical"
+        ? "border-l-red-600"
+        : "border-l-amber-500";
   const clickable = Boolean(onSelect && finding.page);
   return (
     <li
@@ -31,7 +50,11 @@ export function FindingCard({ finding, onSelect, mark, onMark }: Props) {
         disabled={!clickable}
         onClick={() => onSelect?.(finding)}
         className="block w-full text-left enabled:cursor-pointer"
-        aria-label={clickable ? `${finding.message} Show on page ${finding.page}` : undefined}
+        aria-label={
+          clickable
+            ? `${finding.message} Show on page ${finding.page}`
+            : undefined
+        }
       >
         <div className="mb-1 flex flex-wrap items-center gap-1.5 text-xs text-slate-500">
           <span className="font-mono">{finding.rule_id}</span>
@@ -39,7 +62,9 @@ export function FindingCard({ finding, onSelect, mark, onMark }: Props) {
           {isOffline(finding.decided_by) ? (
             <Badge tone="slate">LLM rule · offline</Badge>
           ) : (
-            <Badge tone={BUCKET_TONE[finding.bucket]}>{BUCKET_LABEL[finding.bucket]}</Badge>
+            <Badge tone={BUCKET_TONE[finding.bucket]}>
+              {BUCKET_LABEL[finding.bucket]}
+            </Badge>
           )}
         </div>
         <p className="font-medium text-slate-900">{finding.message}</p>
@@ -52,14 +77,19 @@ export function FindingCard({ finding, onSelect, mark, onMark }: Props) {
           </blockquote>
         )}
       </button>
-      {(finding.values.length > 0 || finding.classifier.length > 0 || finding.decided_by) && (
+      {(finding.values.length > 0 ||
+        finding.classifier.length > 0 ||
+        finding.decided_by) && (
         <details className="mt-2 text-xs text-slate-500">
           <summary className="cursor-pointer">How it was decided</summary>
           <ul className="mt-1 space-y-0.5">
-            {finding.decided_by && <li>Decided by: {DECIDED_BY[finding.decided_by]}</li>}
+            {finding.decided_by && (
+              <li>Decided by: {DECIDED_BY[finding.decided_by]}</li>
+            )}
             {finding.values.map((v) => (
               <li key={v.label}>
-                Read from the report: {v.label} = <span className="font-mono">{v.value}</span>
+                Read from the report: {v.label} ={" "}
+                <span className="font-mono">{v.value}</span>
               </li>
             ))}
             {finding.classifier.map((a, i) => (
@@ -72,7 +102,11 @@ export function FindingCard({ finding, onSelect, mark, onMark }: Props) {
         </details>
       )}
       {onMark && finding.status !== "passed" && (
-        <div className="mt-2 flex gap-1" role="group" aria-label={`Mark ${finding.rule_id}`}>
+        <div
+          className="mt-2 flex gap-1"
+          role="group"
+          aria-label={`Mark ${finding.rule_id}`}
+        >
           {MARKS.map((m) => (
             <button
               key={m.mark}
@@ -86,6 +120,7 @@ export function FindingCard({ finding, onSelect, mark, onMark }: Props) {
           ))}
         </div>
       )}
+      {override && <OverrideControl ruleId={finding.rule_id} {...override} />}
     </li>
   );
 }

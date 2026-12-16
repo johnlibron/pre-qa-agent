@@ -681,7 +681,7 @@ The runner calls the judge directly, without the result cache, and prints each r
 
 ## 19. Offline stand-in, a local model, Gemini or Claude
 
-| | Offline stand-in (`offline`) | Local model (`ollama:qwen2.5:7b`) | Gemini (`gemini:gemini-3.8-flash`) | Claude (`claude-opus-5-5`) |
+| | Offline stand-in (`offline`) | Local model (`ollama:qwen2.5:7b`) | Gemini (`gemini:gemini-3.5-flash-lite`) | Claude (`claude-opus-5-5`) |
 |---|---|---|---|---|
 | Needs | nothing | `make ollama` once (Docker; ~4.7 GB model) | `GEMINI_API_KEY` from Google AI Studio | `ANTHROPIC_API_KEY` |
 | Decides LLM rules by | each rule's `offline` expression: a rough approximation in code | an open model reading the report and the rule's body | Gemini reading them | Claude reading them |
@@ -690,6 +690,7 @@ The runner calls the judge directly, without the result cache, and prints each r
 | `decided_by` | `offline`, `offline+code` | `model`, `model+code` | `model`, `model+code` | `model`, `model+code` |
 | Speed | instant | 151 s for a batch of three rules on a 12-core CPU with no GPU; seconds with a GPU | seconds per batch | seconds per batch |
 | Cost | $0 | $0: it runs on your machine, and nothing leaves it | $0 on the free tier (rate limited; Google may use the prompts) | per token (section 20) |
+| Model rule tests (38 cases, one run each) | its own baseline | 7 of 15 rules pass, 29 min | 14 of 15 rules pass (37 of 38 cases), 4.6 min, `gemini-3.5-flash-lite` | not measured |
 | The answer is held to the schema by | – | Ollama's `format` | `responseJsonSchema` | structured output |
 
 The stand-in exists so the whole pipeline (batches, retries, value checks, caching, saving, marks) runs on any machine and in CI without a key. **It isn't a model.** VAL-010's offline approximation looks for words like *crack* and *damp* near *"no significant risks"*. Claude reads the report and would also notice a defect described in other words. The header shows which judge is active, and the How it works page warns when no model is configured.

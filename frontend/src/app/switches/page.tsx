@@ -117,7 +117,7 @@ function SwitchRow({ item, by, reportTypes }: { item: Switch; by: string; report
       </fieldset>
       {scope === "some" && (
         <div className="mt-2 flex flex-wrap gap-3 pl-5">
-          {reportTypes.map((t) => (
+          {[...new Set([...reportTypes, ...(item.report_types ?? [])])].sort().map((t) => (
             <label key={t} className="flex items-center gap-1.5">
               <input
                 type="checkbox"

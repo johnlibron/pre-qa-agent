@@ -84,3 +84,23 @@ def test_model_choice_can_be_switched_off(settings, monkeypatch):
         compile_both = {"title": "t", "body": "Some rule text here.", "model": "second-opinion",
                         "applies_to": ["expense_claim", "property_valuation"]}  # fmt: skip
         assert client.post("/rules/compile", json=compile_both).status_code == 403
+
+
+def put(client, name, report_types):
+    return client.put(f"/switches/{name}", json={"on": True, "report_types": report_types, **BY})
+
+
+def test_a_type_already_on_a_switch_can_stay_after_its_reports_go(client):
+    report = {**client.get("/reports/EXP-1002").json()["report"], "id": "UP-1", "type": "lease_review"}
+    assert client.put("/reports/UP-1", json=report).status_code in (200, 201)
+    switch(client, "model_choice", True, ["lease_review"])
+    assert client.delete("/reports/UP-1").status_code == 204
+    kept = put(client, "model_choice", ["expense_claim", "lease_review"])
+    assert kept.status_code == 200, kept.text
+    assert put(client, "model_choice", ["lease_reviews"]).status_code == 422
+
+
+def test_any_report_type_the_app_holds_can_be_chosen(client):
+    report = {**client.get("/reports/EXP-1002").json()["report"], "id": "UP-2", "type": "lease-review"}
+    assert client.put("/reports/UP-2", json=report).status_code in (200, 201)
+    assert put(client, "pre_qa", ["lease-review"]).status_code == 200

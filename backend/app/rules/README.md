@@ -39,13 +39,21 @@ Prefer the cheapest bucket that can decide the rule. An `llm` rule may add:
 ## Expressions
 
 Paths start with `$.` (the report: `$.fields.…`, `$.sections.<id>`, `$.attachments.<name>`,
-`$.type`, `$.tags`) or `@.` (the current item inside `any`/`all`). Operators are one-key objects:
+`$.photos`, `$.type`, `$.tags`) or `@.` (the current item inside `any`/`all`). Operators are one-key objects:
 
 `and` `or` `not` · `present` `absent` · `eq` `ne` `gt` `gte` `lt` `lte` `in` ·
 `add` `sub` `mul` `abs` · `len` `sum` `min` `max` · `days_between` · `any` `all` ·
 `contains_any` `regex` · `ask`
 
 `app/expr.py` documents each one.
+
+An `ask` takes `text` (a path), `question` (shown on the card), `statement` (the claim the ML
+classifier tests the text against: write it as what the text would say if the answer were yes)
+and `phrases` (the fallback matcher's evidence). A rule flagged through `any` names the items that
+tripped it on its card.
+
+`requires` lists attachment names, or `photos` for a rule that reads photo date stamps (it runs
+once a stamp has been read by OCR).
 
 ## Adding rules from the web app
 

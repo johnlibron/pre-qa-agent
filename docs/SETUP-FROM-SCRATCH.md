@@ -31,6 +31,8 @@ How this project was built from an empty repository, in the order it was built, 
 | develop the API | Python 3.12 |
 | develop the web app | Node.js 22.12 or newer (`frontend/.nvmrc` pins the version CI uses) |
 | use Claude as the judge | an Anthropic API key (optional: everything runs offline without one) |
+| read scans and photos outside Docker | Tesseract (`sudo apt install tesseract-ocr`); the image has it |
+| the ML text classifier outside Docker | `make classifier-model` (~250 MB, once); the image has it |
 
 ## 2. Run it
 
@@ -47,7 +49,7 @@ make up
 | Web app | <http://localhost:3200> |
 | API docs (Swagger) | <http://localhost:8200/docs> |
 
-Open **Valuation: Townhouse 4, 14 Wattle Grove, Riverbend** and press **Analyse**: all fourteen rules flag. Then `make logs` to follow the logs, `make down` to stop, or `make reset` to stop and delete saved runs, edited reports and the rules you added.
+Open **Valuation: Townhouse 4, 14 Wattle Grove, Riverbend** and press **Analyse**: all fifteen rules flag. Its **Attachments and photos** panel shows the scanned title search, the half-scanned strata report and the site photos, each with what OCR read. Then `make logs` to follow the logs, `make down` to stop, or `make reset` to stop and delete saved runs, edited reports and the rules you added.
 
 Without Docker, in two terminals:
 
@@ -86,7 +88,8 @@ Versions are pinned exactly, so a build next month installs what was tested toda
 | 1 | `expr.py` | the expression language: `$.`/`@.` paths and ~25 one-key operators | JSON, not Python: reviewable in a pull request and can't run arbitrary code. `validate()` rejects unknown operators at load time |
 | 2 | `rules.py` | parse rule files, validate them, load packs; write rules back as Markdown | one file per check; frontmatter for code, body for people and the model; a bad file stops start-up and names itself |
 | 3 | `reports.py` | the report model; the data view for expressions; the paged text for the model; locate a quote's page | sections are pages, so evidence can point at a page |
-| 4 | `classifier.py` | answer `ask` questions with a probability; record every answer | a deterministic phrase matcher with the same contract as a hosted classifier |
+| 4 | `classifier.py` | answer `ask` questions with a probability; record every answer and its engine | a local zero-shot NLI model (DeBERTa-v3, ONNX) tests the text against the ask's statement; a phrase matcher is the fallback when the model isn't downloaded |
+| 4a | `documents.py` | read files: PDF text layers, Tesseract OCR for scans and images, photo date stamps | OCR results cached by content hash; without Tesseract, typed transcripts stand in and photo checks say why they can't run |
 | 5 | `judge.py` | the judgement port and two adapters: `ClaudeJudge` and `OfflineJudge`; prices and cost | structured output, a cached report block, adaptive thinking, server-side refusal fallback; an unknown model refuses to start |
 | 6 | `engine.py` | select → quick checks → plan batches → judge → retry → value checks → findings; the cache key | everything that decides *which* rules run is code; a value check lets code settle a figure the model read |
 | 7 | `config.py` | settings from the environment and `.env` | sensible defaults so it runs with no configuration |
@@ -330,6 +333,10 @@ environment:
 | `RULES_DIR` | `backend/app/rules` | the bundled packs |
 | `CUSTOM_RULES_DIR` | `backend/data/rules` | rules added in the web app (in Docker: `/app/data/rules`, in the volume) |
 | `DATABASE_URL` | `sqlite:///backend/data/preqa.db` | runs, marks, edits and the cache |
+| `FILES_DIR` | `backend/data/files` | uploaded documents and photos (in Docker: `/app/data/files`, in the volume) |
+| `MAX_UPLOAD_MB` | 15 | the largest file an upload accepts |
+| `CLASSIFIER` | `auto` | `auto` (the NLI model if downloaded, else phrases), `nli` or `phrases` |
+| `CLASSIFIER_MODEL_DIR` | `backend/models/nli-deberta-v3-base` | where `make classifier-model` puts the model |
 | `WEB_ORIGINS` | `http://localhost:3200` | CORS origins, comma-separated |
 | `NEXT_PUBLIC_API_URL` | `http://localhost:8200` | where the web app finds the API (build-time) |
 
@@ -343,5 +350,7 @@ environment:
 | a rule is listed under "Checks that could not run" | the report lacks an attachment the rule `requires`; the card names it |
 | a rule you added doesn't run on a report | its `applies_to` or `tags` don't match the report; **Try it** says "doesn't apply" |
 | `make e2e` fails on "edited" or on counts | Playwright reused an API already on port 8200 (for example the Docker stack) whose database has your edits; `docker compose stop`, then run it again |
+| the photo-date check is listed as "could not run" | Tesseract isn't installed, so no stamp was read; install it or use Docker |
+| the header says `Classifier: phrases` | the NLI model isn't downloaded; `make classifier-model` |
 | the port is in use | set `API_PORT` / `WEB_PORT` in `.env` |
 | you want to start over | `make reset` deletes the volume: runs, marks, edits and the rules you added |

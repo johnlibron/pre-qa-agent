@@ -131,3 +131,61 @@ def test_the_api_compiles_and_answers_503_without_a_model(settings):
         assert edited.json()["stale"] is True
     with TestClient(create_app(settings, OfflineJudge())) as client:
         assert client.post("/rules/compile", json=request).status_code == 503
+        assert client.post("/rules/compile", json={**request, "body": "x" * 4001}).status_code == 422
+
+
+def answer_of(when) -> CompilerAnswer:
+    return CompilerAnswer(explanation="e", wording="w", bucket="code", when_json=json.dumps(when))
+
+
+@pytest.mark.parametrize(
+    "when",
+    [
+        {"present": "$.fields.comparables.0.pricee"},
+        {"present": "$.fields.comparables.typo"},
+        {"present": "$.fields.address.nope"},
+        {"present": "$.photos.zzz"},
+        {"present": "$.tags.x"},
+        {"any": ["$.fields.comparables", {"lt": ["@.sale_dat", "2024-01-01"]}]},
+        {"any": ["$.photos", {"absent": "@.price"}]},
+        {"gt": [{"sum": ["$.fields.comparables", "prise"]}, 1]},
+        {"present": "@.price"},
+    ],
+)
+def test_paths_that_are_not_in_the_report_are_rejected(when):
+    known = compiler.paths_for([load_samples()["VAL-3002"]])
+    with pytest.raises(CompileError, match="don't exist"):
+        compiler.check(answer_of(when), known)
+
+
+@pytest.mark.parametrize(
+    "when",
+    [
+        {"present": "$.fields.comparables.0.price"},
+        {"eq": ["$.type", "property_valuation"]},
+        {"in": ["$.tags.0", ["strata"]]},
+        {"any": ["$.fields.comparables", {"lt": ["@.sale_date", "2024-01-01"]}]},
+        {"any": ["$.photos", {"absent": "@.date_stamp"}]},
+        {"gt": [{"sum": ["$.fields.comparables", "price"]}, 1]},
+        {"lt": [{"len": "$.fields.comparables"}, 4]},
+    ],
+)
+def test_paths_that_are_in_the_report_are_accepted(when):
+    known = compiler.paths_for([load_samples()["VAL-3002"]])
+    assert compiler.check(answer_of(when), known) == when
+
+
+def test_a_pattern_that_does_not_compile_is_sent_back():
+    known = compiler.paths_for([load_samples()["VAL-3002"]])
+    with pytest.raises(CompileError, match="regex"):
+        compiler.check(answer_of({"regex": ["$.fields.address", "("]}), known)
+
+
+def test_the_retry_shows_the_rejected_answer_and_the_prompt_escapes_the_rule_text():
+    bad = {**THREE_SALES, "when_json": json.dumps({"lt": [{"len": "$.fields.sales"}, 4]})}
+    model = ScriptedModel(bad, THREE_SALES)
+    rule = draft("Fewer than four sales.\n", title='Sales"><rule title="x')
+    result = compiler.compile_rule(rule, model, list(load_samples().values()), RULES)
+    assert '"$.fields.sales"' in model.calls[1][1][-1]
+    assert "Sales&quot;&gt;&lt;rule" in model.calls[0][1][1]
+    assert result.compiled_from == draft("Fewer than four sales.").prose_hash

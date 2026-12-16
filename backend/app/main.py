@@ -115,13 +115,13 @@ class RuleDraft(BaseModel):
 class CompileRequest(BaseModel):
     """A rule in words, for the compiler: what it checks, and which reports it applies to."""
 
-    title: str = Field(min_length=1)
-    body: str = Field(min_length=10)
-    applies_to: list[str] = Field(min_length=1)
+    title: str = Field(min_length=1, max_length=200)
+    body: str = Field(min_length=10, max_length=4000)
+    applies_to: list[str] = Field(min_length=1, max_length=10)
     tags: list[str] | None = None
     requires: list[str] = Field(default_factory=list)
     severity: Severity = Severity.WARNING
-    wording: str = ""
+    wording: str = Field("", max_length=300)
 
     def to_rule(self) -> Rule:
         data = self.model_dump(exclude_none=True)

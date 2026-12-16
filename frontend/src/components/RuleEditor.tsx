@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { api, type Compiled, type ReportSummary, type RuleDraft, type RuleTrial } from "@/lib/api";
 import { BUCKET_LABEL, humanize, usd } from "@/lib/format";
-import { type Bucket, json, list, type RuleForm, switchBucket, toDraft } from "@/lib/rule-form";
+import { type Bucket, isCompiled, json, list, type RuleForm, switchBucket, toDraft } from "@/lib/rule-form";
 import { Button } from "./Button";
 import { FindingCard } from "./FindingCard";
 
@@ -35,7 +35,7 @@ export function RuleEditor({ title, initial, editingId, reportTypes, packs, repo
   const [trial, setTrial] = useState<RuleTrial | null>(null);
   const [compiling, setCompiling] = useState(false);
   const [compiled, setCompiled] = useState<Compiled | null>(null);
-  const stale = form.bucket !== "llm" && form.compiledFrom !== null && form.compiledBody !== form.body.trim();
+  const stale = isCompiled(form) && form.compiledBody !== form.body.trim();
   const matching = reports.filter((r) => form.appliesTo.includes(r.type));
   const [reportId, setReportId] = useState(matching[0]?.id ?? "");
   const tryOn = matching.some((r) => r.id === reportId) ? reportId : (matching[0]?.id ?? "");
@@ -43,6 +43,7 @@ export function RuleEditor({ title, initial, editingId, reportTypes, packs, repo
   const set = (patch: Partial<RuleForm>) => {
     setForm((f) => ({ ...f, ...patch }));
     setTrial(null);
+    if ("body" in patch || "appliesTo" in patch || "when" in patch) setCompiled(null);
   };
 
   function draftOrError(): RuleDraft | null {
@@ -77,9 +78,10 @@ export function RuleEditor({ title, initial, editingId, reportTypes, packs, repo
     setCompiling(true);
     try {
       const tags = list(form.tags);
+      const body = form.body.trim();
       const result = await api.compileRule({
         title: form.title.trim(),
-        body: form.body.trim(),
+        body,
         applies_to: form.appliesTo,
         tags: tags.length ? tags : null,
         requires: list(form.requires),
@@ -92,7 +94,8 @@ export function RuleEditor({ title, initial, editingId, reportTypes, packs, repo
           when: json(result.when),
           wording: f.wording.trim() ? f.wording : result.wording,
           compiledFrom: result.compiled_from,
-          compiledBody: f.body.trim(),
+          compiledBody: body,
+          compiledWhen: json(result.when),
         }));
         setTrial(null);
       }

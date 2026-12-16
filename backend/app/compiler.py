@@ -18,6 +18,8 @@ from __future__ import annotations
 
 import json
 import re
+from dataclasses import dataclass, field
+from html import escape
 from typing import Any, Literal
 
 from pydantic import BaseModel, Field
@@ -81,51 +83,115 @@ class CompileError(ValueError):
     pass
 
 
-def paths_for(reports: list[Report]) -> dict[str, str]:
-    """Every path a rule can read in these reports, with an example value."""
-    found: dict[str, str] = {}
+@dataclass
+class Shape:
+    """What a rule can read in a report type: every path with an example (for the prompt), the
+    paths that lead somewhere (for the check), and the item keys of each list."""
 
-    def walk(prefix: str, value: Any) -> None:
+    examples: dict[str, str] = field(default_factory=dict)
+    nodes: set[str] = field(default_factory=set)
+    lists: dict[str, set[str]] = field(default_factory=dict)
+
+    def prompt(self) -> str:
+        lines = []
+        for path, example in self.examples.items():
+            lines.append(f"{path}: {example}")
+            if keys := sorted(self.lists.get(path, ())):
+                lines.extend(f"  @.{key}" for key in keys)
+        return "\n".join(lines)
+
+    def known(self, path: str) -> bool:
+        """A `$.` path, with list indexes, that exists in the report."""
+        tokens, current = path[2:].split("."), "$"
+        for i, token in enumerate(tokens):
+            if current in self.lists:
+                if not token.isdigit():
+                    return False
+                rest = tokens[i + 1 :]
+                return not rest or (len(rest) == 1 and rest[0] in self.lists[current])
+            current = f"{current}.{token}"
+            if current not in self.nodes:
+                return False
+        return True
+
+    def items_of(self, path: Any) -> set[str] | None:
+        return self.lists.get(path) if isinstance(path, str) else None
+
+
+def paths_for(reports: list[Report]) -> Shape:
+    shape = Shape()
+
+    def walk(path: str, value: Any, describe: bool = True) -> None:
+        shape.nodes.add(path)
         if isinstance(value, dict):
             for key, inner in value.items():
-                walk(f"{prefix}.{key}", inner)
-        elif isinstance(value, list) and value and isinstance(value[0], dict):
-            found.setdefault(prefix, f"a list of {len(value)} items; inside any/all use:")
-            for key, inner in value[0].items():
-                found.setdefault(f"  @.{key}", json.dumps(inner)[:60])
-        else:
-            found.setdefault(prefix, json.dumps(value)[:60])
+                walk(f"{path}.{key}", inner, describe)
+        elif isinstance(value, list):
+            keys = shape.lists.setdefault(path, set())
+            keys.update(k for item in value if isinstance(item, dict) for k in item)
+            if describe:
+                kind = "items; inside any/all use:" if keys else "values"
+                shape.examples.setdefault(path, f"a list of {len(value)} {kind}")
+        elif describe:
+            shape.examples.setdefault(path, json.dumps(value)[:60])
 
     for report in reports:
         data = report.data()
+        walk("$.type", data["type"])
         walk("$.fields", data["fields"])
+        shape.nodes.update({"$.sections", "$.attachments"})
         for section_id, body in data["sections"].items():
-            found.setdefault(f"$.sections.{section_id}", json.dumps(body[:50] + "…"))
+            shape.nodes.add(f"$.sections.{section_id}")
+            shape.examples.setdefault(f"$.sections.{section_id}", json.dumps(body[:50] + "…"))
         for name in data["attachments"]:
-            found.setdefault(f"$.attachments.{name}", "attachment text")
-        found.setdefault("$.tags", json.dumps(report.tags))
-    found.setdefault("$.photos", 'a list of photos; inside any/all use: @.caption, @.date_stamp ("YYYY-MM-DD" or null)')
+            shape.nodes.add(f"$.attachments.{name}")
+            shape.examples.setdefault(f"$.attachments.{name}", "attachment text")
+        walk("$.tags", data["tags"])
+        shape.examples["$.tags"] = json.dumps(report.tags)
+    shape.nodes.add("$.photos")
+    shape.lists.setdefault("$.photos", set()).update({"caption", "date_stamp"})
+    shape.examples.setdefault("$.photos", 'a list of photos; inside any/all use (date_stamp is "YYYY-MM-DD" or null):')
+    return shape
+
+
+def unknown_paths(node: Any, shape: Shape, items: set[str] | None = None) -> list[str]:
+    """Paths in an expression that don't exist: `$.` paths against the report, `@.` paths and the
+    field of min/max/sum against the item keys of the list they iterate."""
+    if isinstance(node, str):
+        if node.startswith("$."):
+            return [] if shape.known(node) else [node]
+        if node.startswith("@."):
+            return [] if items is not None and node[2:] in items else [node]
+        return []
+    if isinstance(node, list):
+        return [p for v in node for p in unknown_paths(v, shape, items)]
+    if not isinstance(node, dict):
+        return []
+    found = []
+    for op, args in node.items():
+        if op in ("any", "all") and isinstance(args, list) and len(args) == 2:
+            found += unknown_paths(args[0], shape, items)
+            found += unknown_paths(args[1], shape, shape.items_of(args[0]))
+        elif op in ("min", "max", "sum") and isinstance(args, list) and len(args) == 2:
+            found += unknown_paths(args[0], shape, items)
+            keys = shape.items_of(args[0])
+            if keys is not None and isinstance(args[1], str) and args[1] not in keys:
+                found.append(f"{args[0]} has no field {args[1]}")
+        else:
+            found += unknown_paths(args, shape, items)
     return found
 
 
-def _known_path(path: str, known: dict[str, str]) -> bool:
-    if path.startswith("@"):
-        return True
-    root = re.sub(r"\.\d+(?=\.|$)", "", path)
-    return any(k == root or k.startswith(root + ".") or root.startswith(k + ".") for k in known)
-
-
-def _paths_in(node: Any) -> list[str]:
-    if isinstance(node, str):
-        return [node] if node.startswith("$.") else []
+def patterns_in(node: Any) -> list[str]:
     if isinstance(node, dict):
-        return [p for v in node.values() for p in _paths_in(v)]
+        mine = [node["regex"][1]] if isinstance(node.get("regex"), list) and len(node["regex"]) == 2 else []
+        return mine + [p for v in node.values() for p in patterns_in(v)]
     if isinstance(node, list):
-        return [p for v in node for p in _paths_in(v)]
+        return [p for v in node for p in patterns_in(v)]
     return []
 
 
-def check(answer: CompilerAnswer, known: dict[str, str]) -> Any:
+def check(answer: CompilerAnswer, shape: Shape) -> Any:
     """The parsed expression, or a CompileError saying what's wrong with it."""
     if answer.bucket == "llm":
         return None
@@ -137,9 +203,14 @@ def check(answer: CompilerAnswer, known: dict[str, str]) -> Any:
         expr.validate(when)
     except (TypeError, ValueError) as error:
         raise CompileError(f"the expression isn't valid: {error}") from error
-    unknown = [p for p in _paths_in(when) if not _known_path(p, known)]
+    unknown = unknown_paths(when, shape)
     if unknown:
         raise CompileError(f"these paths don't exist in the report: {', '.join(unknown)}")
+    for pattern in patterns_in(when):
+        try:
+            re.compile(pattern)
+        except (re.error, TypeError) as error:
+            raise CompileError(f"the regex {pattern!r} doesn't compile: {error}") from error
     asks = expr.asks(when)
     if answer.bucket == "text" and not asks:
         raise CompileError("a text rule must ask the classifier at least once")
@@ -153,7 +224,8 @@ def check(answer: CompilerAnswer, known: dict[str, str]) -> Any:
 def examples(rules: list[Rule], limit: int = 3) -> str:
     picked = [r for r in rules if r.bucket == Bucket.TEXT][:1] + [r for r in rules if r.bucket == Bucket.CODE][:2]
     return "\n\n".join(
-        f'<example>\n<rule title="{r.title}">\n{r.body}\n</rule>\n<answer bucket="{r.bucket}">\n'
+        f'<example>\n<rule title="{escape(r.title)}">\n{escape(r.body, quote=False)}\n</rule>\n'
+        f'<answer bucket="{r.bucket}">\n'
         f"{json.dumps(r.when)}\nwording: {r.wording}\n</answer>\n</example>"
         for r in picked[:limit]
     )
@@ -167,12 +239,12 @@ def compile_rule(draft: Rule, judge: ModelJudge, reports: list[Report], bundled:
     for_type = [r for r in reports if r.type in draft.applies_to]
     if not for_type:
         raise CompileError(f"there's no sample report of type {', '.join(draft.applies_to)} to take field paths from")
-    known = paths_for(for_type)
+    shape = paths_for(for_type)
     same_type = [r for r in bundled if set(r.applies_to) & set(draft.applies_to)] or bundled
-    paths_text = "\n".join(f"{path}: {example}" for path, example in known.items())
     blocks = [
-        f'<paths report_type="{", ".join(draft.applies_to)}">\n{paths_text}\n</paths>\n\n{examples(same_type)}',
-        f'Compile this rule.\n<rule title="{draft.title}">\n{draft.body}\n</rule>',
+        f'<paths report_type="{escape(", ".join(draft.applies_to))}">\n{shape.prompt()}\n</paths>\n\n'
+        f"{examples(same_type)}",
+        f'Compile this rule.\n<rule title="{escape(draft.title)}">\n{escape(draft.body.strip(), quote=False)}\n</rule>',
     ]
     usage, attempts, error = Usage(), 0, None
     while attempts < 2:
@@ -184,11 +256,13 @@ def compile_rule(draft: Rule, judge: ModelJudge, reports: list[Report], bundled:
             error = CompileError("the model's answer didn't fit the schema")
         else:
             try:
-                when = check(answer, known)
+                when = check(answer, shape)
                 break
             except CompileError as caught:
                 error = caught
-        blocks = [*blocks[:2], f"Your answer was rejected: {error}. Answer again, fixing that."]
+        rejected = answer.when_json if isinstance(answer, CompilerAnswer) else "(no answer)"
+        rejected = f"<rejected>{escape(rejected, quote=False)}</rejected>"
+        blocks = [*blocks[:2], f"Your answer was rejected: {error}.\n{rejected}\nAnswer again, fixing that."]
     else:
         raise error or CompileError("the model gave no answer")
 
@@ -210,7 +284,7 @@ def compile_rule(draft: Rule, judge: ModelJudge, reports: list[Report], bundled:
         when=when,
         wording=answer.wording or draft.wording,
         explanation=answer.explanation,
-        compiled_from=draft.prose_hash,
+        compiled_from=draft.model_copy(update={"body": draft.body.strip()}).prose_hash,
         trials=trials,
         model=judge.name,
         input_tokens=usage.input_tokens + usage.cache_read_tokens,

@@ -640,12 +640,12 @@ A code or classifier rule needs an expression, and writing one means knowing the
 
 - the expression grammar, the same text as the top of `app/expr.py`;
 - every real path in the sample reports of those types, each with an example value, and, for lists, the item fields to use inside `any`/`all`;
-- three bundled rules for those types, with their expressions, as worked examples;
+- up to three bundled rules for those types (one classifier rule and two code rules), with their expressions, as worked examples;
 - your title and text.
 
-It answers with the bucket it thinks fits (code, code + classifier, or LLM when only a reader can decide), the expression, the card wording and a one-line explanation. Code checks the answer before you see it: the expression must validate, read only paths that exist, use `ask` only in a classifier rule, and give every `ask` a statement. A rejected answer goes back to the model once, with the reason. The expression that passes is put in the form and run on every sample of the rule's types, so you see what it would flag. Nothing is saved until you save.
+It answers with the bucket it thinks fits (code, code + classifier, or LLM when only a reader can decide), the expression, the card wording and a one-line explanation. Code checks the answer before you see it: the expression must validate, read only paths that exist (an `@.` path, or the field of `min`/`max`/`sum`, must be a field of the list it goes through), compile every regex, use `ask` only in a classifier rule, and give every `ask` a statement. A rejected answer goes back to the model once, with the reason and the answer itself. The title and text are capped at 200 and 4,000 characters. The expression that passes is put in the form and run on every sample of the rule's types, so you see what it would flag. Nothing is saved until you save.
 
-The saved rule records `compiled_from`, a hash of the text it was compiled from. If the text changes later and the expression doesn't, the Rules page marks the rule **text changed since compiled**, and the form asks you to compile again or check the expression. A test fails if a bundled rule ships in that state. Compiling needs a model: with the offline stand-in, the endpoint answers 503.
+The saved rule records `compiled_from`, a hash of the text it was compiled from. If the text changes later and the expression doesn't, the Rules page marks the rule **text changed since compiled**, and the form asks you to compile again or check the expression. Editing the expression by hand, or switching who decides the rule, means it no longer counts as compiled. A test fails if a bundled rule ever ships stale. Compiling needs a model: with the offline stand-in, the endpoint answers 503.
 
 ```bash
 curl -s -X POST localhost:8200/rules/compile -H 'content-type: application/json' -d '{

@@ -504,7 +504,16 @@ def create_app(config: Settings = settings, judge: JudgementModel | None = None)
         ]
 
     @app.get("/rules/{rule_id}", tags=["rules"])
-    def get_rule(rule_id: str) -> RuleOut:
+    def get_rule(rule_id: str, view: Literal["live", "draft"] = "live") -> RuleOut:
+        """A live rule, or (`view=draft`) the rule as the working copy has it, with its change."""
+        if view == "draft":
+            kinds = {c.rule_id: c.kind for c in service.pending()}
+            rule = {r.id: r for r in service.draft_rules()}.get(rule_id) or (
+                service.rules_by_id.get(rule_id) if kinds.get(rule_id) == "deleted" else None
+            )
+            if rule is None:
+                raise HTTPException(404, f"No rule {rule_id}")
+            return _rule_out(rule, kinds.get(rule_id, "live"))
         rule = service.rules_by_id.get(rule_id)
         if rule is None:
             raise HTTPException(404, f"No rule {rule_id}")

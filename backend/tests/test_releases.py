@@ -78,3 +78,41 @@ def test_the_gate_runs_the_model_rule_tests(client):
     result = client.post("/releases/check").json()
     tests = gate_check(result, "Model rule tests pass (offline)")
     assert tests["passed"] and tests["notes"][0].endswith("rules tested") and not tests["notes"][0].startswith("0 ")
+
+
+def test_turning_a_code_rule_into_an_llm_rule_cannot_drop_its_catches(client):
+    client.post("/rules", json=LATE_RECEIPT)
+    publish(client)
+    llm = {**LATE_RECEIPT, "bucket": "llm", "when": None}
+    assert client.put("/rules/ACME-001", json=llm).status_code == 200
+    check = client.post("/releases/check").json()
+    catches = gate_check(check, "Code and classifier rules catch no fewer")
+    assert not check["passed"] and "ACME-001 no longer flags EXP-1002 (it is now an LLM rule)" in catches["details"]
+
+
+def test_rolling_back_to_the_live_release_is_a_409(client):
+    client.post("/rules", json=LATE_RECEIPT)
+    publish(client)
+    refused = client.post("/releases/2/rollback", json={"by": "Sam Reviewer"})
+    assert refused.status_code == 409 and "already live" in refused.json()["detail"]
+
+
+def test_a_draft_rule_can_be_read_before_it_is_released(client):
+    client.post("/rules", json=LATE_RECEIPT)
+    assert client.get("/rules/ACME-001").status_code == 404
+    draft = client.get("/rules/ACME-001", params={"view": "draft"})
+    assert draft.status_code == 200 and draft.json()["release"] == "added"
+
+
+def test_a_swap_cut_short_is_finished_at_start_up(settings):
+    from fastapi.testclient import TestClient
+
+    from app.main import create_app
+
+    with TestClient(create_app(settings)) as client:
+        client.post("/rules", json=LATE_RECEIPT)
+        publish(client)
+    live = settings.custom_rules_dir
+    live.rename(live.with_name(f".{live.name}-old"))  # the process died between the two renames
+    with TestClient(create_app(settings)) as client:
+        assert client.get("/rules/ACME-001").status_code == 200

@@ -86,3 +86,17 @@ test("an earlier release can be rolled back to", async () => {
   await userEvent.click(screen.getByRole("button", { name: "Roll back to this" }));
   expect(onRollBack).toHaveBeenCalledWith(1);
 });
+
+test("a gate result goes away once the edits it checked change", async () => {
+  const onCheck = jest.fn().mockResolvedValue({ passed: true, checks: [] });
+  const first = [{ rule_id: "ACME-001", kind: "changed" as const, title: "Second approver" }];
+  const { rerender } = render(<RuleReleases {...props({ pending: first, onCheck })} />);
+  await userEvent.click(screen.getByRole("button", { name: "Check" }));
+  expect(await screen.findByTestId("release-gate-result")).toHaveAttribute("data-passed", "true");
+  rerender(<RuleReleases {...props({ pending: first, onCheck })} />);
+  expect(screen.getByTestId("release-gate-result")).toBeInTheDocument();
+  rerender(
+    <RuleReleases {...props({ pending: [...first, { rule_id: "ACME-002", kind: "added", title: "x" }], onCheck })} />,
+  );
+  expect(screen.queryByTestId("release-gate-result")).not.toBeInTheDocument();
+});

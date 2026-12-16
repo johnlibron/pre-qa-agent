@@ -2,7 +2,7 @@
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { type AnalysisState, groupFindings, IDLE, runAnalysis } from "@/lib/analysis";
+import { type AnalysisState, countLabel, groupFindings, IDLE, runAnalysis } from "@/lib/analysis";
 import { api, type Finding, type Gate, type Mark, type ValidationOverride } from "@/lib/api";
 import { canChange, saveModel, savedModel, saveReviewer, savedReviewer } from "@/lib/gate";
 import { seconds, tokens, usd } from "@/lib/format";
@@ -49,7 +49,8 @@ export function PreQaPanel({ reportId, onSelect }: Props) {
   const models = features.data?.models ?? [];
   const switchedOff = features.data?.pre_qa === false;
   const [chosen, setChosen] = useState<string | undefined>();
-  const model = chosen ?? savedModel(models);
+  // A choice the API no longer offers falls back to the saved one, then the default.
+  const model = chosen && models.includes(chosen) ? chosen : savedModel(models);
   function chooseModel(name: string) {
     setChosen(name);
     saveModel(name);
@@ -74,10 +75,6 @@ export function PreQaPanel({ reportId, onSelect }: Props) {
       queryClient.invalidateQueries({ queryKey: ["gate"] });
       throw error;
     }
-  }
-
-  function overriddenIn(findings: Finding[]): number {
-    return findings.filter((f) => gate?.blockers.some((b) => b.rule_id === f.rule_id && b.override)).length;
   }
 
   function overrideFor(finding: Finding): OverrideProps | undefined {
@@ -143,7 +140,12 @@ export function PreQaPanel({ reportId, onSelect }: Props) {
           <Button
             onClick={() => analyse()}
             loading={busy}
-            disabled={invalid || validation === undefined || features.data === undefined || switchedOff}
+            disabled={
+              invalid ||
+              switchedOff ||
+              (validation === undefined && !validationQuery.error) ||
+              (features.data === undefined && !features.error) // until then the models offered aren't known
+            }
             title={invalid ? "Fix the validation problems first, or override" : undefined}
           >
             {state.phase === "idle" ? "Analyse" : busy ? "Analysing" : "Analyse again"}
@@ -158,7 +160,8 @@ export function PreQaPanel({ reportId, onSelect }: Props) {
         )}
         {state.run?.validation_override && (
           <p className="mt-2 text-xs text-amber-800" data-testid="validation-override">
-            Analysed despite {state.run.validation_override.problems.length} validation problems: overridden by{" "}
+            Analysed despite {state.run.validation_override.problems.length} validation problem
+            {state.run.validation_override.problems.length === 1 ? "" : "s"}: overridden by{" "}
             {state.run.validation_override.by}: {state.run.validation_override.reason}
           </p>
         )}
@@ -191,7 +194,7 @@ export function PreQaPanel({ reportId, onSelect }: Props) {
           <Group
             title="Critical"
             count={groups.critical.length}
-            overridden={overriddenIn(groups.critical)}
+            label={countLabel(groups.critical, gate?.blockers ?? [])}
             tone="text-red-700"
           >
             {groups.critical.map((f) => (
@@ -223,7 +226,7 @@ export function PreQaPanel({ reportId, onSelect }: Props) {
             <Group
               title="Checks that could not run"
               count={groups.notRun.length}
-              overridden={overriddenIn(groups.notRun)}
+              label={countLabel(groups.notRun, gate?.blockers ?? [])}
               tone="text-slate-600"
             >
               {groups.notRun.map((f) => (
@@ -285,23 +288,20 @@ function Status({ state }: { state: AnalysisState }) {
 function Group({
   title,
   count,
-  overridden = 0,
+  label,
   tone,
   children,
 }: {
   title: string;
   count: number;
-  overridden?: number;
+  label?: string;
   tone: string;
   children: React.ReactNode;
 }) {
   return (
     <section>
       <h3 className={`mb-2 text-sm font-semibold ${tone}`}>
-        {title}{" "}
-        <span className="font-normal text-slate-500">
-          ({overridden ? `${count - overridden} open, ${overridden} overridden` : count})
-        </span>
+        {title} <span className="font-normal text-slate-500">({label ?? count})</span>
       </h3>
       {count === 0 ? <p className="text-sm text-slate-400">None so far.</p> : <ul className="space-y-2">{children}</ul>}
     </section>

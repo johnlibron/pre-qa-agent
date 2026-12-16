@@ -1,3 +1,6 @@
+import csv
+import io
+
 import pytest
 
 from app.reports import Report, load_samples
@@ -134,3 +137,42 @@ def test_overriding_can_be_switched_off(settings):
         assert client.get("/reports/EXP-1002/validation").json()["can_override"] is False
         body = {"report_id": "EXP-1002", "validation_override": OVERRIDE}
         assert client.post("/evaluations/quick", json=body).status_code == 403
+
+
+@pytest.mark.parametrize(
+    "params",
+    [{"override_reason": OVERRIDE["reason"]}, {"override_by": "  a", "override_reason": OVERRIDE["reason"]}],
+)
+def test_a_half_given_inline_override_is_a_422_not_a_500(client, samples, params):
+    report = samples["EXP-1002"].model_dump()
+    del report["fields"]["submitted"]
+    assert client.post("/review/inline", json=report, params=params).status_code == 422
+
+
+def test_a_typo_in_a_schema_stops_start_up(tmp_path):
+    (tmp_path / "typo.yaml").write_text("type: t\nfields:\n  a: {type: string, nulable: true}\n")
+    with pytest.raises(SchemaError, match="typo.yaml"):
+        load_schemas(tmp_path)
+
+
+def test_a_number_must_be_finite():
+    schema = ReportSchema(type="t", fields={"n": FieldSpec(type="number")})
+    for bad in (float("nan"), float("inf")):
+        report = Report(id="R-1", title="t", type="t", fields={"n": bad}, sections=[])
+        assert [p.path for p in validate(report, schema)] == ["fields.n"]
+
+
+def test_the_export_cannot_carry_a_spreadsheet_formula(client):
+    broken(client)
+    override = {"by": "=1+1", "reason": "+cmd|' /C calc'!A0 and more words to pass"}
+    review = client.post("/review", json={"report_id": "EXP-1002", "validation_override": override}).json()
+    client.post("/runs", json={"report_id": "EXP-1002", "model": "offline", "findings": review["findings"],
+                               "validation_override": override})  # fmt: skip
+    rows = list(csv.reader(io.StringIO(client.get("/runs/export.csv").text)))
+    assert rows[-1][-2:] == ["'=1+1", "'+cmd|' /C calc'!A0 and more words to pass"]
+
+
+def test_an_overridden_report_with_a_field_of_the_wrong_type_still_reviews(client):
+    broken(client)  # total_claimed is "lots", and an LLM rule's value check reads it
+    review = client.post("/review", json={"report_id": "EXP-1002", "validation_override": OVERRIDE})
+    assert review.status_code == 200 and review.json()["findings"]

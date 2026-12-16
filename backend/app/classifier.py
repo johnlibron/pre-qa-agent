@@ -12,10 +12,10 @@ Two engines answer with the same contract, a probability that the answer is "yes
 ``CLASSIFIER=auto`` (the default) uses the model when its files are present and the phrases
 otherwise. Every answer records which engine gave it, so a card never overstates how it was decided.
 
-Text longer than ``PASSAGE_CHARS``, and any text an ask marks ``passages: true``, is read a
-paragraph at a time: the model reads at most 512 tokens, and the sentence that answers a question
-can be anywhere. The answer is the best passage's, and records that passage when it says yes, so the
-card can quote what decided it.
+An ask that marks ``passages: true`` is read a paragraph at a time (at most ``PASSAGE_CHARS``
+each): its answer is one sentence that could be anywhere, and the model reads at most 512 tokens.
+The answer is the best passage's, and records that passage when it says yes, so the card can quote
+what decided it. Every other ask reads its text whole, because its question is about all of it.
 """
 
 from __future__ import annotations
@@ -144,7 +144,7 @@ class NliClassifier:
             return self._fallback.ask(text, spec)
         if not text.strip():
             return Answer(spec["question"], text, 0.02, (), self.name)
-        if len(text) <= PASSAGE_CHARS and not spec.get("passages"):
+        if not spec.get("passages"):  # the question is about the text as a whole, so read it whole
             return Answer(spec["question"], text, round(self.entailment(text, statement), 2), (), self.name)
         probability, best = max((self.entailment(p, statement), p) for p in passages(text) or [text])
         return Answer(spec["question"], text, round(probability, 2), (), self.name, best if probability >= 0.5 else "")

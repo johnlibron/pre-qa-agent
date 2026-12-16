@@ -207,3 +207,8 @@ def test_text_that_only_looks_like_a_path_is_not_checked_as_one():
                           known) == when  # fmt: skip
     with pytest.raises(CompileError, match="don't exist"):
         compiler.check(answer_of({"contains_any": ["$.sections.nope", ["x"]]}), known)
+
+
+def test_the_whole_report_text_is_a_known_path():
+    val_015 = next(r for r in load_rules() if r.id == "VAL-015")
+    assert compiler.unknown_paths(val_015.when, compiler.paths_for([load_samples()["VAL-3002"]])) == []

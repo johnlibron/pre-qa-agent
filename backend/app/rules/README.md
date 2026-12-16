@@ -63,9 +63,11 @@ shows the card it would produce, without saving anything.
 
 **Save rule** validates the rule exactly as a file is validated at start-up. A rule that fails is
 refused with the reason and nothing is written. A rule that passes is written as a Markdown file to
-`CUSTOM_RULES_DIR/<pack>/<ID>-<slug>.md` (`backend/data/rules` by default; in Docker it sits in the
-data volume) and is used from the next Analyse. Rules you add are marked *yours* and can be edited
-or deleted. Bundled rules are read-only, but **Copy to a new rule** starts a form from any of them.
+the working copy, `RULE_DRAFTS_DIR/<pack>/<ID>-<slug>.md` (`backend/data/rules-drafts` by default;
+in Docker it sits in the data volume), as a draft. It runs only once a release makes it live:
+**Publish release** runs the gate on the working copy, and if it passes, copies it to
+`CUSTOM_RULES_DIR`, which analysis reads. Every release is kept and can be rolled back to
+(`docs/LIFECYCLE.md`, section 18). Rules you add are marked *yours* and can be edited or deleted. Bundled rules are read-only, but **Copy to a new rule** starts a form from any of them.
 
 The API behind it:
 
@@ -75,3 +77,9 @@ The API behind it:
 | `POST /rules/try` | run a draft against one report; saves nothing |
 | `PUT /rules/{id}` | change one of your rules (403 for a bundled rule) |
 | `DELETE /rules/{id}` | delete one of your rules |
+| `GET /rules?view=draft`, `GET /rules/{id}?view=draft` | the working copy, each rule with its change (added, changed, deleted or live) |
+| `GET /releases` | every release, the live one and the unreleased changes |
+| `POST /releases/check` | run the gate on the working copy without releasing |
+| `POST /releases` | run the gate and, if it passes, make the working copy live |
+| `POST /releases/{id}/rollback` | make an earlier release's rules live again (409 with unreleased changes, or when it is already live) |
+| `DELETE /releases/pending` | discard the unreleased changes |

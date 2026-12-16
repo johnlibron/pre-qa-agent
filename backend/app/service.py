@@ -20,7 +20,17 @@ from app import classifier, compiler, documents, engine, gate, releases, switche
 from app import judge as judges
 from app.config import Settings
 from app.db import CachedExtraction, CachedResult, RuleRelease, StoredFile, StoredReport, SwitchState
-from app.judge import PRICES, ClaudeJudge, GeminiJudge, JudgementModel, OfflineJudge, OllamaJudge, cost_usd
+from app.judge import (
+    PRICES,
+    ClaudeJudge,
+    GeminiJudge,
+    JudgementModel,
+    MissingKey,
+    OfflineJudge,
+    OllamaJudge,
+    UnavailableJudge,
+    cost_usd,
+)
 from app.reports import Photo, Report, load_samples
 from app.rules import Bucket, Rule, RuleFileError, file_name, load_rules, parse_rule_file, to_markdown
 
@@ -127,15 +137,20 @@ class PreQaService:
     def __init__(self, settings: Settings, sessions: sessionmaker, judge: JudgementModel | None = None) -> None:
         self.settings = settings
         self.sessions = sessions
-        self._rules_lock = threading.Lock()
+        self._rules_lock = threading.RLock()
         self._files_lock = threading.Lock()
+        releases.recover(settings.custom_rules_dir)
+        releases.recover(self.drafts_dir)
         self._load_rules()
         self.samples: dict[str, Report] = load_samples(settings.samples_dir)
         self.schemas = validation.load_schemas(settings.schemas_dir)
         self.judge = judge or make_judge(settings)
         self.judges: dict[str, JudgementModel] = {self.judge.name: self.judge}
         for spec in model_choices(settings)[1:]:
-            extra = make_judge(settings, spec)
+            try:
+                extra = make_judge(settings, spec)
+            except MissingKey as error:  # one optional model without its key mustn't stop the rest
+                extra = UnavailableJudge(spec, str(error))
             self.judges.setdefault(extra.name, extra)
         self.classifier = classifier.make_classifier(settings.classifier, settings.classifier_model_dir)
         self._start_releases()
@@ -376,14 +391,19 @@ class PreQaService:
 
     def draft_rules(self) -> list[Rule]:
         """Bundled rules plus the working copy: what the next release would make live."""
-        return load_rules(self.settings.rules_dir, self.drafts_dir)
+        with self._rules_lock:  # a publish, rollback or discard swaps the folder out from under a reader
+            return load_rules(self.settings.rules_dir, self.drafts_dir)
 
     def pending(self) -> list[releases.Change]:
-        return releases.changes(self.rules, self.draft_rules())
+        with self._rules_lock:
+            return releases.changes(self.rules, self.draft_rules())
 
     def check_release(self) -> releases.GateResult:
         reports = [self.prepared(r) for r, _ in self.list_reports()]
-        result, _ = releases.run_gate(self.settings.rules_dir, self.drafts_dir, self.rules, reports, self.classifier)
+        with self._rules_lock:
+            result, _ = releases.run_gate(
+                self.settings.rules_dir, self.drafts_dir, self.rules, reports, self.classifier
+            )
         return result
 
     def publish(self, by: str, note: str) -> tuple[RuleRelease | None, releases.GateResult]:
@@ -417,6 +437,8 @@ class PreQaService:
                 releases.write_snapshot(Path(tmp) / "rules", target.files)
                 load_rules(self.settings.rules_dir, Path(tmp) / "rules")
             back = [c.model_dump() for c in releases.changes(self.rules, self._rules_from(target.files))]
+            if not back:
+                raise RuleConflict(f"Release {release_id} has the same rules as the live ones: they are already live.")
             releases.write_snapshot(self.settings.custom_rules_dir, target.files)
             releases.write_snapshot(self.drafts_dir, target.files)
             self._load_rules()

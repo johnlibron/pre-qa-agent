@@ -32,7 +32,12 @@ export function RuleReleases({
   onDiscard,
 }: Props) {
   const [note, setNote] = useState("");
-  const [gate, setGate] = useState<ReleaseGateResult | null>(null);
+  // A gate result belongs to the edits it checked: it's shown only while they're unchanged.
+  const edits = JSON.stringify(pending);
+  const [result, setResult] = useState<{ gate: ReleaseGateResult; edits: string } | null>(null);
+  const gate = result && result.edits === edits ? result.gate : null;
+  const setGate = (checked: ReleaseGateResult | null, after = edits) =>
+    setResult(checked && { gate: checked, edits: after });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const named = reviewer.trim().length >= 2;
@@ -102,9 +107,9 @@ export function RuleReleases({
               disabled={busy || !named}
               onClick={() =>
                 run(async () => {
-                  const result = await onPublish(note);
-                  setGate(result.gate);
-                  if (result.release) setNote("");
+                  const outcome = await onPublish(note);
+                  setGate(outcome.gate, outcome.release ? "[]" : edits);
+                  if (outcome.release) setNote("");
                 })
               }
             >

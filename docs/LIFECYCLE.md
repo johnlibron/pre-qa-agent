@@ -681,8 +681,8 @@ The gate runs on the working copy against the live rules:
 |---|---|
 | Every rule loads | a rule file doesn't parse or validate, or two rules share an id (the same checks as start-up) |
 | No stale compiles | a code rule's body changed after its expression was compiled from it |
-| Code and classifier rules catch no fewer | a code or classifier rule that is in both the live rules and the working copy stops flagging a report it flagged before. Every report the app holds is checked. A rule you deleted or switched off is listed as a note, not a failure, because that is the change you asked for. New catches are listed too |
-| Model rule tests pass (offline) | an LLM rule's offline stand-in drops more than 10 points under its baseline (see *Model rule tests* below). A new LLM rule with no tests is listed as a note |
+| Code and classifier rules catch no fewer | a live code or classifier rule that is still in the working copy, and still switched on, stops flagging a report it flagged before. That includes one turned into an LLM rule, which code no longer runs. Every report the app holds is checked. A rule you deleted or switched off is listed as a note, not a failure, because that is the change you asked for. New catches are listed too |
+| Model rule tests pass (offline) | an LLM rule's offline stand-in drops more than 10 points under its baseline (see *Model rule tests* below). Test cases live with the bundled rules, and a release can't change those, so this check guards the bundled LLM rules against changes elsewhere (the engine, the expression language). Rules you add have no test cases yet, so it can't fail for them: each one is listed as a note, and the release doesn't test it |
 
 The model rule tests run with the offline stand-in, so the gate is free and takes seconds. A model's own accuracy is still measured with `python -m app.evals --judge <model>`.
 

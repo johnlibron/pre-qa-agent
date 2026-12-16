@@ -15,13 +15,14 @@ string, number, integer, boolean, date (YYYY-MM-DD), list or object. Every field
 
 from __future__ import annotations
 
+import math
 import re
 from datetime import date
 from pathlib import Path
 from typing import Any, Literal
 
 import yaml
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 from app.reports import Report
 
@@ -30,6 +31,8 @@ DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 
 
 class FieldSpec(BaseModel):
+    model_config = ConfigDict(extra="forbid")  # a misspelt key is a mistake, not a default
+
     type: Literal["string", "number", "integer", "boolean", "date", "list", "object"]
     nullable: bool = False
     optional: bool = False
@@ -41,6 +44,8 @@ class FieldSpec(BaseModel):
 
 
 class ReportSchema(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     type: str
     fields: dict[str, FieldSpec] = {}
     sections: list[str] = []
@@ -74,7 +79,7 @@ def _kind_ok(spec: FieldSpec, value: Any) -> bool:
         case "string":
             return isinstance(value, str) and value.strip() != ""
         case "number":
-            return isinstance(value, int | float) and not isinstance(value, bool)
+            return isinstance(value, int | float) and not isinstance(value, bool) and math.isfinite(value)
         case "integer":
             return isinstance(value, int) and not isinstance(value, bool)
         case "boolean":

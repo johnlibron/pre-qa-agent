@@ -62,6 +62,13 @@ def snapshot(directory: Path) -> dict[str, str]:
     }
 
 
+def recover(directory: Path) -> None:
+    """Finish a swap the process didn't live to finish: the old folder is the last complete copy."""
+    old = directory.with_name(f".{directory.name}-old")
+    if old.exists() and not directory.exists():
+        old.rename(directory)
+
+
 def write_snapshot(directory: Path, files: dict[str, str]) -> None:
     """Make a folder hold exactly these rule files: built beside it, then swapped in."""
     directory.parent.mkdir(parents=True, exist_ok=True)
@@ -70,6 +77,7 @@ def write_snapshot(directory: Path, files: dict[str, str]) -> None:
         path = staging / rel
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(text, encoding="utf-8")
+    recover(directory)
     old = directory.with_name(f".{directory.name}-old")
     if old.exists():
         shutil.rmtree(old)
@@ -122,17 +130,19 @@ def run_gate(
     checks.append(GateCheck(name="No stale compiles", passed=not stale, details=stale))
 
     progress("comparing catches")
-    active = lambda rules: {r.id for r in rules if not r.disabled and r.bucket != Bucket.LLM}  # noqa: E731
-    both = active(live) & active(draft)
+    kept = {r.id: r for r in draft if not r.disabled}  # a rule that's still there must still catch
     before, after = _catches(live, reports, classifier), _catches(draft, reports, classifier)
-    lost = sorted((rep, rid) for rep, rid in before - after if rid in both)
-    dropped = sorted((rep, rid) for rep, rid in before - after if rid not in both)
+    lost = sorted((rep, rid) for rep, rid in before - after if rid in kept)
+    dropped = sorted((rep, rid) for rep, rid in before - after if rid not in kept)
     gained = sorted(after - before)
     checks.append(
         GateCheck(
             name="Code and classifier rules catch no fewer",
             passed=not lost,
-            details=[f"{rid} no longer flags {rep}" for rep, rid in lost],
+            details=[
+                f"{rid} no longer flags {rep}" + (" (it is now an LLM rule)" if kept[rid].bucket == Bucket.LLM else "")
+                for rep, rid in lost
+            ],
             notes=[f"{rid} is removed or switched off: it flagged {rep}" for rep, rid in dropped]
             + [f"{rid} now flags {rep}" for rep, rid in gained]
             + [f"{len(after)} catches over {len(reports)} reports (live: {len(before)})"],

@@ -80,7 +80,7 @@ export function FindingCard({ finding, onSelect, mark, onMark, override }: Props
                 {a.matched.length > 0 && `, matched ${a.matched.join(", ")}`}
                 {a.passage && (
                   <blockquote
-                    className="mt-0.5 border-l-2 border-slate-300 pl-2 italic"
+                    className="mt-0.5 border-l-2 border-slate-300 pl-2 break-words italic"
                     data-testid="classifier-passage"
                   >
                     “{a.passage}”

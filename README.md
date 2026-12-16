@@ -40,7 +40,7 @@ It works for any kind of report. Rules are Markdown files in packs, and a report
 - **Never drops a rule silently:** a rule that needs an attachment the report lacks is listed under "Checks that could not run", with the reason. So is a rule the model skips twice.
 - **Gates the release:** critical findings block a report's release until each is fixed or overridden by a named reviewer with a written reason. Every override and release is recorded with the run.
 - **Learns from reviewers:** each run is saved. Reviewers mark findings as useful, fixed or wrong, and the Runs page exports every finding and mark as CSV.
-- **Lets you add rules:** write a new rule on the Rules page, try it on a report before saving, and it's used from the next Analyse. It's saved as the same Markdown file as the bundled rules.
+- **Lets you add rules, through a release gate:** write a new rule on the Rules page and try it on a report before saving. It's saved as the same Markdown file as the bundled rules, as a draft. **Publish release** makes the drafts live only if every rule loads, no code or classifier rule catches less on the reports, and the model rule tests pass. Every release is kept, and any earlier one can be rolled back to.
 - **Lets you try fixes:** edit a report's JSON (or copy it to a new one), analyse again and watch the finding clear. Identical requests come back from a cache at no cost.
 - **Runs without a key:** with no API key, each LLM rule's rough offline approximation stands in for the model, so the whole pipeline runs locally. Set `PREQA_MODEL` to a free local model through Ollama, or to Claude.
 - **Guards the model's answer:** the reply must fit a schema, the reason comes before the flag, a quote is shown only if it's really in the report, code settles figures, skipped rules are asked again, and every verdict is advisory.
@@ -175,6 +175,7 @@ Load reports through the web app (**New report from this one**), `PUT /reports/{
 | `POST /review` / `POST /review/inline` | All of the above in one call, for a stored report or one in the body. |
 | `GET /reports`, `GET/PUT/DELETE /reports/{id}` | List, read, edit or upload, and reset reports. |
 | `GET/POST /reports/{id}/files`, `GET /reports/{id}/files/{file}/content`, `DELETE /reports/{id}/files/{file}` | A report's documents and photos with the text and date stamps read from them; upload (multipart: `file`, `kind`, `attachment` or `caption`); the original; remove. |
-| `GET /rules`, `GET /rules/{id}` | The loaded rules. |
+| `GET /rules`, `GET /rules/{id}`, `POST/PUT/DELETE /rules…`, `POST /rules/try` | The live rules (`?view=draft` for the working copy); draft edits; try a draft on a report. |
+| `GET /releases`, `POST /releases/check`, `POST /releases`, `POST /releases/{id}/rollback`, `DELETE /releases/pending` | Rule releases: history and unreleased changes, the gate, publish, roll back, discard. |
 | `POST /runs`, `GET /runs`, `POST /runs/{id}/feedback`, `GET /runs/export.csv` | Saved runs, reviewer marks and the CSV export. |
 | `GET /runs/{id}/gate`, `POST /runs/{id}/overrides`, `DELETE /runs/{id}/overrides/{rule_id}`, `POST /runs/{id}/release` | The release gate: what blocks a run, overrides with a reason, and the release. |

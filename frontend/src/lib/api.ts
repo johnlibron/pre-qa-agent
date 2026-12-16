@@ -120,8 +120,33 @@ export const RuleSchema = z.object({
   stale: z.boolean().default(false),
   source: z.enum(["bundled", "custom"]),
   markdown: z.string(),
+  release: z.enum(["live", "added", "changed", "deleted"]).default("live"),
 });
 export type Rule = z.infer<typeof RuleSchema>;
+
+const ChangeSchema = z.object({ rule_id: z.string(), kind: z.enum(["added", "changed", "deleted"]), title: z.string() });
+export type RuleChange = z.infer<typeof ChangeSchema>;
+const GateCheckSchema = z.object({
+  name: z.string(),
+  passed: z.boolean(),
+  details: z.array(z.string()),
+  notes: z.array(z.string()),
+});
+export const ReleaseGateSchema = z.object({ passed: z.boolean(), checks: z.array(GateCheckSchema) });
+export type ReleaseGateResult = z.infer<typeof ReleaseGateSchema>;
+const RuleReleaseSchema = z.object({
+  id: z.number(),
+  created_at: z.string(),
+  by: z.string(),
+  note: z.string(),
+  kind: z.enum(["initial", "publish", "rollback"]),
+  rules: z.number(),
+  changes: z.array(ChangeSchema),
+  gate: ReleaseGateSchema.nullable(),
+});
+export type RuleRelease = z.infer<typeof RuleReleaseSchema>;
+const RuleReleasesSchema = z.object({ live: z.number(), pending: z.array(ChangeSchema), releases: z.array(RuleReleaseSchema) });
+const PublishSchema = z.object({ release: RuleReleaseSchema.nullable(), gate: ReleaseGateSchema });
 
 export type RuleDraft = {
   id: string;
@@ -324,6 +349,12 @@ export const api = {
   fileUrl: (reportId: string, fileId: string) =>
     `${API_URL}/reports/${encodeURIComponent(reportId)}/files/${encodeURIComponent(fileId)}/content`,
   rules: () => request("/rules", z.array(RuleSchema)),
+  draftRules: () => request("/rules?view=draft", z.array(RuleSchema)),
+  ruleReleases: () => request("/releases", RuleReleasesSchema),
+  checkRelease: () => request("/releases/check", ReleaseGateSchema, { method: "POST" }),
+  publishRelease: (by: string, note: string) => request("/releases", PublishSchema, post({ by, note })),
+  rollBack: (releaseId: number, by: string) => request(`/releases/${releaseId}/rollback`, RuleReleaseSchema, post({ by })),
+  discardDrafts: () => request("/releases/pending", z.undefined(), { method: "DELETE" }),
   createRule: (draft: RuleDraft) => request("/rules", RuleSchema, post(draft)),
   updateRule: (id: string, draft: RuleDraft) =>
     request(`/rules/${encodeURIComponent(id)}`, RuleSchema, { method: "PUT", body: JSON.stringify(draft) }),

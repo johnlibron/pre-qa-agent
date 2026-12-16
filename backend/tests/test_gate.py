@@ -122,6 +122,7 @@ def test_a_rule_added_after_the_run_makes_it_stale(client):
 
     run = save_run(client, "EXP-1001")
     assert client.post("/rules", json=LATE_RECEIPT).status_code == 201
+    assert client.post("/releases", json={"by": "Sam Reviewer"}).status_code == 201
     stale = client.get(f"/runs/{run['id']}/gate").json()
     assert stale["state"] == "stale" and "rules" in stale["reason"]
 

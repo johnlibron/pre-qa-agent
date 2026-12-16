@@ -16,6 +16,8 @@ class Settings(BaseSettings):
     rules_dir: Path = DEFAULT_RULES_DIR
     # Rules written in the web app. Inside the data folder, so they survive restarts and rebuilds.
     custom_rules_dir: Path = BACKEND_DIR / "data" / "rules"
+    # The working copy rule edits go to until a release publishes them; beside CUSTOM_RULES_DIR by default.
+    rule_drafts_dir: Path | None = None
     # Uploaded documents and photos.
     files_dir: Path = BACKEND_DIR / "data" / "files"
     max_upload_mb: int = 15

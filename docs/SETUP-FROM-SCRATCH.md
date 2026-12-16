@@ -314,7 +314,7 @@ Add a sample that trips each rule and one that passes, and a test like `backend/
 
 ### 8.5 Make it permanent
 
-Rules added in the web app are files under `CUSTOM_RULES_DIR/<pack>/`. Copy the pack folder into version control, then either move it under `backend/app/rules/` or mount it and set `RULES_DIR`:
+Released rules added in the web app are files under `CUSTOM_RULES_DIR/<pack>/` (unreleased drafts are under `RULE_DRAFTS_DIR`). Copy the pack folder into version control, then either move it under `backend/app/rules/` or mount it and set `RULES_DIR`:
 
 ```yaml
 # docker-compose.yml, api service
@@ -342,6 +342,7 @@ environment:
 | `OFFLINE_DELAY_SECONDS` | 0.6 | pause per offline batch, so the UI shows batches arriving |
 | `RULES_DIR` | `backend/app/rules` | the bundled packs |
 | `CUSTOM_RULES_DIR` | `backend/data/rules` | rules added in the web app (in Docker: `/app/data/rules`, in the volume) |
+| `RULE_DRAFTS_DIR` | `rules-drafts` beside `CUSTOM_RULES_DIR` | unreleased rule edits, the working copy a release publishes (in Docker: `/app/data/rules-drafts`, in the volume) |
 | `DATABASE_URL` | `sqlite:///backend/data/preqa.db` | runs, marks, edits and the cache |
 | `FILES_DIR` | `backend/data/files` | uploaded documents and photos (in Docker: `/app/data/files`, in the volume) |
 | `MAX_UPLOAD_MB` | 15 | the largest file an upload accepts |

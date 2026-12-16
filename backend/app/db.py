@@ -4,7 +4,7 @@ import uuid
 from datetime import UTC, datetime
 from pathlib import Path
 
-from sqlalchemy import JSON, ForeignKey, String, UniqueConstraint, create_engine
+from sqlalchemy import JSON, ForeignKey, Integer, String, UniqueConstraint, create_engine
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship, sessionmaker
 
 
@@ -108,6 +108,21 @@ class Release(Base):
     released_at: Mapped[datetime] = mapped_column(default=_now)
 
     run: Mapped[Run] = relationship(back_populates="release")
+
+
+class RuleRelease(Base):
+    """A published set of custom rules: a snapshot of every rule file, and the gate it passed."""
+
+    __tablename__ = "rule_releases"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    created_at: Mapped[datetime] = mapped_column(default=_now)
+    by: Mapped[str] = mapped_column(String(80))
+    note: Mapped[str] = mapped_column(String(500), default="")
+    kind: Mapped[str] = mapped_column(String(10))  # initial | publish | rollback
+    files: Mapped[dict] = mapped_column(JSON)  # relative path -> rule file text
+    changes: Mapped[list] = mapped_column(JSON, default=list)
+    gate: Mapped[dict | None] = mapped_column(JSON, nullable=True)
 
 
 class CachedResult(Base):

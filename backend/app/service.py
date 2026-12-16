@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+import tempfile
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -14,10 +15,10 @@ from pydantic import BaseModel
 from sqlalchemy import select as sql_select
 from sqlalchemy.orm import sessionmaker
 
-from app import classifier, compiler, documents, engine, gate
+from app import classifier, compiler, documents, engine, gate, releases
 from app import judge as judges
 from app.config import Settings
-from app.db import CachedExtraction, CachedResult, StoredFile, StoredReport
+from app.db import CachedExtraction, CachedResult, RuleRelease, StoredFile, StoredReport
 from app.judge import PRICES, ClaudeJudge, GeminiJudge, JudgementModel, OfflineJudge, OllamaJudge, cost_usd
 from app.reports import Photo, Report, load_samples
 from app.rules import Bucket, Rule, RuleFileError, file_name, load_rules, parse_rule_file, to_markdown
@@ -119,6 +120,7 @@ class PreQaService:
         self.samples: dict[str, Report] = load_samples(settings.samples_dir)
         self.judge = judge or make_judge(settings)
         self.classifier = classifier.make_classifier(settings.classifier, settings.classifier_model_dir)
+        self._start_releases()
 
     # ---------- Reports ----------
 
@@ -296,22 +298,107 @@ class PreQaService:
         self.rules: list[Rule] = load_rules(self.settings.rules_dir, self.settings.custom_rules_dir)
         self.rules_by_id = {r.id: r for r in self.rules}
 
-    def save_rule(self, draft: Rule, replacing: str | None = None) -> Rule:
-        """Write a rule file under CUSTOM_RULES_DIR and reload. Bundled rules are read-only."""
+    # ---------- Rule releases ----------
+
+    @property
+    def drafts_dir(self) -> Path:
+        live = self.settings.custom_rules_dir
+        return self.settings.rule_drafts_dir or live.with_name(f"{live.name}-drafts")
+
+    def _start_releases(self) -> None:
+        """The working copy starts as the live rules, and the live rules as found become release 1."""
+        live = releases.snapshot(self.settings.custom_rules_dir)
+        if not self.drafts_dir.exists():
+            releases.write_snapshot(self.drafts_dir, live)
+        with self.sessions.begin() as session:
+            if session.scalars(sql_select(RuleRelease).limit(1)).first() is None:
+                session.add(
+                    RuleRelease(by="start-up", kind="initial", files=live, note="The rules as found at start-up")
+                )
+
+    def draft_rules(self) -> list[Rule]:
+        """Bundled rules plus the working copy: what the next release would make live."""
+        return load_rules(self.settings.rules_dir, self.drafts_dir)
+
+    def pending(self) -> list[releases.Change]:
+        return releases.changes(self.rules, self.draft_rules())
+
+    def check_release(self) -> releases.GateResult:
+        reports = [self.prepared(r) for r, _ in self.list_reports()]
+        result, _ = releases.run_gate(self.settings.rules_dir, self.drafts_dir, self.rules, reports, self.classifier)
+        return result
+
+    def publish(self, by: str, note: str) -> tuple[RuleRelease | None, releases.GateResult]:
+        """Run the gate on the working copy; when it passes, make it live and record the release."""
         with self._rules_lock:
+            pending = self.pending()
+            if not pending:
+                raise RuleConflict("Nothing to release: the working copy matches the live rules.")
+            result = self.check_release()
+            if not result.passed:
+                return None, result
+            files = releases.snapshot(self.drafts_dir)
+            releases.write_snapshot(self.settings.custom_rules_dir, files)
+            self._load_rules()
+            with self.sessions.begin() as session:
+                release = RuleRelease(by=by, note=note, kind="publish", files=files,
+                                      changes=[c.model_dump() for c in pending], gate=result.model_dump())  # fmt: skip
+                session.add(release)
+            return release, result
+
+    def roll_back(self, release_id: int, by: str) -> RuleRelease:
+        """Make an earlier release's rules live again, as a new release. Needs no pending edits."""
+        with self._rules_lock:
+            if self.pending():
+                raise RuleConflict("There are unreleased changes: publish or discard them first.")
+            with self.sessions() as session:
+                target = session.get(RuleRelease, release_id)
+            if target is None:
+                raise KeyError(release_id)
+            with tempfile.TemporaryDirectory() as tmp:  # it must still load with today's bundled rules
+                releases.write_snapshot(Path(tmp) / "rules", target.files)
+                load_rules(self.settings.rules_dir, Path(tmp) / "rules")
+            back = [c.model_dump() for c in releases.changes(self.rules, self._rules_from(target.files))]
+            releases.write_snapshot(self.settings.custom_rules_dir, target.files)
+            releases.write_snapshot(self.drafts_dir, target.files)
+            self._load_rules()
+            with self.sessions.begin() as session:
+                release = RuleRelease(by=by, kind="rollback", files=target.files, changes=back,
+                                      note=f"Rolled back to release {release_id}")  # fmt: skip
+                session.add(release)
+            return release
+
+    def _rules_from(self, files: dict[str, str]) -> list[Rule]:
+        with tempfile.TemporaryDirectory() as tmp:
+            releases.write_snapshot(Path(tmp) / "rules", files)
+            return load_rules(self.settings.rules_dir, Path(tmp) / "rules")
+
+    def discard_drafts(self) -> None:
+        with self._rules_lock:
+            releases.write_snapshot(self.drafts_dir, releases.snapshot(self.settings.custom_rules_dir))
+
+    def list_releases(self) -> list[RuleRelease]:
+        with self.sessions() as session:
+            return list(session.scalars(sql_select(RuleRelease).order_by(RuleRelease.id.desc())))
+
+    def save_rule(self, draft: Rule, replacing: str | None = None) -> Rule:
+        """Write a rule file to the working copy. It goes live with the next release. Bundled rules
+        are read-only."""
+        with self._rules_lock:
+            working = {r.id: r for r in self.draft_rules()}
             if replacing is not None:
-                old = self.rules_by_id.get(replacing)
+                old = working.get(replacing)
                 if old is None:
                     raise KeyError(replacing)
                 if old.source != "custom":
                     raise RuleReadOnly(f"{replacing} is a bundled rule; copy it to a new id to change it")
             else:
                 old = None
-            if draft.id in self.rules_by_id and draft.id != replacing:
+            if draft.id in working and draft.id != replacing:
                 raise RuleConflict(f"There is already a rule {draft.id}")
 
             rule = draft.model_copy(update={"source": "custom", "pack": draft.pack or "custom"})
-            path = self.settings.custom_rules_dir / rule.pack / file_name(rule)
+            path = self.drafts_dir / rule.pack / file_name(rule)
             path.parent.mkdir(parents=True, exist_ok=True)
             text = to_markdown(rule)
             tmp = path.with_suffix(".md.tmp")
@@ -322,22 +409,20 @@ class PreQaService:
                 tmp.unlink()
                 raise
             if old is not None:
-                old_path = self.settings.custom_rules_dir / old.pack / old.file
+                old_path = self.drafts_dir / old.pack / old.file
                 if old_path != path:
                     old_path.unlink(missing_ok=True)
             tmp.replace(path)
-            self._load_rules()
-            return self.rules_by_id[rule.id]
+            return {r.id: r for r in self.draft_rules()}[rule.id]
 
     def delete_rule(self, rule_id: str) -> None:
         with self._rules_lock:
-            rule = self.rules_by_id.get(rule_id)
+            rule = {r.id: r for r in self.draft_rules()}.get(rule_id)
             if rule is None:
                 raise KeyError(rule_id)
             if rule.source != "custom":
                 raise RuleReadOnly(f"{rule_id} is a bundled rule and can't be deleted here")
-            (self.settings.custom_rules_dir / rule.pack / rule.file).unlink(missing_ok=True)
-            self._load_rules()
+            (self.drafts_dir / rule.pack / rule.file).unlink(missing_ok=True)
 
     def compile_rule(self, draft: Rule) -> compiler.Compiled:
         """The model's expression for a rule written in words, tried on every report of its type."""

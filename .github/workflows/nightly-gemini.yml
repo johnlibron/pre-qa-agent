@@ -1,0 +1,59 @@
+name: Nightly Gemini
+
+# The model rule tests against a real model, which CI can't do: it runs the offline stand-in so pull
+# requests need no key. Needs the GEMINI_API_KEY repository secret. Free-tier Gemini allows a few
+# requests a minute and a daily quota, so it runs each case once, paced, once a night.
+on:
+  schedule:
+    - cron: "0 17 * * *"
+  workflow_dispatch:
+    inputs:
+      model:
+        description: "The model to test, e.g. gemini:gemini-3.5-flash-lite"
+        default: "gemini:gemini-3.5-flash-lite"
+      rules:
+        description: "Comma-separated rule ids; empty for every rule with cases"
+        default: ""
+
+concurrency:
+  group: nightly-gemini
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  evals:
+    name: Model rule tests on Gemini
+    if: github.repository == 'johnlibron/pre-qa-agent'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: backend
+    env:
+      GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+      MODEL: ${{ inputs.model || 'gemini:gemini-3.5-flash-lite' }}
+      RULES: ${{ inputs.rules || '' }}
+    steps:
+      - name: Check the key is set
+        run: |
+          if [ -z "$GEMINI_API_KEY" ]; then
+            echo "::error::Add a GEMINI_API_KEY repository secret (Settings → Secrets and variables → Actions)."
+            exit 1
+          fi
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: backend/requirements*.txt
+      - run: pip install -r requirements.txt
+      - name: Model rule tests
+        run: |
+          set -o pipefail
+          python -m app.evals --judge "$MODEL" --rules "$RULES" --runs 1 --pace 5 --quiet 2>&1 | tee evals.txt
+      - name: Summary
+        if: always()
+        run: |
+          { echo "### Model rule tests on $MODEL"; echo '```'; cat evals.txt 2>/dev/null || echo "No output."; echo '```'; } >> "$GITHUB_STEP_SUMMARY"

@@ -52,6 +52,9 @@ export function FindingCard({ finding, onSelect, mark, onMark, override }: Props
           ) : (
             <Badge tone={BUCKET_TONE[finding.bucket]}>{BUCKET_LABEL[finding.bucket]}</Badge>
           )}
+          {finding.status === "not_run" && (
+            <Badge tone={finding.severity === "critical" ? "red" : "amber"}>{finding.severity}</Badge>
+          )}
           {overridden && <Badge tone="amber">Overridden</Badge>}
         </div>
         <p className={`font-medium ${overridden ? "text-slate-500" : "text-slate-900"}`}>{finding.message}</p>
@@ -107,6 +110,11 @@ export function FindingCard({ finding, onSelect, mark, onMark, override }: Props
             </button>
           ))}
         </div>
+      )}
+      {finding.status === "not_run" && finding.severity === "warning" && (
+        <p className="mt-2 text-xs text-slate-500">
+          A warning: it doesn&apos;t hold the release, so it needs no override.
+        </p>
       )}
       {override && <OverrideControl ruleId={finding.rule_id} {...override} />}
     </li>

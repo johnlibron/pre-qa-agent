@@ -88,3 +88,12 @@ test("the feedback marks ask whether the finding was right and say what each mea
   expect(screen.getByRole("group", { name: /Mark/ })).toHaveTextContent("Was this right?");
   expect(screen.getByRole("button", { name: "Wrong" })).toHaveAttribute("title", expect.stringMatching(/false alarm/));
 });
+
+test("a check that could not run shows its severity, and a warning says it needs no override", () => {
+  const { rerender } = render(<FindingCard finding={finding({ status: "not_run", severity: "warning" })} />);
+  expect(screen.getByText("warning")).toBeInTheDocument();
+  expect(screen.getByText(/doesn't hold the release/)).toBeInTheDocument();
+  rerender(<FindingCard finding={finding({ status: "not_run", severity: "critical" })} />);
+  expect(screen.getByText("critical")).toBeInTheDocument();
+  expect(screen.queryByText(/doesn't hold the release/)).not.toBeInTheDocument();
+});

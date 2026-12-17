@@ -238,3 +238,15 @@ test("without a name the gate says why Release and Override all wait", () => {
   rerender(<ReleaseGate gate={two} reviewer="Sam Reviewer" {...props} />);
   expect(screen.queryByTestId("name-hint")).not.toBeInTheDocument();
 });
+
+test("a critical check that could not run is named as such in the gate, not as a finding", () => {
+  const props = { reviewer: "Sam Reviewer", onReviewer: jest.fn(), onRelease: jest.fn() };
+  const { rerender } = render(<ReleaseGate gate={{ ...two, open: 1, blockers: two.blockers.slice(1) }} {...props} />);
+  expect(
+    screen.getByText("Blocked: 1 critical check couldn't run. Add what it needs, or override it."),
+  ).toBeInTheDocument();
+  rerender(<ReleaseGate gate={two} {...props} />);
+  expect(
+    screen.getByText("Blocked: 1 critical finding and 1 critical check that couldn't run, to fix or override."),
+  ).toBeInTheDocument();
+});

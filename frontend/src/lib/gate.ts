@@ -49,8 +49,17 @@ export function headline(gate: Gate): string {
       return gate.blockers.length
         ? `Ready to release: every critical finding is overridden (${gate.blockers.length}).`
         : "Ready to release: no critical findings.";
-    case "blocked":
-      return `Blocked: ${gate.open} critical finding${gate.open === 1 ? "" : "s"} to fix or override.`;
+    case "blocked": {
+      const open = gate.blockers.filter((b) => b.override === null);
+      const notRun = open.filter((b) => b.status === "not_run").length;
+      const found = open.length - notRun;
+      const findings = `${found} critical finding${found === 1 ? "" : "s"}`;
+      if (!notRun) return `Blocked: ${findings} to fix or override.`;
+      const checks = `${notRun} critical check${notRun === 1 ? "" : "s"}`;
+      if (!found)
+        return `Blocked: ${checks} couldn't run. Add what ${notRun === 1 ? "it needs" : "they need"}, or override ${notRun === 1 ? "it" : "them"}.`;
+      return `Blocked: ${findings} and ${checks} that couldn't run, to fix or override.`;
+    }
   }
 }
 

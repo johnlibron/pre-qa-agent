@@ -22,8 +22,12 @@ export function FixDialog({ finding, detail, onSave, onEditData, onClose }: Prop
   const quoted = finding.bucket === "llm" && finding.evidence ? finding.evidence : null;
   const atNumber = detail.pages.find((p) => p.number === finding.page) ?? null;
   const holds = (p: { body: string }) => quoted !== null && highlight(p.body, quoted).some((piece) => piece.mark);
-  const page = !quoted || !atNumber ? atNumber : holds(atNumber) ? atNumber : (detail.pages.find(holds) ?? null);
-  const gone = quoted !== null && atNumber !== null && page === null;
+  // the finding's own page if it holds the quote, else the page that does, else the finding's page as it stands
+  const found = quoted && !(atNumber && holds(atNumber)) ? (detail.pages.find(holds) ?? null) : null;
+  const page = found ?? atNumber;
+  // a quote can come from an attachment, a field or pieces joined with "…", so a miss is a note, not a block
+  const unquoted = quoted !== null && page !== null && !holds(page);
+  const gone = quoted !== null && finding.page !== null && page === null;
   const [opener] = useState(() => (typeof document === "undefined" ? null : (document.activeElement as HTMLElement)));
   const panel = useRef<HTMLDivElement>(null);
   const textarea = useRef<HTMLTextAreaElement>(null);
@@ -92,6 +96,12 @@ export function FixDialog({ finding, detail, onSave, onEditData, onClose }: Prop
               <button type="button" onClick={onEditData} className="font-medium text-teal-700 underline">
                 Edit the report&apos;s data
               </button>
+            </p>
+          )}
+          {unquoted && (
+            <p className="rounded bg-amber-50 p-3 text-amber-900" data-testid="fix-changed">
+              The quote isn&apos;t in this page&apos;s text: it may come from an attachment or the report&apos;s data,
+              or the report has changed since this run.
             </p>
           )}
           {page ? (

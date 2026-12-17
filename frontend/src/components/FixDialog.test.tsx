@@ -78,14 +78,30 @@ test("a refused save stays open and says why", async () => {
   expect(onClose).not.toHaveBeenCalled();
 });
 
-test("a quote found on another page opens that page; one found nowhere says the report changed", () => {
+test("a quote found on another page opens that page; one found nowhere keeps the page open with a note", () => {
   const moved = finding({ rule_id: "VAL-013", bucket: "llm", page: 2, evidence: "must-see" });
   const { rerender } = render(
     <FixDialog finding={moved} detail={detail} onSave={jest.fn()} onEditData={jest.fn()} onClose={jest.fn()} />,
   );
   expect(screen.getByLabelText("Text of Summary")).toBeInTheDocument();
-  const gone = finding({ rule_id: "VAL-013", bucket: "llm", page: 1, evidence: "prices will soar" });
-  rerender(<FixDialog finding={gone} detail={detail} onSave={jest.fn()} onEditData={jest.fn()} onClose={jest.fn()} />);
+  // an attachment quote, or one joined with "…", isn't in the page text, but the finding's page still opens
+  const elsewhere = finding({ rule_id: "VAL-013", bucket: "llm", page: 1, evidence: "stunning home … must-see" });
+  rerender(
+    <FixDialog finding={elsewhere} detail={detail} onSave={jest.fn()} onEditData={jest.fn()} onClose={jest.fn()} />,
+  );
+  expect(screen.getByLabelText("Text of Summary")).toBeInTheDocument();
+  expect(screen.getByTestId("fix-changed")).toHaveTextContent("isn't in this page's text");
+});
+
+test("a finding whose page no longer exists finds its quote on the pages left", () => {
+  const dropped = finding({ rule_id: "VAL-020", bucket: "llm", page: 5, evidence: "None." });
+  render(<FixDialog finding={dropped} detail={detail} onSave={jest.fn()} onEditData={jest.fn()} onClose={jest.fn()} />);
+  expect(screen.getByLabelText("Text of Risks")).toBeInTheDocument();
+});
+
+test("a finding whose page and quote are both gone says the report changed", () => {
+  const lost = finding({ rule_id: "VAL-020", bucket: "llm", page: 5, evidence: "prices will soar" });
+  render(<FixDialog finding={lost} detail={detail} onSave={jest.fn()} onEditData={jest.fn()} onClose={jest.fn()} />);
   expect(screen.getByTestId("fix-changed")).toHaveTextContent("changed since this run");
   expect(screen.queryByRole("button", { name: "Save and analyse again" })).not.toBeInTheDocument();
 });

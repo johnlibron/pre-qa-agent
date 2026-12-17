@@ -86,6 +86,28 @@ export function groupFindings(findings: Finding[]) {
   };
 }
 
+/** What a check of the same report changed, against the findings shown before it. */
+export type Changes = {
+  fixed: Finding[]; // flagged before, passed now
+  added: Finding[]; // flagged now, not before
+  stillFlagged: Finding[];
+  uncheckable: Finding[]; // checked before, couldn't run now
+  unchanged: number;
+};
+
+export function compareFindings(before: Finding[], after: Finding[]): Changes {
+  const was = new Map(before.map((f) => [f.rule_id, f.status]));
+  const changes: Changes = { fixed: [], added: [], stillFlagged: [], uncheckable: [], unchanged: 0 };
+  for (const f of after) {
+    const old = was.get(f.rule_id);
+    if (f.status === "flagged") (old === "flagged" ? changes.stillFlagged : changes.added).push(f);
+    else if (old === "flagged" && f.status === "passed") changes.fixed.push(f);
+    else if (f.status === "not_run" && (old === "flagged" || old === "passed")) changes.uncheckable.push(f);
+    else changes.unchanged += 1;
+  }
+  return changes;
+}
+
 type Clock = { parallel?: number; now?: () => number };
 type JudgeApi = Pick<Api, "evaluate" | "saveRun">;
 

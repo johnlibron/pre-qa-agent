@@ -173,3 +173,30 @@ test("with no rules kept on this device, an unreachable API still says so", asyn
   expect(await screen.findByText("The Pre-QA API isn't reachable.")).toBeInTheDocument();
   expect(screen.queryByTestId("offline-note")).not.toBeInTheDocument();
 });
+
+test("analysing again says what changed since the last check", async () => {
+  setup({
+    quick: jest
+      .fn()
+      .mockResolvedValueOnce({
+        report_id: "EXP-1002",
+        findings: [finding(), finding({ rule_id: "EXP-002" })],
+        checked: CHECKED,
+      })
+      .mockResolvedValueOnce({
+        report_id: "EXP-1002",
+        findings: [finding({ status: "passed" }), finding({ rule_id: "EXP-002" })],
+        checked: CHECKED,
+      }),
+    plan: jest.fn().mockResolvedValue(plan([])),
+  });
+  await userEvent.click(await screen.findByRole("button", { name: /^Analyse/ }));
+  await screen.findByText("Done");
+  expect(screen.queryByTestId("changes")).not.toBeInTheDocument(); // nothing to compare with yet
+  await userEvent.click(screen.getByRole("button", { name: /^Analyse again/ }));
+  const changes = await screen.findByTestId("changes");
+  expect(changes).toHaveTextContent("Since the last check");
+  expect(changes).toHaveTextContent("Fixed: EXP-001 The claimed total equals the sum of the lines");
+  expect(changes).toHaveTextContent("New: none");
+  expect(changes).toHaveTextContent("Still flagged: 1");
+});

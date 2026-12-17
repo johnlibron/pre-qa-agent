@@ -323,6 +323,9 @@ test("Fix this edits a finding's page and analyses the report again", async ({ p
   await expect(dialog).toHaveCount(0);
   await expect(page.getByTestId("analysis-status")).toHaveText("Done");
   await expect(page.getByRole("region", { name: "Report" })).toContainText("Checked by the approver.");
+  const changes = panel.getByTestId("changes");
+  await expect(changes).toContainText("Since the last check");
+  await expect(changes).toContainText(/Fixed: .*New: .*Still flagged: \d+ · Unchanged: \d+/);
 });
 
 test("a batch the model doesn't answer can be retried on its own", async ({ page }) => {

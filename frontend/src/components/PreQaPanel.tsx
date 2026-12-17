@@ -2,7 +2,15 @@
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
-import { type AnalysisState, countLabel, groupFindings, IDLE, retryFailed, runAnalysis } from "@/lib/analysis";
+import {
+  type AnalysisState,
+  compareFindings,
+  countLabel,
+  groupFindings,
+  IDLE,
+  retryFailed,
+  runAnalysis,
+} from "@/lib/analysis";
 import {
   api,
   type Finding,
@@ -127,8 +135,12 @@ export function PreQaPanel({ reportId, onSelect, onEditReport }: Props) {
     return { findings: offlineChecks(kept.rules, report), rulesFrom: kept.savedAt };
   }
 
+  // the findings shown before the last Analyse, to say what it changed
+  const [previous, setPrevious] = useState<Finding[] | null>(null);
+
   async function analyse(validationOverride?: ValidationOverride) {
     setMarks({});
+    if (state.phase === "done" || state.phase === "offline") setPrevious(state.findings);
     await runAnalysis(api, reportId, setState, { validationOverride, model, offline: checkOffline });
     queryClient.invalidateQueries({ queryKey: ["runs"] });
   }
@@ -214,7 +226,12 @@ export function PreQaPanel({ reportId, onSelect, onEditReport }: Props) {
             Pre-QA is switched off for this kind of report. It can be turned on from the Switches page.
           </p>
         ) : (
-          <Status state={state} />
+          <>
+            <Status state={state} />
+            {previous && (state.phase === "done" || state.phase === "offline") && (
+              <ChangesNote before={previous} after={state.findings} />
+            )}
+          </>
         )}
         {state.run?.validation_override && (
           <p className="mt-2 text-xs text-amber-800" data-testid="validation-override">
@@ -385,6 +402,26 @@ function Status({ state }: { state: AnalysisState }) {
           Answered by the fallback model, <span className="font-mono">{state.model}</span>. {state.fallback}
         </p>
       )}
+    </div>
+  );
+}
+
+function ChangesNote({ before, after }: { before: Finding[]; after: Finding[] }) {
+  const changes = compareFindings(before, after);
+  const named = (list: Finding[]) => (list.length ? list.map((f) => `${f.rule_id} ${f.title}`).join("; ") : "none");
+  return (
+    <div data-testid="changes" className="mt-2 rounded bg-slate-50 px-2 py-1.5 text-xs text-slate-700">
+      <p className="font-medium text-slate-900">Since the last check</p>
+      <p>
+        <span className="text-emerald-800">Fixed: {named(changes.fixed)}</span>
+      </p>
+      <p>
+        <span className={changes.added.length ? "text-red-800" : undefined}>New: {named(changes.added)}</span>
+      </p>
+      {changes.uncheckable.length > 0 && <p>Couldn&apos;t check again: {named(changes.uncheckable)}</p>}
+      <p className="text-slate-500">
+        Still flagged: {changes.stillFlagged.length} · Unchanged: {changes.unchanged}
+      </p>
     </div>
   );
 }

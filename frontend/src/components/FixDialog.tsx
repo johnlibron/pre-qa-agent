@@ -1,15 +1,16 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { Finding, Report, ReportDetail } from "@/lib/api";
 import { BUCKET_LABEL } from "@/lib/format";
+import { highlight } from "@/lib/highlight";
 import { Button } from "./Button";
 
 type Props = {
   finding: Finding;
   detail: ReportDetail;
   /** Saves the changed report, then analyses it again. */
-  onSave: (report: Report) => Promise<void>;
+  onSave: (report: Report, page: number) => Promise<void>;
   /** Opens the full editor, for a fix in the report's data rather than its text. */
   onEditData: () => void;
   onClose: () => void;
@@ -20,10 +21,17 @@ export function FixDialog({ finding, detail, onSave, onEditData, onClose }: Prop
   // An LLM finding quotes the report: follow the quote if the pages moved since the run, and say so if it's gone.
   const quoted = finding.bucket === "llm" && finding.evidence ? finding.evidence : null;
   const atNumber = detail.pages.find((p) => p.number === finding.page) ?? null;
-  const page = quoted ? (detail.pages.find((p) => p.body.includes(quoted)) ?? null) : atNumber;
-  const gone = quoted !== null && page === null;
+  const holds = (p: { body: string }) => quoted !== null && highlight(p.body, quoted).some((piece) => piece.mark);
+  const page = !quoted || !atNumber ? atNumber : holds(atNumber) ? atNumber : (detail.pages.find(holds) ?? null);
+  const gone = quoted !== null && atNumber !== null && page === null;
   const [opener] = useState(() => (typeof document === "undefined" ? null : (document.activeElement as HTMLElement)));
-  useEffect(() => () => opener?.focus?.(), [opener]);
+  const panel = useRef<HTMLDivElement>(null);
+  const textarea = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => (textarea.current ?? panel.current)?.focus(), []);
+  function close() {
+    onClose();
+    opener?.focus?.();
+  }
   const [body, setBody] = useState(page?.body ?? "");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -36,7 +44,10 @@ export function FixDialog({ finding, detail, onSave, onEditData, onClose }: Prop
     setError(null);
     try {
       const report = detail.report;
-      await onSave({ ...report, sections: report.sections.map((s) => (s.id === page.id ? { ...s, body } : s)) });
+      await onSave(
+        { ...report, sections: report.sections.map((s) => (s.id === page.id ? { ...s, body } : s)) },
+        page.number,
+      );
       onClose();
     } catch (e) {
       setError((e as Error).message);
@@ -52,15 +63,19 @@ export function FixDialog({ finding, detail, onSave, onEditData, onClose }: Prop
       aria-modal="true"
       aria-label={`Fix ${finding.rule_id}`}
       onKeyDown={(e) => {
-        if (e.key === "Escape") onClose();
+        if (e.key === "Escape") close();
       }}
     >
-      <div className="flex max-h-full w-full max-w-2xl flex-col rounded-lg bg-white shadow-xl">
+      <div
+        ref={panel}
+        tabIndex={-1}
+        className="flex max-h-full w-full max-w-2xl flex-col rounded-lg bg-white shadow-xl outline-none"
+      >
         <header className="flex items-center justify-between border-b border-slate-200 px-5 py-3">
           <h2 className="font-semibold">
             Fix <span className="font-mono text-sm">{finding.rule_id}</span>
           </h2>
-          <Button variant="ghost" onClick={onClose} aria-label="Close">
+          <Button variant="ghost" onClick={close} aria-label="Close">
             ✕
           </Button>
         </header>
@@ -88,8 +103,8 @@ export function FixDialog({ finding, detail, onSave, onEditData, onClose }: Prop
                 aria-label={`Text of ${page.title}`}
                 value={body}
                 onChange={(e) => setBody(e.target.value)}
+                ref={textarea}
                 rows={8}
-                autoFocus
                 className="rounded-md border border-slate-300 p-3 text-sm text-slate-900"
               />
               <span className="text-xs text-slate-500">
@@ -118,7 +133,7 @@ export function FixDialog({ finding, detail, onSave, onEditData, onClose }: Prop
           )}
         </div>
         <footer className="flex justify-end gap-2 border-t border-slate-200 px-5 py-3">
-          <Button variant="secondary" onClick={onClose}>
+          <Button variant="secondary" onClick={close}>
             Cancel
           </Button>
           {page && (

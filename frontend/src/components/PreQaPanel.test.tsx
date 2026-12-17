@@ -86,3 +86,16 @@ test("a fix that breaks the report's schema is saved but not analysed", async ()
   await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
   expect(api.quick).toHaveBeenCalledTimes(1); // only the first analysis
 });
+
+test("if the validation check fails after a save, the report is still analysed, and validation is read once", async () => {
+  const held = setup();
+  await userEvent.click(await screen.findByRole("button", { name: /^Analyse/ }));
+  held.release?.();
+  await userEvent.click(await screen.findByRole("button", { name: "Fix this" }));
+  const before = (api.validation as jest.Mock).mock.calls.length;
+  (api.validation as jest.Mock).mockRejectedValue(new Error("network down"));
+  await userEvent.type(screen.getByLabelText("Text of Summary"), " Checked.");
+  await userEvent.click(screen.getByRole("button", { name: "Save and analyse again" }));
+  await waitFor(() => expect(api.quick).toHaveBeenCalledTimes(2));
+  expect((api.validation as jest.Mock).mock.calls.length - before).toBe(1);
+});

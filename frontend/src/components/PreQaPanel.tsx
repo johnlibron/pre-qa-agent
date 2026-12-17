@@ -121,21 +121,18 @@ export function PreQaPanel({ reportId, onSelect, onEditReport }: Props) {
   const [fixing, setFixing] = useState<Finding | null>(null);
   const detail = useQuery({ queryKey: ["report", reportId], queryFn: () => api.report(reportId) });
 
-  async function saveFix(report: Report) {
+  async function saveFix(report: Report, page: number) {
     const saved = await api.saveReport(report);
     queryClient.setQueryData(["report", saved.report.id], saved);
-    await Promise.all(
-      ["reports", "gate", "validation"].map((key) => queryClient.invalidateQueries({ queryKey: [key] })),
-    );
+    await Promise.all(["reports", "gate"].map((key) => queryClient.invalidateQueries({ queryKey: [key] })));
     setFixing(null);
-    onSelect({ ...(fixing as Finding), evidence: "" });
+    onSelect({ ...(fixing as Finding), page, evidence: "" });
     // a fix that breaks the report's schema is saved, but the validation gate explains it instead of Analyse failing
-    const check = await queryClient.fetchQuery({
-      queryKey: ["validation", reportId],
-      queryFn: () => api.validation(reportId),
-      staleTime: 0,
-    });
-    if (check.valid) await analyse();
+    const valid = await queryClient
+      .fetchQuery({ queryKey: ["validation", reportId], queryFn: () => api.validation(reportId), staleTime: 0 })
+      .then((check) => check.valid)
+      .catch(() => true); // can't tell: analyse, and its own error shows if the API refuses
+    if (valid) await analyse();
   }
 
   const groups = groupFindings(state.findings);

@@ -1,3 +1,4 @@
+import { StrictMode } from "react";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ReportDetail } from "@/lib/api";
@@ -102,4 +103,43 @@ test("the dialog takes the focus, closes on Escape and gives the focus back", as
   expect(onClose).toHaveBeenCalled();
   unmount();
   expect(opener).toHaveFocus();
+});
+
+test("a quote is found the way the highlighter finds it: any case, any spacing", () => {
+  const spaced = finding({ rule_id: "VAL-013", bucket: "llm", page: 1, evidence: "A  STUNNING\nhome" });
+  render(<FixDialog finding={spaced} detail={detail} onSave={jest.fn()} onEditData={jest.fn()} onClose={jest.fn()} />);
+  expect(screen.getByLabelText("Text of Summary")).toBeInTheDocument();
+  expect(screen.queryByTestId("fix-changed")).not.toBeInTheDocument();
+});
+
+test("a quote on several pages opens the finding's own page, and the save says which page was edited", async () => {
+  const twice = {
+    ...detail,
+    pages: [...detail.pages, { number: 3, id: "notes", title: "Notes", body: "None." }],
+    report: { ...detail.report, sections: [...detail.report.sections, { id: "notes", title: "Notes", body: "None." }] },
+  } as ReportDetail;
+  const onSave = jest.fn().mockResolvedValue(undefined);
+  const none = finding({ rule_id: "VAL-020", bucket: "llm", page: 3, evidence: "None." });
+  render(<FixDialog finding={none} detail={twice} onSave={onSave} onEditData={jest.fn()} onClose={jest.fn()} />);
+  await userEvent.type(screen.getByLabelText("Text of Notes"), " Checked.");
+  await userEvent.click(screen.getByRole("button", { name: "Save and analyse again" }));
+  expect(onSave).toHaveBeenCalledWith(expect.anything(), 3);
+});
+
+test("with no page to edit, the dialog itself takes the focus so Escape works", async () => {
+  const onClose = jest.fn();
+  const noPage = finding({ rule_id: "VAL-030", bucket: "llm", page: null, evidence: "" });
+  render(<FixDialog finding={noPage} detail={detail} onSave={jest.fn()} onEditData={jest.fn()} onClose={onClose} />);
+  expect(screen.getByRole("dialog")).toContainElement(document.activeElement as HTMLElement);
+  await userEvent.keyboard("{Escape}");
+  expect(onClose).toHaveBeenCalled();
+});
+
+test("in Strict Mode the text box keeps the focus", () => {
+  render(
+    <StrictMode>
+      <FixDialog finding={llm} detail={detail} onSave={jest.fn()} onEditData={jest.fn()} onClose={jest.fn()} />
+    </StrictMode>,
+  );
+  expect(screen.getByLabelText("Text of Summary")).toHaveFocus();
 });

@@ -25,14 +25,15 @@ type Props = {
 export function ReleaseGate({ gate, reviewer, onReviewer, onRelease, onOverrideAll }: Props) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [overridingAll, setOverridingAll] = useState(false);
+  // The open findings as the form first showed them: what is shown and sent, so a refetch can't widen it.
+  const [shown, setShown] = useState<string[] | null>(null);
   const [reason, setReason] = useState("");
   const named = reviewer.trim().length >= 2;
   const open = gate.blockers.filter((b) => b.override === null).map((b) => b.rule_id);
   const offerAll = Boolean(onOverrideAll) && gate.state === "blocked" && gate.can_override && open.length >= 2;
   const short = reason.trim().length < gate.override_min_reason;
-  if (!offerAll && (overridingAll || reason)) {
-    setOverridingAll(false);
+  if (!offerAll && (shown || reason)) {
+    setShown(null);
     setReason("");
   }
 
@@ -55,11 +56,11 @@ export function ReleaseGate({ gate, reviewer, onReviewer, onRelease, onOverrideA
   }
 
   async function overrideAll() {
-    if (onOverrideAll && (await act(() => onOverrideAll(reason.trim(), open)))) closeAll();
+    if (onOverrideAll && (await act(() => onOverrideAll(reason.trim(), shown ?? open)))) closeAll();
   }
 
   function closeAll() {
-    setOverridingAll(false);
+    setShown(null);
     setReason("");
   }
 
@@ -91,11 +92,11 @@ export function ReleaseGate({ gate, reviewer, onReviewer, onRelease, onOverrideA
           <Button onClick={release} loading={busy} disabled={gate.state !== "ready" || !named}>
             Release
           </Button>
-          {offerAll && !overridingAll && (
+          {offerAll && !shown && (
             <button
               type="button"
               disabled={!named}
-              onClick={() => setOverridingAll(true)}
+              onClick={() => setShown(open)}
               className="rounded border border-red-300 bg-white px-2 py-1 text-xs font-medium text-red-800 hover:bg-red-50 disabled:opacity-50"
             >
               Override all ({open.length})
@@ -103,7 +104,7 @@ export function ReleaseGate({ gate, reviewer, onReviewer, onRelease, onOverrideA
           )}
         </div>
       )}
-      {offerAll && overridingAll && (
+      {offerAll && shown && (
         <form
           aria-label="Override all"
           className="mt-3 space-y-1 rounded border border-red-200 bg-white p-2 text-xs text-slate-800"
@@ -113,8 +114,8 @@ export function ReleaseGate({ gate, reviewer, onReviewer, onRelease, onOverrideA
           }}
         >
           <p>
-            Overrides {open.length} findings, each recorded with this reason:{" "}
-            <span className="font-mono">{open.join(", ")}</span>
+            Overrides {shown.length} findings, each recorded with this reason:{" "}
+            <span className="font-mono">{shown.join(", ")}</span>
           </p>
           <label className="flex flex-col gap-1 font-medium text-slate-700">
             Why is it safe to release with all of them?
@@ -134,11 +135,11 @@ export function ReleaseGate({ gate, reviewer, onReviewer, onRelease, onOverrideA
           <div className="flex gap-2">
             <button
               type="submit"
-              aria-label={`Override all ${open.length}`}
+              aria-label={`Override all ${shown.length}`}
               disabled={busy || short || !named}
               className="rounded bg-red-700 px-2 py-0.5 font-medium text-white disabled:bg-red-300"
             >
-              Override all {open.length}
+              Override all {shown.length}
             </button>
             <button type="button" onClick={closeAll} className="text-slate-600 underline">
               Cancel

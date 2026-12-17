@@ -196,3 +196,17 @@ test("override all starts afresh when it goes away and comes back, or is cancell
   await userEvent.click(screen.getByRole("button", { name: "Override all (2)" }));
   expect(screen.getByLabelText(/Why is it safe/)).toHaveValue("");
 });
+
+test("override all sends the findings the form showed, even if more open while it is filled in", async () => {
+  const onOverrideAll = jest.fn().mockResolvedValue(undefined);
+  const props = { reviewer: "Sam Reviewer", onReviewer: jest.fn(), onRelease: jest.fn(), onOverrideAll };
+  const { rerender } = render(<ReleaseGate gate={two} {...props} />);
+  await userEvent.click(screen.getByRole("button", { name: "Override all (2)" }));
+  await userEvent.type(screen.getByLabelText(/Why is it safe/), "Both confirmed with the client today.");
+  const third = { rule_id: "EXP-011", title: "t", message: "m", status: "flagged" as const, override: null };
+  rerender(<ReleaseGate gate={{ ...two, open: 3, blockers: [...two.blockers, third] }} {...props} />);
+  expect(screen.getByRole("form", { name: "Override all" })).toHaveTextContent("EXP-001, EXP-004");
+  expect(screen.getByRole("form", { name: "Override all" })).not.toHaveTextContent("EXP-011");
+  await userEvent.click(screen.getByRole("button", { name: "Override all 2" }));
+  expect(onOverrideAll).toHaveBeenCalledWith("Both confirmed with the client today.", ["EXP-001", "EXP-004"]);
+});

@@ -1,6 +1,7 @@
-import type { Api, Checked, Finding, Gate, Run, ValidationOverride } from "./api";
+import { type Api, ApiError, type Checked, type Finding, type Gate, type Run, type ValidationOverride } from "./api";
 
-export type Phase = "idle" | "quick" | "judging" | "saving" | "done" | "error";
+/** offline: the API couldn't be reached, so the code checks ran on this device and nothing was saved. */
+export type Phase = "idle" | "quick" | "judging" | "saving" | "done" | "error" | "offline";
 
 export type AnalysisState = {
   phase: Phase;
@@ -92,7 +93,13 @@ export async function runAnalysis(
   api: Pick<Api, "quick" | "plan" | "evaluate" | "saveRun">,
   reportId: string,
   onUpdate: (state: AnalysisState) => void,
-  { parallel = 3, now = () => Date.now(), validationOverride, model }: Clock & AnalysisOptions = {},
+  {
+    parallel = 3,
+    now = () => Date.now(),
+    validationOverride,
+    model,
+    offline,
+  }: Clock & AnalysisOptions & { offline?: () => Finding[] | null } = {},
 ): Promise<AnalysisState> {
   const started = now();
   const options = { validationOverride, model };
@@ -115,6 +122,12 @@ export async function runAnalysis(
     });
     return await judgeAndSave(api, reportId, plan.batches, () => state, emit, { parallel, now, started });
   } catch (error) {
+    const unreachable = error instanceof ApiError && error.status === 0;
+    const found = unreachable && offline ? offline() : null;
+    if (found) {
+      emit({ ...IDLE, phase: "offline", findings: sortFindings(found), options });
+      return state;
+    }
     emit({ phase: "error", error: error instanceof Error ? error.message : "The analysis failed." });
     return state;
   }

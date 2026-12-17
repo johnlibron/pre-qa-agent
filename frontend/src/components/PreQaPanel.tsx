@@ -1,11 +1,20 @@
 "use client";
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { type AnalysisState, countLabel, groupFindings, IDLE, retryFailed, runAnalysis } from "@/lib/analysis";
-import { api, type Finding, type Gate, type Mark, type Report, type ValidationOverride } from "@/lib/api";
+import {
+  api,
+  type Finding,
+  type Gate,
+  type Mark,
+  type Report,
+  type ReportDetail,
+  type ValidationOverride,
+} from "@/lib/api";
 import { canChange, saveModel, savedModel, saveReviewer, savedReviewer } from "@/lib/gate";
 import { seconds, tokens, usd } from "@/lib/format";
+import { keepRules, keptRules, offlineChecks } from "@/lib/offline";
 import { Button } from "./Button";
 import { ErrorNote } from "./Card";
 import { FindingCard } from "./FindingCard";
@@ -105,9 +114,22 @@ export function PreQaPanel({ reportId, onSelect, onEditReport }: Props) {
 
   const busy = state.phase === "quick" || state.phase === "judging" || state.phase === "saving";
 
+  // the live rules, kept on this device so the code checks can still run when the API can't be reached
+  const liveRules = useQuery({ queryKey: ["rules", "live"], queryFn: () => api.rules() });
+  useEffect(() => {
+    if (liveRules.data) keepRules(liveRules.data);
+  }, [liveRules.data]);
+
+  function checkOffline() {
+    const kept = keptRules();
+    const report = queryClient.getQueryData<ReportDetail>(["report", reportId]);
+    if (!kept || !report || !Object.keys(report.record).length) return null;
+    return offlineChecks(kept.rules, report);
+  }
+
   async function analyse(validationOverride?: ValidationOverride) {
     setMarks({});
-    await runAnalysis(api, reportId, setState, { validationOverride, model });
+    await runAnalysis(api, reportId, setState, { validationOverride, model, offline: checkOffline });
     queryClient.invalidateQueries({ queryKey: ["runs"] });
   }
 
@@ -144,7 +166,12 @@ export function PreQaPanel({ reportId, onSelect, onEditReport }: Props) {
   }
 
   const groups = groupFindings(state.findings);
-  const cardProps = { onSelect, onMark: state.run ? markFinding : undefined, onFix: busy ? undefined : setFixing };
+  const offline = state.phase === "offline";
+  const cardProps = {
+    onSelect,
+    onMark: state.run ? markFinding : undefined,
+    onFix: busy || offline ? undefined : setFixing, // a fix is saved through the API
+  };
 
   return (
     <aside className="flex flex-col gap-3" aria-label="Pre-QA review">
@@ -336,6 +363,7 @@ function Status({ state }: { state: AnalysisState }) {
     judging: `LLM batches: ${state.batchesDone} of ${state.batchesTotal}`,
     saving: "Saving the run…",
     done: "Done",
+    offline: "Offline",
     error: "Stopped",
     idle: "",
   }[state.phase];
@@ -351,12 +379,26 @@ function Status({ state }: { state: AnalysisState }) {
           {state.run?.duplicate && " · same result as the last run"}
         </p>
       )}
+      {state.phase === "offline" && <OfflineNote state={state} />}
       {state.fallback && (
         <p role="status" className="rounded bg-amber-50 px-2 py-1 text-amber-900">
           Answered by the fallback model, <span className="font-mono">{state.model}</span>. {state.fallback}
         </p>
       )}
     </div>
+  );
+}
+
+function OfflineNote({ state }: { state: AnalysisState }) {
+  const ran = state.findings.filter((f) => f.decided_by).length;
+  const savedAt = keptRules()?.savedAt;
+  return (
+    <p data-testid="offline-note" role="status" className="rounded bg-amber-50 px-2 py-1 text-amber-900">
+      The Pre-QA API couldn&apos;t be reached, so {ran} code check{ran === 1 ? "" : "s"} ran in this browser, with the
+      rules as they were {savedAt ? `on ${new Date(savedAt).toLocaleString()}` : "when they last loaded"}. Nothing was
+      saved, and the checks the model reads need the API, as does the release gate. Press <strong>Analyse again</strong>{" "}
+      once it&apos;s back.
+    </p>
   );
 }
 

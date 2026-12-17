@@ -40,6 +40,7 @@ const detail = (files: FileInfo[], inputs: string[] = []): ReportDetail => ({
   pages: [],
   inputs,
   files,
+  record: {},
 });
 
 function setup(files: FileInfo[], client: Partial<Api> = {}, inputs: string[] = []) {

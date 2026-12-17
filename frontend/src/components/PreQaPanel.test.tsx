@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { api } from "@/lib/api";
+import { api, ApiError } from "@/lib/api";
 import { batch, finding, plan, run } from "@/test/fixtures";
 import { PreQaPanel } from "./PreQaPanel";
 
@@ -25,6 +25,31 @@ const detail = {
   pages: [{ number: 1, id: "summary", title: "Summary", body: "A trip." }],
   inputs: [],
   files: [],
+  record: {
+    type: "expense_claim",
+    tags: [],
+    client: null,
+    fields: {},
+    sections: { summary: "A trip." },
+    text: "A trip.",
+    attachments: {},
+    photos: [],
+  },
+};
+const totalRule = {
+  id: "EXP-001",
+  title: "The claim states its total",
+  bucket: "code",
+  severity: "critical",
+  pack: "expense",
+  section: "summary",
+  applies_to: ["expense_claim"],
+  tags: null,
+  clients: null,
+  requires: [],
+  disabled: false,
+  wording: "The claim doesn't state its total.",
+  when: { absent: "$.fields.total_claimed" },
 };
 const valid = { report_id: "EXP-1002", valid: true, problems: [], can_override: true, override_min_reason: 10 };
 
@@ -51,6 +76,7 @@ function setup(overrides: Record<string, unknown> = {}) {
     ),
     saveRun: jest.fn().mockResolvedValue(run()),
     saveReport: jest.fn().mockResolvedValue(detail),
+    rules: jest.fn().mockResolvedValue([]),
     ...overrides,
   });
   render(
@@ -121,4 +147,27 @@ test("Retry the rest re-sends only the batch the model didn't answer", async () 
   await waitFor(() => expect(screen.queryByTestId("retry-rest")).not.toBeInTheDocument());
   expect((api.evaluate as jest.Mock).mock.calls.map((c) => c[1])).toEqual([["EXP-010"]]);
   expect(api.saveRun).toHaveBeenCalledTimes(2);
+});
+
+test("when the API can't be reached, the code checks run in the browser with the rules it last loaded", async () => {
+  localStorage.clear();
+  const unreachable = jest.fn().mockRejectedValue(new ApiError("The Pre-QA API isn't reachable.", 0));
+  setup({ rules: jest.fn().mockResolvedValue([totalRule]), quick: unreachable, plan: unreachable });
+  await waitFor(() => expect(localStorage.getItem("preqa.offline-rules")).toContain("EXP-001"));
+  await userEvent.click(await screen.findByRole("button", { name: /^Analyse/ }));
+  const note = await screen.findByTestId("offline-note");
+  expect(note).toHaveTextContent("1 code check ran in this browser");
+  expect(note).toHaveTextContent("Nothing was saved");
+  expect(screen.getByText("The claim doesn't state its total.")).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Fix this" })).not.toBeInTheDocument();
+  expect(api.saveRun).not.toHaveBeenCalled();
+});
+
+test("with no rules kept on this device, an unreachable API still says so", async () => {
+  localStorage.clear();
+  const unreachable = jest.fn().mockRejectedValue(new ApiError("The Pre-QA API isn't reachable.", 0));
+  setup({ rules: unreachable, quick: unreachable, plan: unreachable });
+  await userEvent.click(await screen.findByRole("button", { name: /^Analyse/ }));
+  expect(await screen.findByText("The Pre-QA API isn't reachable.")).toBeInTheDocument();
+  expect(screen.queryByTestId("offline-note")).not.toBeInTheDocument();
 });

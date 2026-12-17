@@ -98,6 +98,7 @@ export const ReportDetailSchema = z.object({
   pages: z.array(z.object({ number: z.number(), id: z.string(), title: z.string(), body: z.string() })),
   inputs: z.array(z.string()),
   files: z.array(FileInfoSchema).default([]),
+  record: z.record(z.string(), z.unknown()).default({}), // what the code checks read, for running them offline
 });
 export type ReportDetail = z.infer<typeof ReportDetailSchema>;
 

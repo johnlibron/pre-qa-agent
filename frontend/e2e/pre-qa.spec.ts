@@ -349,3 +349,21 @@ test("a batch the model doesn't answer can be retried on its own", async ({ page
   await expect(note).toHaveCount(0);
   await expect(panel.getByTestId("finding-EXP-009")).not.toHaveAttribute("data-status", "not_run");
 });
+
+test("when the API can't be reached, the code checks run in the browser and give the server's answers", async ({ page }) => {
+  await openReport(page, "Client visit to Chicago");
+  await analyse(page);
+  const panel = page.getByRole("complementary", { name: "Pre-QA review" });
+  const codeRules = ["EXP-001", "EXP-002", "EXP-003", "EXP-004", "EXP-005", "EXP-006"];
+  const online: string[] = [];
+  for (const id of codeRules) online.push((await panel.getByTestId(`finding-${id}`).getAttribute("data-status"))!);
+
+  await page.route("**/evaluations/**", (route) => route.abort("internetdisconnected"));
+  await page.getByRole("button", { name: /^Analyse/ }).click();
+  await expect(page.getByTestId("analysis-status")).toHaveText("Offline");
+  await expect(panel.getByTestId("offline-note")).toContainText("ran in this browser");
+  for (const [i, id] of codeRules.entries()) {
+    await expect(panel.getByTestId(`finding-${id}`)).toHaveAttribute("data-status", online[i]);
+  }
+  await expect(panel.getByTestId("finding-EXP-009")).toHaveCount(0); // a model check needs the API
+});

@@ -1,0 +1,60 @@
+import parity from "@/test/offline-parity.json";
+import type { ReportDetail, Rule } from "./api";
+import { evaluate } from "./expr";
+import { keptRules, keepRules, offlineChecks } from "./offline";
+
+const rules = parity.rules as unknown as Rule[];
+
+function detailFor(c: (typeof parity.reports)[number]): ReportDetail {
+  const pages = Object.entries(c.pages).map(([id, number]) => ({ number, id, title: id, body: "" }));
+  return { report: { id: c.report_id }, pages, inputs: c.inputs, record: c.record } as unknown as ReportDetail;
+}
+
+describe("the browser's code checks give the server's answers", () => {
+  test.each(parity.expressions.map((c, i) => [i, c] as const))("expression case %i", (_i, c) => {
+    let answer: unknown;
+    try {
+      answer = evaluate(c.expression, c.record, c.item);
+    } catch {
+      answer = "error";
+    }
+    expect(answer).toEqual(c.answer);
+  });
+
+  test.each(parity.reports.map((c) => [c.report_id, c] as const))("report %s", (_id, c) => {
+    const found = offlineChecks(rules, detailFor(c))
+      .map((f) => ({
+        rule_id: f.rule_id,
+        status: f.status,
+        page: f.page,
+        evidence: f.evidence,
+        decided_by: f.decided_by,
+        classifier: f.classifier.map((a) => ({ probability: a.probability, matched: a.matched, passage: a.passage })),
+      }))
+      .sort((a, b) => a.rule_id.localeCompare(b.rule_id));
+    expect(found).toEqual(c.findings);
+  });
+});
+
+test("offline findings say where they were decided, and rules that read the data but break it can't run", () => {
+  const c = parity.reports.find((r) => r.report_id === "EXP-1002")!;
+  const broken = { ...rules[0], id: "EXP-099", applies_to: [c.record.type], when: { lt: ["$.text", 3] } } as Rule;
+  const found = offlineChecks([broken], detailFor(c));
+  expect(found).toEqual([
+    expect.objectContaining({
+      rule_id: "EXP-099",
+      status: "not_run",
+      reason: expect.stringContaining("couldn't read"),
+    }),
+  ]);
+});
+
+test("the rules are kept on the device, live code and text rules only", () => {
+  localStorage.clear();
+  expect(keptRules()).toBeNull();
+  const llm = { ...rules[0], id: "EXP-050", bucket: "llm", when: null } as Rule;
+  keepRules([...rules, llm], new Date("2026-12-17T10:00:00Z"));
+  const kept = keptRules()!;
+  expect(kept.rules.map((r) => r.id)).toEqual(rules.map((r) => r.id));
+  expect(kept.savedAt).toBe("2026-12-17T10:00:00.000Z");
+});

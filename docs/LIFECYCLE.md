@@ -243,7 +243,19 @@ sequenceDiagram
 * The quick checks and the plan go in parallel. Neither calls a model, so code and classifier cards appear in milliseconds.
 * **The first batch goes alone.** With Claude, that request writes the report into the prompt cache. The remaining batches then go up to three at a time and read the report from the cache at a twentieth of the input price.
 * Cards are sorted after every batch: flagged before could-not-run before passed, critical before warning, then by id.
-* The same pipeline runs server-side for `POST /review` and the command line (`make review REPORT=VAL-3001`), with the batches judged on a thread pool.
+* **A batch the model doesn't answer doesn't sink the run.** The plan carries a could-not-run card for each LLM rule (`waiting`). When a batch fails (a spent quota, a timeout), its rules show those cards with the reason, the other batches carry on, and the run is saved with them. Those cards are marked `unanswered`, so a critical one holds the release even when `GATE_BLOCKS_NOT_RUN` is off. **Retry the rest** re-sends only the failed batches and saves the completed run, recording only the retry's own time, tokens and cost. If the model still doesn't answer, or the save fails, the saved run and the button stay. A run with an unanswered card is never taken for a duplicate of one without. If no batch is answered on the first press, nothing is saved and the panel shows the reason.
+* **When the API can't be reached, the code checks still run.** The panel keeps the live rules on the device each time they load (`localStorage`). The report detail carries `record`, the report exactly as the code checks read it, and `whole_floats`, the path to each float that is a whole number (JSON writes `10.0`, but JavaScript reads `10`).
+  - If Analyse can't reach the API before anything comes back (a network error, not an error the API answers with), the browser runs the code and text rules itself (`frontend/src/lib/expr.ts`, `offline.ts`). The status reads **Checked in this browser**, and a note says what ran and when the rules were kept. Nothing is saved, and the model checks, the gate and Fix this wait for the API.
+  - A drop after the model has answered, at save time for example, keeps its findings and shows the error.
+  - The text rules use the phrase matcher, so on a server running the machine-learning classifier their answers can differ.
+  - Where the browser can't be sure of Python's answer, the rule shows as could-not-run rather than answering differently. That covers:
+    - `\w`, `\d` or `\b` on non-ASCII text, and dotted İ or dotless ı;
+    - backreferences, lookbehinds that aren't a fixed width, and escapes or features JavaScript reads differently;
+    - an int past 2^53, which JSON has already rounded;
+    - a whole number used as text, or in a sum, when the report didn't say whether it was a float.
+  - With no rules kept (or a damaged copy), or a report the page never loaded, the panel shows the API's error as before.
+  - `python -m app.parity` writes `frontend/src/test/offline-parity.json`. It holds every sample report's code findings, the server's answer for each operator and edge, the cases the browser must refuse, and passage and clip cases. A backend test fails when the file no longer matches the server, and the frontend tests hold the browser's copy to it.
+* The same pipeline runs server-side for `POST /review` and the command line (`make review REPORT=VAL-3001`), with the batches judged on a thread pool. There a batch the model doesn't answer still fails the whole review.
 
 ### The validation gate
 
@@ -648,15 +660,18 @@ A report is released on one saved run, and only when nothing critical stands in 
 | **Released** | released on this run | nothing: the run's gate is closed for good |
 | **Stale** | a newer run of the report exists, or the report, its files or the rules for its type changed after the run began | analyse again |
 
-Warnings never block. A critical check that couldn't run (a required attachment is missing, so the rule wasn't checked) blocks too, unless `GATE_BLOCKS_NOT_RUN=false`.
+Warnings never block. A critical check that couldn't run (a required attachment is missing, so the rule wasn't checked) blocks too, unless `GATE_BLOCKS_NOT_RUN=false`. A critical rule the model was asked about but didn't answer always blocks, whatever the setting.
 
 **Override** is a reviewer's decision to release despite one blocking finding. It needs the reviewer's name and a reason of at least `OVERRIDE_MIN_REASON` characters (20 by default), and is stored with the run: who, why and when. An override can be withdrawn while the gate is open. The reviewer's name is remembered in the browser.
+
+**Override all** appears in the gate when two or more blocking findings are still open. It lists the findings it covers and takes one name and one reason for all of them. Each is saved as its own override, exactly as if they had been overridden one by one, so the record and the CSV look the same, and any one can still be withdrawn on its own. Findings already overridden keep their own reason. Overriding one at a time makes the reviewer look at each critical finding; Override all trades that for speed, so it follows the same `release_override` switch. The form keeps the list it showed when it opened, and the request names exactly those findings; it is refused if what is open has changed since (someone overrode or withdrew one, here or in another tab), so no finding is ever overridden under a name that never saw it. After a refusal the form closes with the reason kept, so the reviewer opens it again on the current list.
 
 The quick checks return `checked`: hashes of the report as the checks read it (the text read from its files and its photos included) and of the rules for its type. The browser sends it back with `POST /runs`, so a run records what it was worked out from, not what the report looks like when the last LLM batch comes back.
 
 The API checks these itself, so a page left open on an old run can't get around them:
 
 * `POST /runs/{id}/overrides` takes only a finding that blocks this run (422 otherwise), once per finding (409), with a long enough reason (422).
+* `POST /runs/{id}/overrides/all` overrides every blocking finding not yet overridden, all or none, with the same reason rules. Its body carries `rule_ids`, the open findings the reviewer was shown: 409 when they no longer match what is open, 422 when nothing is left to override.
 * `POST /runs/{id}/release` refuses (409) while any blocking finding is open, when a newer run of the report exists, or when the report, its files or its rules changed since the run's `checked`. A run is stale while the report, its files or its rules differ from what it checked: an edit, an upload or a deleted file makes it stale, and undoing that change makes it current again.
 * A released or stale run takes no more overrides, withdrawals or releases (409). Two requests racing to override the same finding or to release the same run get one 201 and one 409.
 * Names are trimmed first, so a blank name is refused (422).
@@ -674,7 +689,7 @@ The **Switches** page turns parts of the app on or off without a deploy. There i
 | Switch | When it's off for a report |
 |---|---|
 | `pre_qa` | The panel says Pre-QA is switched off and Analyse is disabled. The API refuses quick, plan, evaluate, review, inline review and save-run with 403. **Try it** on the Rules page still works. |
-| `release_override` | Critical findings can't be overridden (`POST /runs/{id}/overrides` answers 403); the report must be fixed and analysed again. Existing overrides stay. |
+| `release_override` | Critical findings can't be overridden (`POST /runs/{id}/overrides` and `/overrides/all` answer 403); the report must be fixed and analysed again. Existing overrides stay. |
 | `validation_override` | A report that breaks its schema can't be analysed until it's fixed. Its default is `VALIDATION_OVERRIDE`. |
 | `model_choice` | Only the default model; a request that names another answers 403. Compiling a rule with another model needs the switch on for every type the rule applies to. |
 
@@ -722,7 +737,7 @@ The gate runs on the working copy against the live rules:
 | Code and classifier rules catch no fewer | a live code or classifier rule that is still in the working copy, and still switched on, stops flagging a report it flagged before. That includes one turned into an LLM rule, which code no longer runs. Every report the app holds is checked. A rule you deleted or switched off is listed as a note, not a failure, because that is the change you asked for. New catches are listed too |
 | Model rule tests pass (offline) | an LLM rule's offline stand-in drops more than 10 points under its baseline (see *Model rule tests* below). Test cases live with the bundled rules, and a release can't change those, so this check guards the bundled LLM rules against changes elsewhere (the engine, the expression language). Rules you add have no test cases yet, so it can't fail for them: each one is listed as a note, and the release doesn't test it |
 
-The model rule tests run with the offline stand-in, so the gate is free and takes seconds. A model's own accuracy is still measured with `python -m app.evals --judge <model>`.
+The model rule tests run with the offline stand-in, so the gate is free and takes seconds. A model's own accuracy is still measured with `python -m app.evals --judge <model>`, and every night against Gemini (see *Model rule tests* below).
 
 **Roll back.** Any earlier release can be made live again from the history (`POST /releases/{id}/rollback`). It is recorded as a new release, so the history is never rewritten. A roll back needs no unreleased drafts, and it is refused if the old rules no longer load with today's bundled rules. It doesn't run the catch check: going back is the fix for a bad release.
 
@@ -805,7 +820,9 @@ make evals JUDGE=gemini:gemini-3.5-flash-lite RUNS=3     # each case three times
 cd backend && .venv/bin/python -m app.evals --judge offline --update-baseline
 ```
 
-The runner calls the judge directly, without the result cache, and prints each rule's pass rate with the cases it got wrong. A model judge fails a rule under 80%, or more than 10 points under the rule's baseline for that judge in `app/evals/baseline.json`. The offline stand-in is only an approximation, so it's held to its own baseline and nothing else; CI runs it on every pull request and every push to main, so a rule change that breaks an offline approximation fails the build. `--update-baseline` records the current rates once you're happy with them. The command exits 1 when any rule fails, or when the judge becomes unavailable part-way (a spent quota, a timeout): it then prints the scores so far and doesn't update the baseline. With `--rules`, `--update-baseline` updates only those rules' baselines.
+The runner calls the judge directly, without the result cache, and prints each rule's pass rate with the cases it got wrong. A model judge fails a rule under 80%, or more than 10 points under the rule's baseline for that judge in `app/evals/baseline.json`. The offline stand-in is only an approximation, so it's held to its own baseline and nothing else; CI runs it on every pull request and every push to main, so a rule change that breaks an offline approximation fails the build. `--update-baseline` records the current rates once you're happy with them. The command exits 1 when any rule fails, or when the judge becomes unavailable part-way (a spent quota, a timeout): it then prints the scores so far and doesn't update the baseline. With `--rules`, `--update-baseline` updates only those rules' baselines. `--pace SECONDS` waits that long between model calls, retries included, to stay under a free tier's per-minute limit.
+
+**Every night against Gemini.** The *Nightly Gemini* workflow (`.github/workflows/nightly-gemini.yml`) runs every rule's cases once against `gemini:gemini-3.5-flash-lite` at 17:00 UTC, with `--pace 5`. That's about 12 requests a minute, and a run takes about 5 minutes. It needs a `GEMINI_API_KEY` repository secret (Settings → Secrets and variables → Actions); without one it fails at its first step and says so. The results are in the run's summary. It fails when a rule is under 80%, or more than 10 points under its baseline for `gemini:gemini-3.5-flash-lite` in `baseline.json` (every rule at 100%, recorded on 17 Dec 2026), or when the quota stops the run part-way. A run on another model, started by hand, has no baseline, so only the 80% floor applies to it. It can also be started by hand from the Actions tab, with a choice of model and rules. GitHub offers it (scheduled or by hand) only once the workflow is on the default branch, and it runs only in this repository, not in forks.
 
 ## 19. Offline stand-in, a local model, Gemini or Claude
 
@@ -818,7 +835,7 @@ The runner calls the judge directly, without the result cache, and prints each r
 | `decided_by` | `offline`, `offline+code` | `model`, `model+code` | `model`, `model+code` | `model`, `model+code` |
 | Speed | instant | 151 s for a batch of three rules on a 12-core CPU with no GPU; seconds with a GPU | seconds per batch | seconds per batch |
 | Cost | $0 | $0: it runs on your machine, and nothing leaves it | $0 on the free tier (rate limited; Google may use the prompts) | per token (section 20) |
-| Model rule tests (38 cases, one run each) | its own baseline | 7 of 15 rules pass, 29 min | 14 of 15 rules pass (37 of 38 cases), 4.6 min, `gemini-3.5-flash-lite` | not measured |
+| Model rule tests (38 cases, one run each) | its own baseline | 7 of 15 rules pass, 29 min | 15 of 15 rules pass (38 of 38 cases), 5.7 min, `gemini-3.5-flash-lite` | not measured |
 | The answer is held to the schema by | – | Ollama's `format` | `responseJsonSchema` | structured output |
 
 The stand-in exists so the whole pipeline (batches, retries, value checks, caching, saving, marks) runs on any machine and in CI without a key. **It isn't a model.** VAL-010's offline approximation looks for words like *crack* and *damp* near *"no significant risks"*. Claude reads the report and would also notice a defect described in other words. The header shows which judge is active, and the How it works page warns when no model is configured.

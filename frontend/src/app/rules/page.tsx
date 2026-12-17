@@ -9,7 +9,7 @@ import { RuleBody } from "@/components/RuleBody";
 import { RuleEditor } from "@/components/RuleEditor";
 import { RuleReleases } from "@/components/RuleReleases";
 import { api, type Rule, type RuleDraft } from "@/lib/api";
-import { savedReviewer, saveReviewer } from "@/lib/gate";
+import { judgeName, savedReviewer, saveReviewer } from "@/lib/gate";
 import { BUCKET_LABEL, humanize } from "@/lib/format";
 import { emptyForm, formFromRule, type RuleForm } from "@/lib/rule-form";
 
@@ -56,8 +56,15 @@ export default function RulesPage() {
   };
   const [pack, setPack] = useState(ALL);
   const [bucket, setBucket] = useState(ALL);
+  const [search, setSearch] = useState("");
   const packs = useMemo(() => [...new Set(rules.data?.map((r) => r.pack))], [rules.data]);
-  const shown = rules.data?.filter((r) => (pack === ALL || r.pack === pack) && (bucket === ALL || r.bucket === bucket));
+  const words = search.trim().toLowerCase();
+  const shown = rules.data?.filter(
+    (r) =>
+      (pack === ALL || r.pack === pack) &&
+      (bucket === ALL || r.bucket === bucket) &&
+      (!words || `${r.id} ${r.title} ${r.wording}`.toLowerCase().includes(words)),
+  );
   const counts = (b: string) => rules.data?.filter((r) => r.bucket === b && !r.disabled && r.release !== "deleted").length ?? 0;
 
   return (
@@ -70,11 +77,24 @@ export default function RulesPage() {
           </Button>
         </div>
         <p className="mt-1 text-sm text-slate-600">
-          One Markdown file per check. The frontmatter decides whether a rule applies, and for code rules what flags it. The body
-          is the check in plain words, which the LLM reads for judgement rules. {counts("code")} code, {counts("text")} code +
-          classifier and {counts("llm")} LLM rules are switched on. Rules you add or change here are saved as the same kind of file, as drafts:
-          Analyse uses them once a release passes the gate. The bundled ones are read-only, but you can copy one to a new rule.
+          Every check a report goes through, written in plain words. Click a rule to see what it checks and how. New rules
+          and changes are saved as drafts: Analyse only uses them after you publish a release below. The built-in rules
+          can&apos;t be edited, but you can copy one to start a new rule.
         </p>
+        <ul className="mt-3 grid gap-2 text-xs text-slate-600 sm:grid-cols-3" aria-label="Who decides a rule">
+          <li className="rounded border border-slate-200 bg-white p-2">
+            <Badge tone={BUCKET_TONE.code}>{BUCKET_LABEL.code}</Badge> {counts("code")} on. Decided instantly by a fixed
+            check on the report&apos;s fields, such as a total or a date.
+          </li>
+          <li className="rounded border border-slate-200 bg-white p-2">
+            <Badge tone={BUCKET_TONE.text}>{BUCKET_LABEL.text}</Badge> {counts("text")} on. The same, plus a yes/no
+            question about the text, answered by a small model on this machine.
+          </li>
+          <li className="rounded border border-slate-200 bg-white p-2" data-testid="llm-legend">
+            <Badge tone={BUCKET_TONE.llm}>{BUCKET_LABEL.llm}</Badge> {counts("llm")} on. When you press Analyse,
+            read like a reviewer would by {judgeName(info.data)}.
+          </li>
+        </ul>
       </header>
       {releases.data && (
         <RuleReleases
@@ -101,6 +121,14 @@ export default function RulesPage() {
       )}
       {releases.error && <ErrorNote error={releases.error} />}
       <div className="flex flex-wrap gap-3 text-sm">
+        <input
+          type="search"
+          aria-label="Search rules"
+          placeholder="Search by id or words, e.g. receipt"
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          className="w-64 rounded border border-slate-300 bg-white px-2 py-1"
+        />
         <label className="flex items-center gap-2">
           Pack
           <select value={pack} onChange={(e) => setPack(e.target.value)} className="rounded border border-slate-300 bg-white px-2 py-1">
@@ -126,11 +154,13 @@ export default function RulesPage() {
       </div>
       {rules.error && <ErrorNote error={rules.error} />}
       {actionError !== null && <ErrorNote error={actionError} />}
+      {shown?.length === 0 && <p className="text-sm text-slate-500">No rule matches.</p>}
       <ul className="space-y-2">
         {shown?.map((rule) => (
           <RuleRow
             key={rule.id}
             rule={rule}
+            judge={judgeName(info.data)}
             onEdit={() => setEditing({ title: `Edit ${rule.id}`, form: formFromRule(rule, rule.offline), id: rule.id })}
             onCopy={() => setEditing({ title: `New rule from ${rule.id}`, form: formFromRule(rule, rule.offline, true), id: null })}
             onDelete={() => remove(rule)}
@@ -153,9 +183,9 @@ export default function RulesPage() {
   );
 }
 
-type RowProps = { rule: Rule; onEdit: () => void; onCopy: () => void; onDelete: () => void };
+type RowProps = { rule: Rule; judge: string; onEdit: () => void; onCopy: () => void; onDelete: () => void };
 
-function RuleRow({ rule, onEdit, onCopy, onDelete }: RowProps) {
+function RuleRow({ rule, judge, onEdit, onCopy, onDelete }: RowProps) {
   return (
     <li className="rounded-md border border-slate-200 bg-white shadow-xs" data-testid={`rule-${rule.id}`}>
       <details>
@@ -173,6 +203,13 @@ function RuleRow({ rule, onEdit, onCopy, onDelete }: RowProps) {
           <p className="text-slate-600">
             Card text when flagged: <span className="text-slate-900">{rule.wording}</span>
           </p>
+          {rule.bucket === "llm" && (
+            <p className="rounded bg-violet-50 px-2 py-1 text-xs text-violet-900" data-testid="llm-reader">
+              When you press Analyse, this rule is read by {judge}. It gets the text below with the report and answers
+              flag or pass, with a reason and a quote.
+              {rule.has_offline && " The rule file's offline section is only a rough stand-in for when no model is set up."}
+            </p>
+          )}
           <dl className="grid grid-cols-[max-content_1fr] gap-x-4 gap-y-1 text-xs">
             <dt className="text-slate-500">Report types</dt>
             <dd>{rule.applies_to.map(humanize).join(", ")}</dd>

@@ -107,7 +107,14 @@ export default function ReviewPage() {
       </section>
 
       <div className="lg:sticky lg:top-20 lg:max-h-[calc(100vh-6rem)] lg:overflow-y-auto lg:pr-1">
-        {selectedId && <PreQaPanel key={selectedId} reportId={selectedId} onSelect={onSelectFinding} />}
+        {selectedId && (
+          <PreQaPanel
+            key={selectedId}
+            reportId={selectedId}
+            onSelect={onSelectFinding}
+            onEditReport={() => setEditing("edit")}
+          />
+        )}
       </div>
 
       {editing && detail.data && (

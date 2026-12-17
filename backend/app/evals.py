@@ -26,6 +26,7 @@ has no approximation for are skipped for it.
     python -m app.evals                               # the configured judge, 3 runs a case
     python -m app.evals --judge ollama:qwen2.5:7b --rules VAL-009,VAL-013
     python -m app.evals --judge offline --update-baseline
+    python -m app.evals --judge gemini:gemini-3.5-flash-lite --runs 1 --pace 5   # the nightly run
 """
 
 from __future__ import annotations
@@ -134,6 +135,19 @@ class RuleScore:
         return ""
 
 
+class Paced:
+    """Waits ``seconds`` before every model call but the first, to stay under a free tier's per-minute limit."""
+
+    def __init__(self, judge: JudgementModel, seconds: float, sleep: Callable[[float], None]) -> None:
+        self.name, self.inner, self.seconds, self.sleep, self.started = judge.name, judge, seconds, sleep, False
+
+    def judge(self, report, rules):
+        if self.started:
+            self.sleep(self.seconds)
+        self.started = True
+        return self.inner.judge(report, rules)
+
+
 def evaluate(
     rules: list[Rule],
     cases: dict[str, list[Case]],
@@ -141,7 +155,11 @@ def evaluate(
     runs: int,
     baseline: dict[str, float] | None = None,
     progress: Callable[[str], None] = lambda _: None,
+    pace: float = 0,
+    sleep: Callable[[float], None] | None = None,
 ) -> tuple[list[RuleScore], Usage, str]:
+    if pace > 0:
+        judge = Paced(judge, pace, sleep or time.sleep)
     samples = load_samples()
     usage = Usage()
     offline = judge.name == "offline"
@@ -210,6 +228,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--update-baseline", action="store_true", help="record these rates as the judge's baseline")
     parser.add_argument("--json", action="store_true", help="print the scores as JSON")
     parser.add_argument("--quiet", action="store_true", help="no progress lines")
+    parser.add_argument(
+        "--pace", type=float, default=0, help="seconds between model calls, for rate-limited free tiers"
+    )
     args = parser.parse_args(argv)
 
     judge = make_judge(settings.model_copy(update={"preqa_model": args.judge, "offline_delay_seconds": 0}))
@@ -217,7 +238,9 @@ def main(argv: list[str] | None = None) -> int:
     rules = [r for r in load_rules(settings.rules_dir) if not r.disabled and (not wanted or r.id in wanted)]
     progress = (lambda _: None) if args.quiet or args.json else (lambda line: print("  " + line, file=sys.stderr))
     started = time.monotonic()
-    scores, usage, stopped = evaluate(rules, load_cases(), judge, args.runs, read_baseline(judge.name), progress)
+    scores, usage, stopped = evaluate(
+        rules, load_cases(), judge, args.runs, read_baseline(judge.name), progress, pace=args.pace
+    )
     offline = judge.name == "offline"
     failing = {s.rule_id: reason for s in scores if (reason := s.failing(offline))}
 

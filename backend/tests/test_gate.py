@@ -201,3 +201,82 @@ def test_checked_must_be_two_hashes(client):
     bad = client.post("/runs", json={"report_id": "EXP-1001", "model": "offline", "findings": review["findings"],
                                      "checked": {"report": "x" * 5000, "rules": ""}})  # fmt: skip
     assert bad.status_code == 422
+
+
+def open_blockers(client, run_id: str) -> list[str]:
+    return [b["rule_id"] for b in client.get(f"/runs/{run_id}/gate").json()["blockers"] if b["override"] is None]
+
+
+def override_all(client, run_id: str, reason: str = REASON, by: str = "Sam Reviewer", rule_ids=None):
+    ids = open_blockers(client, run_id) if rule_ids is None else rule_ids
+    return client.post(f"/runs/{run_id}/overrides/all", json={"by": by, "reason": reason, "rule_ids": ids})
+
+
+def test_override_all_overrides_every_open_blocker_with_one_reason(client):
+    run = save_run(client, "INC-2001")
+    assert (
+        override(client, run["id"], "INC-001", reason="Checked INC-001 on its own with the site lead.").status_code
+        == 201
+    )
+    assert override_all(client, run["id"], reason="fine").status_code == 422  # too short
+    assert override_all(client, run["id"], by="").status_code == 422  # no name
+    assert client.get(f"/runs/{run['id']}/gate").json()["open"] == 3  # nothing written by a refused call
+
+    done = override_all(client, run["id"])
+    assert done.status_code == 201
+    gate_now = done.json()
+    assert gate_now["state"] == "ready" and gate_now["open"] == 0
+    reasons = {b["rule_id"]: b["override"]["reason"] for b in gate_now["blockers"]}
+    assert reasons["INC-001"].startswith("Checked INC-001")  # an earlier override is kept as it was
+    assert {reasons[r] for r in ("INC-003", "INC-006", "INC-008")} == {REASON}
+    assert {b["override"]["by"] for b in gate_now["blockers"]} == {"Sam Reviewer"}
+
+    again = override_all(client, run["id"])
+    assert again.status_code == 422 and "nothing" in again.json()["detail"]
+    withdrawn = client.delete(f"/runs/{run['id']}/overrides/INC-006")
+    assert withdrawn.status_code == 200 and withdrawn.json()["open"] == 1  # each is still its own override
+
+
+def test_override_all_follows_the_release_override_switch(client):
+    run = save_run(client, "INC-2001")
+    client.put("/switches/release_override", json={"on": False, "report_types": None, "by": "Sam Reviewer"})
+    assert override_all(client, run["id"]).status_code == 403
+    assert client.get(f"/runs/{run['id']}/gate").json()["open"] == 4
+
+
+def test_override_all_refuses_when_the_open_findings_changed_since_the_reviewer_looked(client):
+    run = save_run(client, "INC-2001")
+    seen = open_blockers(client, run["id"])
+    assert len(seen) == 4
+    override(client, run["id"], "INC-001")  # someone else, in another tab
+    stale = override_all(client, run["id"], rule_ids=seen)
+    assert stale.status_code == 409 and "changed" in stale.json()["detail"]
+    missing = override_all(client, run["id"], rule_ids=seen[1:-1])  # one the reviewer never saw
+    assert missing.status_code == 409
+    assert client.get(f"/runs/{run['id']}/gate").json()["open"] == 3  # nothing written
+    assert override_all(client, run["id"]).status_code == 201
+
+
+def test_a_rule_the_model_did_not_answer_blocks_even_when_could_not_run_does_not():
+    unanswered = {"rule_id": "X-001", "severity": "critical", "status": "not_run", "unanswered": True}
+    assert gate.blocks(unanswered, blocks_not_run=False)
+    assert not gate.blocks({**unanswered, "severity": "warning"}, blocks_not_run=False)
+
+
+def test_the_plan_marks_its_could_not_run_cards_as_unanswered(client):
+    plan = client.post("/evaluations/plan", json={"report_id": "EXP-1002"}).json()
+    assert plan["waiting"] and all(f["unanswered"] for f in plan["waiting"])
+    quick = client.post("/evaluations/quick", json={"report_id": "EXP-1002"}).json()
+    assert not any(f["unanswered"] for f in quick["findings"])
+
+
+def test_a_run_whose_unchecked_rule_the_model_did_not_answer_is_not_a_duplicate(settings):
+    with TestClient(create_app(settings.model_copy(update={"gate_blocks_not_run": False}), OfflineJudge())) as client:
+        first = save_run(client, "VAL-3002")
+        assert client.get(f"/runs/{first['id']}/gate").json()["state"] == "ready"
+        findings = client.post("/review", json={"report_id": "VAL-3002"}).json()["findings"]
+        marked = [{**f, "unanswered": f["status"] == "not_run" and f["severity"] == "critical"} for f in findings]
+        assert any(f["unanswered"] for f in marked)
+        again = client.post("/runs", json={"report_id": "VAL-3002", "model": "offline", "findings": marked}).json()
+        assert again["duplicate"] is False and again["id"] != first["id"]
+        assert client.get(f"/runs/{again['id']}/gate").json()["state"] == "blocked"

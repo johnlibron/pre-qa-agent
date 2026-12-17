@@ -329,12 +329,11 @@ test("Fix this edits a finding's page and analyses the report again", async ({ p
   await expect(changes).toContainText("Since the last check");
   const ruleId = testId.replace("finding-", "");
   const fixedLine = changes.locator("p", { hasText: "Fixed:" });
-  if ((await panel.getByTestId(testId).getAttribute("data-status")) === "passed") {
-    await expect(fixedLine).toContainText(ruleId);
-  } else {
-    await expect(fixedLine).not.toContainText(ruleId);
-    await expect(changes).toContainText(/Still flagged: [1-9]/);
-  }
+  const status = await panel.getByTestId(testId).getAttribute("data-status");
+  if (status === "passed") await expect(fixedLine).toContainText(ruleId);
+  else await expect(fixedLine).not.toContainText(ruleId);
+  if (status === "flagged") await expect(changes).toContainText(/Still flagged: [1-9]/);
+  if (status === "not_run") await expect(changes.locator("p", { hasText: "Couldn't check again" })).toContainText(ruleId);
 });
 
 test("a batch the model doesn't answer can be retried on its own", async ({ page }) => {

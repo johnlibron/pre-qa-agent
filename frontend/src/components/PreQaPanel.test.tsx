@@ -215,7 +215,7 @@ test("a failed analysis in between doesn't move what the next one is compared wi
   expect(screen.queryByTestId("changes")).not.toBeInTheDocument();
   await userEvent.click(screen.getByRole("button", { name: /^Analyse again/ }));
   const changes = await screen.findByTestId("changes");
-  expect(changes).toHaveAttribute("role", "status");
+  expect(changes.closest('[role="status"]')).toHaveAttribute("data-testid", "changes-region");
   expect(changes).toHaveTextContent("Fixed: EXP-001");
 });
 
@@ -232,4 +232,16 @@ test("a different model between the two checks is said, since some differences m
   expect(await screen.findByTestId("changes")).toHaveTextContent(
     "Judged by a different model (model-a, then model-b), so some differences may be the model's.",
   );
+});
+
+test("the live region is on the page before the note fills it, so a screen reader announces it", async () => {
+  setup({ plan: jest.fn().mockResolvedValue(plan([])) });
+  const region = await screen.findByTestId("changes-region");
+  expect(region).toHaveAttribute("role", "status");
+  expect(region).toBeEmptyDOMElement();
+  await userEvent.click(screen.getByRole("button", { name: /^Analyse/ }));
+  await screen.findByText("Done");
+  await userEvent.click(screen.getByRole("button", { name: /^Analyse again/ }));
+  expect(await screen.findByTestId("changes")).toBeInTheDocument();
+  expect(screen.getByTestId("changes-region")).toBe(region); // the same element, filled in
 });

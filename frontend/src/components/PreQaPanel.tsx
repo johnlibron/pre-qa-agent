@@ -229,13 +229,17 @@ export function PreQaPanel({ reportId, onSelect, onEditReport }: Props) {
         ) : (
           <>
             <Status state={state} />
-            {previous && (state.phase === "done" || state.phase === "offline") && (
-              <ChangesNote
-                before={previous.findings}
-                after={state.findings}
-                models={[previous.model, state.phase === "done" ? state.model : null]}
-              />
-            )}
+            {/* always on the page, so a screen reader announces the note when it fills in */}
+            <div role="status" aria-live="polite" data-testid="changes-region">
+              {previous && (state.phase === "done" || state.phase === "offline") && (
+                <ChangesNote
+                  before={previous.findings}
+                  after={state.findings}
+                  models={[previous.model, state.phase === "done" ? state.model : null]}
+                  inBrowser={state.phase === "offline"}
+                />
+              )}
+            </div>
           </>
         )}
         {state.run?.validation_override && (
@@ -415,16 +419,21 @@ function ChangesNote({
   before,
   after,
   models: [was, now],
+  inBrowser,
 }: {
   before: Finding[];
   after: Finding[];
   models: [string | null, string | null];
+  inBrowser: boolean;
 }) {
   const changes = compareFindings(before, after);
   const flaggedFirst = changes.firstCheck.filter((f) => f.status === "flagged");
+  // a check in the browser leaves the model rules out: they're still live, just not run here
+  const gone = inBrowser ? changes.gone.filter((f) => f.bucket !== "llm") : changes.gone;
+  const notInBrowser = changes.gone.length - gone.length;
   const named = (list: Finding[]) => (list.length ? list.map((f) => `${f.rule_id} ${f.title}`).join("; ") : "none");
   return (
-    <div data-testid="changes" role="status" className="mt-2 rounded bg-slate-50 px-2 py-1.5 text-xs text-slate-700">
+    <div data-testid="changes" className="mt-2 rounded bg-slate-50 px-2 py-1.5 text-xs text-slate-700">
       <p className="font-medium text-slate-900">Since the last check</p>
       <p>
         <span className="text-emerald-800">Fixed: {named(changes.fixed)}</span>
@@ -433,10 +442,15 @@ function ChangesNote({
         <span className={changes.added.length ? "text-red-800" : undefined}>New: {named(changes.added)}</span>
       </p>
       {changes.uncheckable.length > 0 && <p>Couldn&apos;t check again: {named(changes.uncheckable)}</p>}
-      {changes.gone.length > 0 && <p>No longer checked: {named(changes.gone)}</p>}
+      {gone.length > 0 && <p>No longer checked: {named(gone)}</p>}
+      {notInBrowser > 0 && (
+        <p>
+          Not checked in this browser: {notInBrowser} model rule{notInBrowser === 1 ? "" : "s"}
+        </p>
+      )}
       {changes.firstCheck.length > 0 && (
         <p>
-          Checked for the first time: {changes.firstCheck.length}
+          Checked this time, not last time: {changes.firstCheck.length}
           {flaggedFirst.length > 0 && `, flagged: ${named(flaggedFirst)}`}
         </p>
       )}

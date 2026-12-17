@@ -7,7 +7,7 @@ import io
 import threading
 from contextlib import asynccontextmanager
 from datetime import datetime
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 
 from fastapi import FastAPI, File, Form, HTTPException, Query, Request, Response, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
@@ -22,7 +22,7 @@ from app.config import Settings, settings
 from app.db import Feedback, Override, Release, RuleRelease, Run, RunCheck, ValidationOverride, make_sessionmaker
 from app.judge import SYSTEM_PROMPT, JudgementModel, JudgeUnavailable
 from app.reports import Report
-from app.rules import Bucket, Rule, RuleFileError, Severity, ValueCheck, to_markdown
+from app.rules import Bucket, Clients, Rule, RuleFileError, Severity, ValueCheck, to_markdown
 from app.service import (
     FileError,
     FileInfo,
@@ -43,6 +43,7 @@ class ReportSummary(BaseModel):
     title: str
     type: str
     tags: list[str]
+    client: str | None = None
     note: str
     source: Literal["sample", "edited", "uploaded"]
 
@@ -60,6 +61,12 @@ class ReportDetail(BaseModel):
     pages: list[ReportPage]
     inputs: list[str]
     files: list[FileInfo]
+    record: dict[str, Any] = Field(
+        default_factory=dict, description="The report as the code checks read it, for the browser to run them offline."
+    )
+    whole_floats: list[list[str | int]] = Field(
+        default_factory=list, description="The path in `record` to each float that is a whole number (10.0)."
+    )
 
 
 class RuleOut(BaseModel):
@@ -71,6 +78,7 @@ class RuleOut(BaseModel):
     section: str | None
     applies_to: list[str]
     tags: list[str] | None
+    clients: list[str] | None
     requires: list[str]
     disabled: bool
     wording: str
@@ -101,6 +109,7 @@ class RuleDraft(BaseModel):
     section: str | None = None
     applies_to: list[str] = Field(min_length=1)
     tags: list[str] | None = None
+    clients: Clients | None = None
     requires: list[str] = Field(default_factory=list)
     disabled: bool = False
     when: object | None = None
@@ -124,6 +133,7 @@ class CompileRequest(BaseModel):
     body: str = Field(min_length=10, max_length=4000)
     applies_to: list[str] = Field(min_length=1, max_length=10)
     tags: list[str] | None = None
+    clients: Clients | None = None
     model: str | None = Field(None, description="A model from /info's models; the default when left out.")
     requires: list[str] = Field(default_factory=list)
     severity: Severity = Severity.WARNING
@@ -246,6 +256,15 @@ def committed(session, conflict: str) -> None:
         raise HTTPException(409, conflict) from None
 
 
+class OverrideAllIn(BaseModel):
+    """Release despite every blocking finding still open: who decides, and why it's safe for all of them."""
+
+    by: Name
+    reason: Annotated[str, StringConstraints(strip_whitespace=True, max_length=1000)]
+    rule_ids: Annotated[list[Annotated[str, StringConstraints(max_length=40)]], Field(max_length=500)]
+    """The open findings the reviewer was shown; refused if they no longer match what is open."""
+
+
 class OverrideIn(BaseModel):
     """Release despite one blocking finding: who decides, and why it's safe."""
 
@@ -311,6 +330,7 @@ class Features(BaseModel):
 class AppInfo(BaseModel):
     model: str
     models: list[str] = Field(description="Every model a request may choose; the first is the default.")
+    fallback_model: str | None = Field(None, description="Answers when the chosen model can't be reached.")
     offline: bool
     rules: int
     llm_rules: int
@@ -378,6 +398,7 @@ def _rule_out(rule: Rule, release: str = "live") -> RuleOut:
                 "section",
                 "applies_to",
                 "tags",
+                "clients",
                 "requires",
                 "disabled",
                 "wording",
@@ -505,6 +526,7 @@ def create_app(config: Settings = settings, judge: JudgementModel | None = None)
         return AppInfo(
             model=service.judge.name,
             models=list(service.judges),
+            fallback_model=service.fallback.name if service.fallback else None,
             offline=service.judge.name == "offline",
             rules=len(service.rules),
             llm_rules=sum(r.bucket == "llm" for r in service.rules),
@@ -521,7 +543,7 @@ def create_app(config: Settings = settings, judge: JudgementModel | None = None)
     @app.get("/reports", tags=["reports"])
     def list_reports() -> list[ReportSummary]:
         return [
-            ReportSummary(id=r.id, title=r.title, type=r.type, tags=r.tags, note=r.note, source=source)
+            ReportSummary(id=r.id, title=r.title, type=r.type, tags=r.tags, client=r.client, note=r.note, source=source)
             for r, source in service.list_reports()
         ]
 
@@ -531,8 +553,18 @@ def create_app(config: Settings = settings, judge: JudgementModel | None = None)
         source = dict((r.id, s) for r, s in service.list_reports())[report_id]
         pages = [ReportPage(number=n, id=s.id, title=s.title, body=s.body) for n, s in enumerate(report.sections, 1)]
         files = service.list_files(report)
-        inputs = sorted(service.prepared(report).available_inputs())
-        return ReportDetail(report=report, source=source, pages=pages, inputs=inputs, files=files)
+        prepared = service.prepared(report)
+        inputs = sorted(prepared.available_inputs())
+        record = prepared.data()
+        return ReportDetail(
+            report=report,
+            source=source,
+            pages=pages,
+            inputs=inputs,
+            files=files,
+            record=record,
+            whole_floats=Report.whole_floats(record),
+        )
 
     @app.put("/reports/{report_id}", tags=["reports"])
     def put_report(report_id: str, report: Report) -> ReportDetail:
@@ -644,9 +676,10 @@ def create_app(config: Settings = settings, judge: JudgementModel | None = None)
         kinds = {c.rule_id: c.kind for c in service.pending()}
         working = service.draft_rules()
         deleted = [r for r in service.rules if kinds.get(r.id) == "deleted"]
+        live_order = {r.id: i for i, r in enumerate(service.rules)}
         return [
             _rule_out(r, kinds.get(r.id, "live"))
-            for r in sorted(working + deleted, key=lambda r: r.id)
+            for r in sorted(working + deleted, key=lambda r: (live_order.get(r.id, len(live_order)), r.id))
             if report_type is None or report_type in r.applies_to
         ]
 
@@ -984,6 +1017,14 @@ def create_app(config: Settings = settings, judge: JudgementModel | None = None)
             raise HTTPException(404, f"No run {run_id}")
         return run
 
+    def may_override(run: Run, reason: str) -> None:
+        if not service.switch_on("release_override", run_type(run)):
+            raise HTTPException(403, "Overriding critical findings is switched off: fix the report instead.")
+        if len(reason) < config.override_min_reason:
+            raise HTTPException(
+                422, f"Say why it's safe to release anyway, in at least {config.override_min_reason} characters."
+            )
+
     def refuse_if_closed(session, run: Run) -> None:
         if run.release is not None:
             raise HTTPException(409, f"Run {run.id} was released by {run.release.by}; its gate is closed.")
@@ -1004,16 +1045,33 @@ def create_app(config: Settings = settings, judge: JudgementModel | None = None)
             refuse_if_closed(session, run)
             if body.rule_id not in {f["rule_id"] for f in gate.blockers(run.findings, config.gate_blocks_not_run)}:
                 raise HTTPException(422, f"{body.rule_id} isn't blocking this run, so there's nothing to override.")
-            if not service.switch_on("release_override", run_type(run)):
-                raise HTTPException(403, "Overriding critical findings is switched off: fix the report instead.")
-            if len(body.reason) < config.override_min_reason:
-                raise HTTPException(
-                    422, f"Say why it's safe to release anyway, in at least {config.override_min_reason} characters."
-                )
+            may_override(run, body.reason)
             if any(o.rule_id == body.rule_id for o in run.overrides):
                 raise HTTPException(409, f"{body.rule_id} is already overridden on this run.")
             session.add(Override(run_id=run.id, rule_id=body.rule_id, by=body.by, reason=body.reason))
             committed(session, f"{body.rule_id} is already overridden on this run.")
+            session.refresh(run)
+            return gate_out(session, run)
+
+    @app.post("/runs/{run_id}/overrides/all", tags=["gate"], status_code=201)
+    def override_all(run_id: str, body: OverrideAllIn) -> GateOut:
+        """Override every blocking finding still open, with one name and reason. Each is recorded as its own
+        override, the same as overriding them one by one, so any of them can be withdrawn alone."""
+        with sessions.begin() as session:
+            run = run_or_404(session, run_id)
+            refuse_if_closed(session, run)
+            may_override(run, body.reason)
+            done = {o.rule_id for o in run.overrides}
+            open_ids = [f["rule_id"] for f in gate.blockers(run.findings, config.gate_blocks_not_run)
+                        if f["rule_id"] not in done]  # fmt: skip
+            if not open_ids:
+                raise HTTPException(
+                    422, "Every blocking finding is already overridden, so there's nothing to override."
+                )
+            if set(body.rule_ids) != set(open_ids):
+                raise HTTPException(409, "The open findings changed since you looked: look again and retry.")
+            session.add_all(Override(run_id=run.id, rule_id=r, by=body.by, reason=body.reason) for r in open_ids)
+            committed(session, "Someone overrode one of these at the same moment: look again and retry.")
             session.refresh(run)
             return gate_out(session, run)
 

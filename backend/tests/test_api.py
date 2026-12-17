@@ -89,3 +89,11 @@ def test_rules_endpoint(client):
     rule = client.get("/rules/EXP-011").json()
     assert rule["value_check"]["label"] == "Receipts total"
     assert rule["requires"] == ["receipts"]
+
+
+def test_the_plan_carries_a_could_not_run_card_for_each_llm_rule(client):
+    plan = client.post("/evaluations/plan", json={"report_id": "EXP-1002"}).json()
+    waiting = plan["waiting"]
+    assert [f["rule_id"] for f in waiting] == [rid for batch in plan["batches"] for rid in batch]
+    assert {f["status"] for f in waiting} == {"not_run"} and {f["bucket"] for f in waiting} == {"llm"}
+    assert all(f["severity"] in ("critical", "warning") and f["title"] for f in waiting)

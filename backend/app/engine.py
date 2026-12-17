@@ -15,12 +15,12 @@ from __future__ import annotations
 import hashlib
 import json
 import re
-from typing import Literal
+from typing import Literal, NamedTuple
 
 from pydantic import BaseModel, Field
 
 from app import classifier, expr
-from app.judge import Judgement, JudgementModel, JudgeUnavailable, RecordedValue, Usage
+from app.judge import Judgement, JudgementModel, JudgeUnavailable, RecordedValue, Usage, cost_usd
 from app.reports import Report
 from app.rules import Bucket, Rule
 
@@ -51,6 +51,8 @@ class Finding(BaseModel):
     decided_by: DecidedBy | None = None
     verdict: Literal["manual_review", "no_concern"] | None = None
     classifier: list[ClassifierAnswer] = Field(default_factory=list)
+    # asked of the model but not answered (a failed batch): holds the release whatever the gate settings
+    unanswered: bool = False
 
 
 def _clip(text: str, limit: int = 500) -> str:
@@ -73,6 +75,11 @@ def _finding(rule: Rule, report: Report, status: Status, **extra) -> Finding:
     )
 
 
+def not_answered(rule: Rule, report: Report, reason: str) -> Finding:
+    """The card for a rule the model was asked about but didn't answer."""
+    return _finding(rule, report, "not_run", reason=reason, unanswered=True)
+
+
 def _missing_reason(missing: list[str], report: Report) -> str:
     parts = []
     attachments = [name for name in missing if name != "photos"]
@@ -92,7 +99,7 @@ def select(rules: list[Rule], report: Report) -> tuple[list[Rule], list[Finding]
     available = report.available_inputs()
     runnable, not_run = [], []
     for rule in rules:
-        if not rule.applies(report.type, report.tags):
+        if not rule.applies(report.type, report.tags, report.client):
             continue
         missing = [name for name in rule.requires if name not in available]
         if missing:
@@ -137,6 +144,22 @@ def quick_checks(
 _LABEL_KEYS = ("caption", "address", "name", "description", "id")
 
 
+def _plain(value: object) -> str:
+    """str(), with whole numbers written without their ".0" (in lists and dicts too), as the browser's copy
+    writes them."""
+    if isinstance(value, float) and value.is_integer():
+        return str(int(value))
+    if isinstance(value, list):
+        return "[" + ", ".join(_plain_item(v) for v in value) + "]"
+    if isinstance(value, dict):
+        return "{" + ", ".join(f"{_plain_item(k)}: {_plain_item(v)}" for k, v in value.items()) + "}"
+    return str(value)
+
+
+def _plain_item(value: object) -> str:
+    return repr(value) if isinstance(value, str) else _plain(value)
+
+
 def _matching_items(when: dict, data: dict) -> str:
     """For an ``any`` rule, the list items that tripped it, each named with the fields the test read:
     "Garage wall: date_stamp 2025-03-04". Empty for other rules."""
@@ -153,8 +176,8 @@ def _matching_items(when: dict, data: dict) -> str:
                 continue
         except (TypeError, ValueError):
             continue
-        label = next((str(item[k]) for k in _LABEL_KEYS if item.get(k)), "")
-        read = ", ".join(f"{f} {item.get(f)}" for f in fields if f in item)
+        label = next((_plain(item[k]) for k in _LABEL_KEYS if item.get(k)), "")
+        read = ", ".join(f"{f} {_plain(item.get(f))}" for f in fields if f in item)
         lines.append(f"{label}: {read}" if label else read)
     return "; ".join(lines)[:500]
 
@@ -233,6 +256,7 @@ def to_finding(rule: Rule, report: Report, judgement: Judgement, offline: bool =
 class BatchResult(BaseModel):
     findings: list[Finding]
     model: str
+    fallback: str | None = Field(None, description="Why the fallback model answered instead, when it did.")
     input_tokens: int = 0
     output_tokens: int = 0
     cache_read_tokens: int = 0
@@ -241,13 +265,25 @@ class BatchResult(BaseModel):
     cached: bool = False
 
 
-def judge_batch(report: Report, rules: list[Rule], judge: JudgementModel) -> tuple[list[Finding], Usage, str]:
+class Judged(NamedTuple):
+    findings: list[Finding]
+    usage: Usage
+    model: str  # the model that answered: the fallback's name when it stood in
+    cost_usd: float
+    fallback: str = ""  # why the fallback answered, when it did
+    mixed: bool = False  # both models answered some of it: not one model's result, so not cached
+
+
+def judge_batch(report: Report, rules: list[Rule], judge: JudgementModel) -> Judged:
     by_id = {r.id: r for r in rules}
     usage = Usage()
     result = judge.judge(report, rules)
     usage.add(result.usage)
+    cost = cost_usd(result.model if result.fallback else judge.name, result.usage)
+    fallback = result.fallback
     model = result.model or judge.name
     got = {j.rule_id: j for j in result.judgements if j.rule_id in by_id}
+    answered_by = dict.fromkeys(got, result.model if result.fallback else judge.name)
 
     unavailable: dict[str, str] = {}
     missing = [rid for rid in by_id if rid not in got]
@@ -259,19 +295,24 @@ def judge_batch(report: Report, rules: list[Rule], judge: JudgementModel) -> tup
             unavailable = {rid: str(error) for rid in missing if rid not in got}
             break
         usage.add(retry.usage)
+        cost += cost_usd(retry.model if retry.fallback else judge.name, retry.usage)
+        if retry.fallback and not fallback:
+            fallback, model = retry.fallback, retry.model
         got.update({j.rule_id: j for j in retry.judgements if j.rule_id == rule_id})
+        if rule_id in got:
+            answered_by[rule_id] = retry.model if retry.fallback else judge.name
 
     findings = []
     for rule in rules:
         if rule.id in got:
-            findings.append(to_finding(rule, report, got[rule.id], offline=judge.name == "offline"))
+            findings.append(to_finding(rule, report, got[rule.id], offline=answered_by[rule.id] == "offline"))
         elif rule.id in unavailable:
             reason = f"The model couldn't be asked again: {unavailable[rule.id]}"
             findings.append(_finding(rule, report, "not_run", reason=f"Not assessed: {reason}"))
         else:
             reason = "The model declined this batch." if result.refused else "The model didn't assess it, twice."
             findings.append(_finding(rule, report, "not_run", reason=f"Not assessed: {reason}"))
-    return findings, usage, model
+    return Judged(findings, usage, model, cost, fallback, mixed=len(set(answered_by.values())) > 1)
 
 
 # Bump when the shape or wording of findings changes, so cached results from older code aren't replayed.

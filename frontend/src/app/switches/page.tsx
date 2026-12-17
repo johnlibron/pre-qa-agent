@@ -25,9 +25,8 @@ export default function SwitchesPage() {
       <header>
         <h1 className="text-xl font-semibold">Switches</h1>
         <p className="mt-1 text-sm text-slate-600">
-          Turn parts of the app on or off without a deploy: for every report, or only for some report types, so a change
-          can start with one kind of report. Every change records who made it. A switch nobody has changed follows the
-          app&apos;s settings.
+          Turn parts of the app on or off, for every report or only for some report types. Pick a setting, then press
+          Save; each change is recorded with your name.
         </p>
         <label className="mt-3 flex max-w-xs flex-col gap-1 text-xs font-medium">
           Your name
@@ -133,6 +132,12 @@ function SwitchRow({ item, by, reportTypes }: { item: Switch; by: string; report
         <Button variant="secondary" disabled={!changed || !valid || busy} onClick={save}>
           Save
         </Button>
+        {changed && by.trim().length < 2 && (
+          <span className="text-xs font-medium text-amber-800">Type your name at the top to save.</span>
+        )}
+        {changed && scope === "some" && types.length === 0 && (
+          <span className="text-xs font-medium text-amber-800">Tick at least one report type.</span>
+        )}
         <span className="text-xs text-slate-500" aria-live="polite">
           {changed ? `Will be: ${state}` : `Now: ${state}`}
           {item.changed_by

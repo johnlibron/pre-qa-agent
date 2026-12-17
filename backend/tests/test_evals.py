@@ -123,3 +123,33 @@ def test_a_retry_the_judge_cannot_answer_stops_the_run_too():
 def test_a_drop_of_exactly_ten_points_passes_despite_the_rounded_baseline():
     assert evals.RuleScore("X-1", passes=26, total=30, baseline=round(29 / 30, 3)).failing(offline=False) == ""
     assert evals.RuleScore("X-1", passes=18, total=25, baseline=round(23 / 28, 3)).failing(offline=False)
+
+
+def test_pace_spaces_the_model_calls_for_rate_limited_free_tiers():
+    from app.judge import OfflineJudge as Model
+
+    class Counted(Model):
+        name = "gemini:paced"  # not "offline", so every run of every case is asked
+
+        def __init__(self):
+            super().__init__()
+            self.calls = 0
+
+        def judge(self, report, rules):
+            self.calls += 1
+            return super().judge(report, rules)
+
+    judge, waits = Counted(), []
+    rules = [r for r in RULES if r.id in {"EXP-011", "EXP-012"}]
+    evals.evaluate(rules, evals.load_cases(), judge, runs=1, baseline={}, pace=4.0, sleep=waits.append)
+    assert judge.calls >= 4 and waits == [4.0] * (judge.calls - 1)  # none before the first call
+
+
+def test_the_pace_option_reaches_the_model_calls(monkeypatch):
+    waits = []
+    monkeypatch.setattr(evals.time, "sleep", waits.append)
+    monkeypatch.setattr(
+        "app.service.make_judge", lambda settings: type("Paced", (OfflineJudge,), {"name": "gemini:x"})()
+    )
+    evals.main(["--rules", "EXP-011", "--runs", "1", "--pace", "0.5", "--quiet"])
+    assert waits and set(waits) == {0.5}

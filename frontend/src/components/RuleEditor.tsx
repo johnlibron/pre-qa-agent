@@ -82,6 +82,7 @@ export function RuleEditor({ title, initial, editingId, reportTypes, packs, repo
     setCompiling(true);
     try {
       const tags = list(form.tags);
+      const clients = list(form.clients);
       const body = form.body.trim();
       const sent = { types: form.appliesTo.join(), when: form.when };
       const result = await api.compileRule({
@@ -89,6 +90,7 @@ export function RuleEditor({ title, initial, editingId, reportTypes, packs, repo
         body,
         applies_to: form.appliesTo,
         tags: tags.length ? tags : null,
+        clients: clients.length ? clients : null,
         requires: list(form.requires),
       });
       if (latest.current.appliesTo.join() !== sent.types || latest.current.when !== sent.when) {
@@ -223,6 +225,10 @@ export function RuleEditor({ title, initial, editingId, reportTypes, packs, repo
               <input className={input} value={form.tags} placeholder="strata, public-sector" onChange={(e) => set({ tags: e.target.value })} />
             </label>
             <label className="space-y-1">
+              <span className="block font-medium">Only for clients (optional, comma-separated)</span>
+              <input className={`${input} font-mono`} value={form.clients} placeholder="harbour-mutual" onChange={(e) => set({ clients: e.target.value })} />
+            </label>
+            <label className="space-y-1">
               <span className="block font-medium">Needs attachments (optional, comma-separated)</span>
               <input className={input} value={form.requires} placeholder="receipts" onChange={(e) => set({ requires: e.target.value })} />
             </label>
@@ -346,7 +352,7 @@ export function RuleEditor({ title, initial, editingId, reportTypes, packs, repo
               </Button>
               {!matching.length && <span className="text-xs text-slate-500">Choose a report type that has reports.</span>}
             </div>
-            {trial && !trial.applies && <p className="text-slate-600">This rule doesn&apos;t apply to {trial.report_id} (its type or tags don&apos;t match).</p>}
+            {trial && !trial.applies && <p className="text-slate-600">This rule doesn&apos;t apply to {trial.report_id} (its type, tags or client don&apos;t match).</p>}
             {trial?.finding && (
               <div data-testid="rule-trial">
                 <ul>

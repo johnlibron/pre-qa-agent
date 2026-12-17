@@ -5,10 +5,10 @@ import { BUCKET_LABEL, classifierLabel, DECIDED_BY, isOffline } from "@/lib/form
 import { Badge, BUCKET_TONE } from "./Badge";
 import { OverrideControl, type OverrideProps } from "./OverrideControl";
 
-const MARKS: { mark: Mark; label: string }[] = [
-  { mark: "useful", label: "Useful" },
-  { mark: "fixed", label: "Fixed it" },
-  { mark: "wrong", label: "Wrong" },
+const MARKS: { mark: Mark; label: string; hint: string }[] = [
+  { mark: "useful", label: "Useful", hint: "Right, and worth flagging" },
+  { mark: "fixed", label: "Fixed it", hint: "Right, and I've fixed the report" },
+  { mark: "wrong", label: "Wrong", hint: "Not a real problem: a false alarm" },
 ];
 
 type Props = {
@@ -18,9 +18,11 @@ type Props = {
   onMark?: (finding: Finding, mark: Mark) => void;
   /** Set when this finding blocks the release of a saved run. */
   override?: OverrideProps;
+  /** Open a fix for this finding: its page's text, or the report's data. */
+  onFix?: (finding: Finding) => void;
 };
 
-export function FindingCard({ finding, onSelect, mark, onMark, override }: Props) {
+export function FindingCard({ finding, onSelect, mark, onMark, override, onFix }: Props) {
   const overridden = Boolean(override?.current);
   const tone = overridden
     ? "border-l-slate-300 bg-slate-50"
@@ -51,6 +53,9 @@ export function FindingCard({ finding, onSelect, mark, onMark, override }: Props
             <Badge tone="slate">LLM rule · offline</Badge>
           ) : (
             <Badge tone={BUCKET_TONE[finding.bucket]}>{BUCKET_LABEL[finding.bucket]}</Badge>
+          )}
+          {finding.status === "not_run" && (
+            <Badge tone={finding.severity === "critical" ? "red" : "amber"}>{finding.severity}</Badge>
           )}
           {overridden && <Badge tone="amber">Overridden</Badge>}
         </div>
@@ -92,11 +97,13 @@ export function FindingCard({ finding, onSelect, mark, onMark, override }: Props
         </details>
       )}
       {onMark && finding.status !== "passed" && (
-        <div className="mt-2 flex gap-1" role="group" aria-label={`Mark ${finding.rule_id}`}>
+        <div className="mt-2 flex flex-wrap items-center gap-1" role="group" aria-label={`Mark ${finding.rule_id}`}>
+          <span className="mr-1 text-xs text-slate-500">Was this right?</span>
           {MARKS.map((m) => (
             <button
               key={m.mark}
               type="button"
+              title={`${m.hint}. Your marks help tune the rules; they don't change the release.`}
               aria-pressed={mark === m.mark}
               onClick={() => onMark(finding, m.mark)}
               className="rounded border border-slate-200 px-2 py-0.5 text-xs text-slate-600 hover:bg-slate-50 aria-pressed:border-teal-600 aria-pressed:bg-teal-50 aria-pressed:text-teal-800"
@@ -105,6 +112,20 @@ export function FindingCard({ finding, onSelect, mark, onMark, override }: Props
             </button>
           ))}
         </div>
+      )}
+      {finding.status === "not_run" && finding.severity === "warning" && (
+        <p className="mt-2 text-xs text-slate-500">
+          A warning: it doesn&apos;t hold the release, so it needs no override.
+        </p>
+      )}
+      {onFix && finding.status === "flagged" && !overridden && (
+        <button
+          type="button"
+          onClick={() => onFix(finding)}
+          className="mt-2 mr-2 rounded border border-teal-600 px-2 py-0.5 text-xs font-medium text-teal-800 hover:bg-teal-50"
+        >
+          Fix this
+        </button>
       )}
       {override && <OverrideControl ruleId={finding.rule_id} {...override} />}
     </li>

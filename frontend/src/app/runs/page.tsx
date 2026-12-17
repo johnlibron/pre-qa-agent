@@ -2,8 +2,21 @@
 
 import { useQuery } from "@tanstack/react-query";
 import { ErrorNote } from "@/components/Card";
-import { api } from "@/lib/api";
+import { api, type Feedback } from "@/lib/api";
 import { dateTime, seconds, usd } from "@/lib/format";
+
+/** Each finding's latest mark: a reviewer who changed their mind is counted once, as they left it. */
+function latestMarks(feedback: Feedback[]) {
+  const latest = new Map<string, Feedback>();
+  for (const f of [...feedback].sort((a, b) => a.created_at.localeCompare(b.created_at))) latest.set(f.rule_id, f);
+  return [...latest.values()].sort((a, b) => a.rule_id.localeCompare(b.rule_id));
+}
+
+const MARK_TONE: Record<Feedback["mark"], string> = {
+  useful: "bg-teal-50 text-teal-800",
+  fixed: "bg-sky-50 text-sky-800",
+  wrong: "bg-red-50 text-red-800",
+};
 
 export default function RunsPage() {
   const runs = useQuery({ queryKey: ["runs"], queryFn: () => api.runs() });
@@ -16,9 +29,9 @@ export default function RunsPage() {
         <div>
           <h1 className="text-xl font-semibold">Runs</h1>
           <p className="mt-1 text-sm text-slate-600">
-            Every Analyse is saved with what the reviewer saw. Marks on findings ({marks.length} so far, {wrong}{" "}
-            “wrong”) are the data for tuning rules and prompts. An identical result to the report&apos;s previous run
-            isn&apos;t saved twice.
+            Every time someone presses Analyse, the result is saved here, newest first. The marks reviewers leave on
+            findings (Useful, Fixed it, Wrong: {marks.length} so far, {wrong} “wrong”) show which rules need tuning.
+            Export CSV downloads every finding with its mark.
           </p>
         </div>
         <a
@@ -39,7 +52,7 @@ export default function RunsPage() {
               <tr>
                 <th className="px-3 py-2 font-medium">When</th>
                 <th className="px-3 py-2 font-medium">Report</th>
-                <th className="px-3 py-2 font-medium">Judge</th>
+                <th className="px-3 py-2 font-medium">Model</th>
                 <th className="px-3 py-2 text-right font-medium">Critical</th>
                 <th className="px-3 py-2 text-right font-medium">Warnings</th>
                 <th className="px-3 py-2 text-right font-medium">Passed</th>
@@ -62,13 +75,23 @@ export default function RunsPage() {
                   <td className="px-3 py-2 text-right text-amber-700 tabular-nums">{run.flagged_warning}</td>
                   <td className="px-3 py-2 text-right tabular-nums">{run.passed}</td>
                   <td className="px-3 py-2 text-right tabular-nums">{run.not_run}</td>
-                  <td className="px-3 py-2 text-right tabular-nums">{seconds(run.duration_ms)}</td>
+                  <td className="px-3 py-2 text-right whitespace-nowrap tabular-nums">{seconds(run.duration_ms)}</td>
                   <td className="px-3 py-2 text-right tabular-nums">{usd(run.cost_usd)}</td>
                   <td className="px-3 py-2 text-xs text-slate-600">
-                    {run.feedback.map((f) => `${f.rule_id} ${f.mark}`).join(", ") || "—"}
+                    {run.feedback.length === 0 ? (
+                      "—"
+                    ) : (
+                      <ul className="flex flex-col gap-0.5">
+                        {latestMarks(run.feedback).map((f) => (
+                          <li key={f.rule_id} className={`w-fit rounded px-1.5 ${MARK_TONE[f.mark]}`}>
+                            <span className="font-mono">{f.rule_id}</span> {f.mark}
+                          </li>
+                        ))}
+                      </ul>
+                    )}
                   </td>
                   <td className="px-3 py-2 text-xs text-slate-600">
-                    {run.released ? `Released by ${run.released.by}` : "—"}
+                    {run.released ? `Released by ${run.released.by}` : "Not released"}
                     {run.overrides.length > 0 &&
                       ` · ${run.overrides.length} override${run.overrides.length === 1 ? "" : "s"}`}
                   </td>

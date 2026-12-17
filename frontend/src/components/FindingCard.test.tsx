@@ -44,8 +44,12 @@ test("classifier answers are shown with their probability and the engine that ga
       })}
     />,
   );
-  expect(screen.getByText(/Classifier \(NLI model nli-deberta-v3-base\): “Alcohol\?” → yes \(98%\)/)).toBeInTheDocument();
-  expect(screen.getByText(/Classifier \(phrase matcher\): “Alcohol\?” → yes \(70%\)/)).toHaveTextContent("matched wine");
+  expect(
+    screen.getByText(/Classifier \(NLI model nli-deberta-v3-base\): “Alcohol\?” → yes \(98%\)/),
+  ).toBeInTheDocument();
+  expect(screen.getByText(/Classifier \(phrase matcher\): “Alcohol\?” → yes \(70%\)/)).toHaveTextContent(
+    "matched wine",
+  );
 });
 
 test("a check cleared by a written explanation quotes the passage that cleared it", () => {
@@ -77,4 +81,10 @@ test("an LLM rule settled by the offline stand-in never claims a model judged it
   expect(screen.getByText("LLM rule · offline")).toBeInTheDocument();
   expect(screen.queryByText("LLM judgement")).not.toBeInTheDocument();
   expect(screen.getByText(/Decided by: Offline stand-in \(no model call\)/)).toBeInTheDocument();
+});
+
+test("the feedback marks ask whether the finding was right and say what each means", () => {
+  render(<FindingCard finding={finding({ status: "flagged" })} onMark={jest.fn()} />);
+  expect(screen.getByRole("group", { name: /Mark/ })).toHaveTextContent("Was this right?");
+  expect(screen.getByRole("button", { name: "Wrong" })).toHaveAttribute("title", expect.stringMatching(/false alarm/));
 });

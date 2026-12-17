@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import type { Api, FileInfo, ReportDetail } from "@/lib/api";
+import type { Api, FileInfo, ReportDetail, Rule } from "@/lib/api";
 import { ReportFiles } from "./ReportFiles";
 
 const file = (overrides: Partial<FileInfo>): FileInfo => ({
@@ -23,7 +23,7 @@ const file = (overrides: Partial<FileInfo>): FileInfo => ({
   ...overrides,
 });
 
-const detail = (files: FileInfo[]): ReportDetail => ({
+const detail = (files: FileInfo[], inputs: string[] = []): ReportDetail => ({
   report: {
     id: "VAL-1",
     title: "A valuation",
@@ -38,18 +38,18 @@ const detail = (files: FileInfo[]): ReportDetail => ({
   },
   source: "sample",
   pages: [],
-  inputs: [],
+  inputs,
   files,
 });
 
-function setup(files: FileInfo[], client: Partial<Api> = {}) {
+function setup(files: FileInfo[], client: Partial<Api> = {}, inputs: string[] = []) {
   const api = {
     fileUrl: (r: string, f: string) => `http://api/${r}/${f}`,
     ...client,
   } as Api;
   render(
     <QueryClientProvider client={new QueryClient()}>
-      <ReportFiles detail={detail(files)} client={api} />
+      <ReportFiles detail={detail(files, inputs)} client={api} />
     </QueryClientProvider>,
   );
   return api;
@@ -119,4 +119,46 @@ test("uploading sends the file with its kind and attachment name", async () => {
       caption: "",
     }),
   );
+});
+
+const rule = (id: string, requires: string[], extra: Partial<Rule> = {}) =>
+  ({ id, requires, applies_to: ["property_valuation"], clients: null, disabled: false, ...extra }) as Rule;
+
+test("the documents the checks need are listed as added or missing, and Add it picks one for the upload", async () => {
+  const rules = jest
+    .fn()
+    .mockResolvedValue([
+      rule("VAL-008", ["title_search"]),
+      rule("VAL-014", ["title_search"]),
+      rule("VAL-011", ["strata_report"]),
+      rule("VAL-015", ["photos"]),
+      rule("INC-012", ["witness_statements"], { applies_to: ["incident_report"] }),
+      rule("VAL-099", ["valuer_licence"], { disabled: true }),
+    ]);
+  setup([file({})], { rules }, ["title_search"]);
+  const needed = await screen.findByTestId("needed-inputs");
+  expect(needed).toHaveTextContent("Title search");
+  expect(needed).toHaveTextContent("needed by VAL-008, VAL-014");
+  expect(needed).toHaveTextContent("Strata report");
+  expect(needed).not.toHaveTextContent("Witness statements"); // another report type's rule
+  expect(needed).not.toHaveTextContent("Valuer licence"); // a switched-off rule
+  expect(screen.getAllByText("added")).toHaveLength(1);
+  expect(screen.getAllByText("missing")).toHaveLength(2);
+  expect(screen.getByLabelText("What is it?")).toHaveValue("strata_report"); // the first missing one
+  fireEvent.click(screen.getByRole("button", { name: "Add photos" }));
+  expect(screen.getByLabelText("What is it?")).toHaveValue("__photo");
+  expect(screen.getByLabelText("Caption")).toBeInTheDocument();
+});
+
+test("Upload and read says what it is waiting for", () => {
+  setup([]);
+  expect(screen.getByRole("button", { name: "Upload and read" })).toBeDisabled();
+  expect(screen.getByText("Choose a file first.")).toBeInTheDocument();
+  fireEvent.change(screen.getByLabelText("Choose a file"), {
+    target: { files: [new File(["x"], "permit.pdf", { type: "application/pdf" })] },
+  });
+  expect(screen.getByTestId("chosen-file")).toHaveTextContent("permit.pdf");
+  expect(screen.getByText("Name the document first.")).toBeInTheDocument();
+  fireEvent.change(screen.getByLabelText("Attachment name"), { target: { value: "building_permit" } });
+  expect(screen.getByRole("button", { name: "Upload and read" })).toBeEnabled();
 });

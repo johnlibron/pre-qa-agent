@@ -196,6 +196,7 @@ export function PreQaPanel({ reportId, onSelect }: Props) {
         <div className="space-y-4">
           <Group
             title="Critical"
+            hint="Each one holds the release until it's fixed or overridden."
             count={groups.critical.length}
             label={countLabel(groups.critical, gate?.blockers ?? [])}
             tone="text-red-700"
@@ -210,7 +211,12 @@ export function PreQaPanel({ reportId, onSelect }: Props) {
               />
             ))}
           </Group>
-          <Group title="Warnings" count={groups.warning.length} tone="text-amber-700">
+          <Group
+            title="Warnings"
+            hint="Worth a look; they don't hold the release."
+            count={groups.warning.length}
+            tone="text-amber-700"
+          >
             {groups.warning.map((f) => (
               <FindingCard key={f.rule_id} finding={f} mark={marks[f.rule_id]} {...cardProps} />
             ))}
@@ -228,6 +234,7 @@ export function PreQaPanel({ reportId, onSelect }: Props) {
           {groups.notRun.length > 0 && (
             <Group
               title="Checks that could not run"
+              hint="These rules need something the report doesn't have yet, or the model didn't answer. Each card says why: add what's missing under Attachments and photos, then press Analyse again."
               count={groups.notRun.length}
               label={countLabel(groups.notRun, gate?.blockers ?? [])}
               tone="text-slate-600"
@@ -259,8 +266,8 @@ function Status({ state }: { state: AnalysisState }) {
   if (state.phase === "idle") {
     return (
       <p className="mt-2 text-sm text-slate-600">
-        Code and the text classifier answer first, in a moment. The LLM judges only the rules that need a reading of the
-        report.
+        Press <strong>Analyse</strong> to check this report against its rules. Simple checks answer in about a second;
+        the ones that need the report read are sent to the model and arrive in batches.
       </p>
     );
   }
@@ -295,12 +302,14 @@ function Status({ state }: { state: AnalysisState }) {
 
 function Group({
   title,
+  hint,
   count,
   label,
   tone,
   children,
 }: {
   title: string;
+  hint?: string;
   count: number;
   label?: string;
   tone: string;
@@ -311,6 +320,7 @@ function Group({
       <h3 className={`mb-2 text-sm font-semibold ${tone}`}>
         {title} <span className="font-normal text-slate-500">({label ?? count})</span>
       </h3>
+      {hint && count > 0 && <p className="-mt-1 mb-2 text-xs text-slate-500">{hint}</p>}
       {count === 0 ? <p className="text-sm text-slate-400">None so far.</p> : <ul className="space-y-2">{children}</ul>}
     </section>
   );

@@ -1,13 +1,25 @@
 "use client";
 
-import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { type FormEvent, useState } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { type DragEvent, type FormEvent, useEffect, useRef, useState } from "react";
 import { Badge } from "@/components/Badge";
 import { Button } from "@/components/Button";
-import { type Api, ApiError, type FileInfo, type ReportDetail, api as defaultApi } from "@/lib/api";
+import { type Api, ApiError, type FileInfo, type ReportDetail, type Rule, api as defaultApi } from "@/lib/api";
 import { fileSize, humanize, READ_BY } from "@/lib/format";
 
 type Props = { detail: ReportDetail; client?: Api };
+
+/** What a report's checks look for: each attachment a rule needs, with the rules that need it. */
+export function neededInputs(rules: Rule[], detail: ReportDetail): { name: string; rules: string[] }[] {
+  const { type, client } = detail.report;
+  const needs = new Map<string, string[]>();
+  for (const rule of rules) {
+    if (rule.disabled || (rule.applies_to.length > 0 && !rule.applies_to.includes(type))) continue;
+    if (rule.clients && !(client && rule.clients.includes(client))) continue;
+    for (const name of rule.requires) needs.set(name, [...(needs.get(name) ?? []), rule.id]);
+  }
+  return [...needs].map(([name, ids]) => ({ name, rules: ids })).sort((a, b) => a.name.localeCompare(b.name));
+}
 
 export function ReportFiles({ detail, client = defaultApi }: Props) {
   const reportId = detail.report.id;
@@ -15,16 +27,51 @@ export function ReportFiles({ detail, client = defaultApi }: Props) {
     typeof detail.report.fields.inspection_date === "string" ? detail.report.fields.inspection_date : null;
   const photos = detail.files.filter((f) => f.kind === "photo");
   const documents = detail.files.filter((f) => f.kind === "document");
+  const rules = useQuery({ queryKey: ["rules"], queryFn: () => client.rules(), enabled: Boolean(client.rules) });
+  const needed = neededInputs(rules.data ?? [], detail);
+  const [preset, setPreset] = useState<{ name: string; key: number } | null>(null);
   return (
     <section
       aria-label="Attachments and photos"
       className="rounded-md border border-slate-200 bg-white px-5 py-4 shadow-sm"
     >
       <h3 className="font-semibold text-slate-900">Attachments and photos</h3>
-      <p className="mt-1 text-xs text-slate-500">
-        Scans and photos are read with Tesseract OCR; a PDF&apos;s text layer is used where it has one. The text read
-        from a document becomes that attachment&apos;s text for the checks and the model.
+      <p className="mt-1 text-sm text-slate-600">
+        Some checks read a document (such as a title search) or the site photos. Add them here, then press{" "}
+        <strong>Analyse</strong> again to run those checks.
       </p>
+
+      {needed.length > 0 && (
+        <div className="mt-3" data-testid="needed-inputs">
+          <p className="text-xs font-medium tracking-wide text-slate-500 uppercase">What the checks look for</p>
+          <ul className="mt-1 divide-y divide-slate-100 rounded border border-slate-200">
+            {needed.map((need) => {
+              const have = detail.inputs.includes(need.name);
+              return (
+                <li key={need.name} className="flex flex-wrap items-center gap-2 px-3 py-2 text-sm">
+                  <span className={have ? "text-emerald-700" : "text-amber-700"} aria-hidden>
+                    {have ? "✓" : "!"}
+                  </span>
+                  <span className="font-medium text-slate-800">{humanize(need.name)}</span>
+                  <Badge tone={have ? "teal" : "amber"}>{have ? "added" : "missing"}</Badge>
+                  <span className="text-xs text-slate-500">
+                    needed by <span className="font-mono">{need.rules.join(", ")}</span>
+                  </span>
+                  {!have && (
+                    <button
+                      type="button"
+                      onClick={() => setPreset({ name: need.name, key: Date.now() })}
+                      className="ml-auto text-xs font-medium text-teal-700 underline hover:text-teal-900"
+                    >
+                      Add {need.name === "photos" ? "photos" : "it"}
+                    </button>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      )}
 
       {documents.length > 0 && (
         <ul className="mt-4 space-y-3">
@@ -42,8 +89,15 @@ export function ReportFiles({ detail, client = defaultApi }: Props) {
         </ul>
       )}
 
-      {detail.files.length === 0 && <p className="mt-3 text-sm text-slate-500">No files yet.</p>}
-      <UploadForm reportId={reportId} client={client} />
+      {detail.files.length === 0 && <p className="mt-3 text-sm text-slate-500">No files added to this report yet.</p>}
+      <UploadForm
+        key={`${preset?.key ?? 0}:${needed.map((n) => n.name).join()}`} // a fresh default once the rules load
+        reportId={reportId}
+        client={client}
+        names={needed.map((n) => n.name).filter((n) => n !== "photos")}
+        initial={preset?.name ?? needed.find((n) => n.name !== "photos" && !detail.inputs.includes(n.name))?.name}
+        focus={Boolean(preset)}
+      />
     </section>
   );
 }
@@ -150,14 +204,28 @@ function DeleteButton({ file, reportId, client }: { file: FileInfo; reportId: st
 
 const DOCUMENT_ACCEPT = ".pdf,.png,.jpg,.jpeg,.tif,.tiff,.webp,.txt";
 const PHOTO_ACCEPT = ".png,.jpg,.jpeg,.tif,.tiff,.webp";
+const OTHER = "__other";
+const PHOTO = "__photo";
 
-function UploadForm({ reportId, client }: { reportId: string; client: Api }) {
+type UploadProps = { reportId: string; client: Api; names: string[]; initial?: string; focus: boolean };
+
+/** Two steps: say what the file is (a document a check needs, a site photo, or another document), then pick it. */
+function UploadForm({ reportId, client, names, initial, focus }: UploadProps) {
   const queryClient = useQueryClient();
-  const [kind, setKind] = useState<"document" | "photo">("document");
+  const [what, setWhat] = useState(initial === "photos" ? PHOTO : (initial ?? (names[0] || OTHER)));
   const [file, setFile] = useState<File | null>(null);
-  const [attachment, setAttachment] = useState("");
+  const [other, setOther] = useState("");
   const [caption, setCaption] = useState("");
   const [inputKey, setInputKey] = useState(0);
+  const [dragging, setDragging] = useState(false);
+  const picker = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (!focus) return;
+    picker.current?.closest("form")?.scrollIntoView?.({ behavior: "smooth", block: "center" });
+    picker.current?.focus({ preventScroll: true });
+  }, [focus]);
+  const kind = what === PHOTO ? "photo" : "document";
+  const attachment = what === OTHER ? other : what === PHOTO ? "" : what;
   const upload = useMutation({
     mutationFn: () => client.uploadFile(reportId, { file: file!, kind, attachment, caption }),
     onSuccess: async () => {
@@ -169,50 +237,111 @@ function UploadForm({ reportId, client }: { reportId: string; client: Api }) {
         .then(() => queryClient.invalidateQueries({ queryKey: ["gate"] }));
     },
   });
+  const missing = !file
+    ? "Choose a file first."
+    : kind === "document" && !attachment
+      ? "Name the document first."
+      : null;
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    if (file) upload.mutate();
+    if (!missing) upload.mutate();
+  };
+  const drop = (event: DragEvent) => {
+    event.preventDefault();
+    setDragging(false);
+    const dropped = event.dataTransfer.files?.[0];
+    if (dropped) setFile(dropped);
   };
   return (
-    <form onSubmit={submit} className="mt-4 space-y-2 border-t border-slate-100 pt-3 text-sm" aria-label="Add a file">
+    <form onSubmit={submit} className="mt-4 space-y-3 border-t border-slate-100 pt-3 text-sm" aria-label="Add a file">
       <p className="font-medium text-slate-800">Add a file</p>
-      <div className="flex flex-wrap items-center gap-4 text-xs">
-        {(["document", "photo"] as const).map((value) => (
-          <label key={value} className="flex items-center gap-1">
-            <input type="radio" name="kind" checked={kind === value} onChange={() => setKind(value)} />
-            {value === "document" ? "Document (PDF, scan or text)" : "Site photo"}
-          </label>
-        ))}
-      </div>
-      <input
-        key={inputKey}
-        type="file"
-        aria-label="Choose a file"
-        accept={kind === "photo" ? PHOTO_ACCEPT : DOCUMENT_ACCEPT}
-        onChange={(e) => setFile(e.target.files?.[0] ?? null)}
-        className="block text-xs"
-      />
-      <div className="flex flex-wrap gap-2">
-        {kind === "document" ? (
+      <label className="flex flex-col gap-1 text-xs font-medium text-slate-700">
+        1. What is it?
+        <select
+          aria-label="What is it?"
+          value={what}
+          onChange={(e) => setWhat(e.target.value)}
+          className="w-72 rounded border border-slate-300 bg-white px-2 py-1.5 text-sm font-normal text-slate-900"
+        >
+          {names.map((name) => (
+            <option key={name} value={name}>
+              {humanize(name)}
+            </option>
+          ))}
+          <option value={PHOTO}>Site photo</option>
+          <option value={OTHER}>Another document…</option>
+        </select>
+      </label>
+      {what === OTHER && (
+        <label className="flex flex-col gap-1 text-xs text-slate-600">
+          Its name, as a rule asks for it
           <input
             aria-label="Attachment name"
-            placeholder="attachment name, e.g. title_search"
-            value={attachment}
-            onChange={(e) => setAttachment(e.target.value.toLowerCase().replace(/[^a-z0-9_]/g, "_"))}
-            className="w-64 rounded border border-slate-300 px-2 py-1 font-mono text-xs"
+            placeholder="e.g. building_permit"
+            value={other}
+            onChange={(e) => setOther(e.target.value.toLowerCase().replace(/[^a-z0-9_]/g, "_"))}
+            className="w-72 rounded border border-slate-300 px-2 py-1 font-mono text-xs text-slate-900"
           />
-        ) : (
+        </label>
+      )}
+      {what === PHOTO && (
+        <label className="flex flex-col gap-1 text-xs text-slate-600">
+          Caption (optional)
           <input
             aria-label="Caption"
-            placeholder="caption, e.g. Kitchen"
+            placeholder="e.g. Kitchen"
             value={caption}
             onChange={(e) => setCaption(e.target.value)}
-            className="w-64 rounded border border-slate-300 px-2 py-1 text-xs"
+            className="w-72 rounded border border-slate-300 px-2 py-1 text-xs text-slate-900"
           />
-        )}
-        <Button type="submit" variant="secondary" loading={upload.isPending} disabled={!file}>
+        </label>
+      )}
+      <div>
+        <p className="mb-1 text-xs font-medium text-slate-700">2. Choose the file</p>
+        <label
+          onDragOver={(e) => {
+            e.preventDefault();
+            setDragging(true);
+          }}
+          onDragLeave={() => setDragging(false)}
+          onDrop={drop}
+          className={`flex cursor-pointer flex-col items-center gap-1 rounded-md border-2 border-dashed px-4 py-5 text-center has-[input:focus-visible]:ring-2 has-[input:focus-visible]:ring-teal-500 ${
+            dragging ? "border-teal-500 bg-teal-50" : "border-slate-300 hover:border-teal-400 hover:bg-slate-50"
+          }`}
+        >
+          <input
+            key={inputKey}
+            ref={picker}
+            type="file"
+            aria-label="Choose a file"
+            accept={kind === "photo" ? PHOTO_ACCEPT : DOCUMENT_ACCEPT}
+            onChange={(e) => setFile(e.target.files?.[0] ?? null)}
+            className="sr-only"
+          />
+          {file ? (
+            <>
+              <span className="font-medium text-slate-800" data-testid="chosen-file">
+                {file.name}
+              </span>
+              <span className="text-xs text-slate-500">{fileSize(file.size)} · click to choose a different file</span>
+            </>
+          ) : (
+            <>
+              <span className="font-medium text-teal-700">Click to choose a file, or drop it here</span>
+              <span className="text-xs text-slate-500">
+                {kind === "photo"
+                  ? "A photo: JPG, PNG, TIFF or WebP. Its date stamp is read."
+                  : "PDF, a scan or photo of the page (JPG, PNG, TIFF, WebP) or a text file. Scans are read by OCR."}
+              </span>
+            </>
+          )}
+        </label>
+      </div>
+      <div className="flex flex-wrap items-center gap-3">
+        <Button type="submit" variant="secondary" loading={upload.isPending} disabled={Boolean(missing)}>
           Upload and read
         </Button>
+        {missing && <span className="text-xs text-slate-500">{missing}</span>}
       </div>
       {upload.error && (
         <p role="alert" className="text-xs text-red-700">

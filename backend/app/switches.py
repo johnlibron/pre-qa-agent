@@ -26,14 +26,14 @@ class Definition:
 
 def definitions(settings: Settings) -> dict[str, Definition]:
     rows = [
-        Definition("pre_qa", "Pre-QA panel", "Show the Pre-QA panel and allow analysis. Off: Analyse is disabled "
-                   "and the panel's analysis endpoints answer 403 (Try it on the Rules page still works).", True),
+        Definition("pre_qa", "Pre-QA panel", "Show the Pre-QA panel and let people press Analyse. When off, Analyse "
+                   "is disabled; trying a rule on the Rules page still works.", True),
         Definition("release_override", "Override critical findings", "Let a reviewer release a report despite a "
                    "critical finding, with a reason.", True),
         Definition("validation_override", "Override validation", "Let a reviewer analyse a report that breaks its "
                    "schema, with a reason.", settings.validation_override),
-        Definition("model_choice", "Choose the model", "Let an analysis choose a model other than the default "
-                   "(PREQA_MODELS).", True),
+        Definition("model_choice", "Choose the model", "Show a model picker next to Analyse, so a reviewer can "
+                   "choose another of the allowed models instead of the default.", True),
     ]  # fmt: skip
     return {d.name: d for d in rows}
 

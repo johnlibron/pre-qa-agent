@@ -5,10 +5,10 @@ import { BUCKET_LABEL, classifierLabel, DECIDED_BY, isOffline } from "@/lib/form
 import { Badge, BUCKET_TONE } from "./Badge";
 import { OverrideControl, type OverrideProps } from "./OverrideControl";
 
-const MARKS: { mark: Mark; label: string }[] = [
-  { mark: "useful", label: "Useful" },
-  { mark: "fixed", label: "Fixed it" },
-  { mark: "wrong", label: "Wrong" },
+const MARKS: { mark: Mark; label: string; hint: string }[] = [
+  { mark: "useful", label: "Useful", hint: "Right, and worth flagging" },
+  { mark: "fixed", label: "Fixed it", hint: "Right, and I've fixed the report" },
+  { mark: "wrong", label: "Wrong", hint: "Not a real problem: a false alarm" },
 ];
 
 type Props = {
@@ -92,11 +92,13 @@ export function FindingCard({ finding, onSelect, mark, onMark, override }: Props
         </details>
       )}
       {onMark && finding.status !== "passed" && (
-        <div className="mt-2 flex gap-1" role="group" aria-label={`Mark ${finding.rule_id}`}>
+        <div className="mt-2 flex flex-wrap items-center gap-1" role="group" aria-label={`Mark ${finding.rule_id}`}>
+          <span className="mr-1 text-xs text-slate-500">Was this right?</span>
           {MARKS.map((m) => (
             <button
               key={m.mark}
               type="button"
+              title={`${m.hint}. Your marks help tune the rules; they don't change the release.`}
               aria-pressed={mark === m.mark}
               onClick={() => onMark(finding, m.mark)}
               className="rounded border border-slate-200 px-2 py-0.5 text-xs text-slate-600 hover:bg-slate-50 aria-pressed:border-teal-600 aria-pressed:bg-teal-50 aria-pressed:text-teal-800"

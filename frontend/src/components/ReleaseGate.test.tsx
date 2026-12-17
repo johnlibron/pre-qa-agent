@@ -230,3 +230,11 @@ test("a refused override all goes back to the button with the reason kept, so th
   await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
   expect(screen.queryByRole("alert")).not.toBeInTheDocument();
 });
+
+test("without a name the gate says why Release and Override all wait", () => {
+  const props = { onReviewer: jest.fn(), onRelease: jest.fn(), onOverrideAll: jest.fn() };
+  const { rerender } = render(<ReleaseGate gate={two} reviewer="" {...props} />);
+  expect(screen.getByTestId("name-hint")).toHaveTextContent("Type your name first");
+  rerender(<ReleaseGate gate={two} reviewer="Sam Reviewer" {...props} />);
+  expect(screen.queryByTestId("name-hint")).not.toBeInTheDocument();
+});

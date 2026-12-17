@@ -125,12 +125,13 @@ test("a report's scans and photos are listed with what was read, and an uploaded
 
   await openReport(page, "Valuation: Unit 7, 22 Harbour Street, Northport");
   const sound = page.getByRole("region", { name: "Attachments and photos" });
+  await expect(sound.getByTestId("needed-inputs")).toContainText("Strata report");
+  await sound.getByLabel("What is it?").selectOption("strata_report");
   await sound.getByLabel("Choose a file").setInputFiles({
     name: "strata.txt",
     mimeType: "text/plain",
     buffer: Buffer.from("Strata report. A special levy of $9,000 per lot was raised in 2026 for roof works."),
   });
-  await sound.getByLabel("Attachment name").fill("strata_report");
   await sound.getByRole("button", { name: "Upload and read" }).click();
   await expect(sound.getByRole("link", { name: "strata.txt" })).toBeVisible();
 

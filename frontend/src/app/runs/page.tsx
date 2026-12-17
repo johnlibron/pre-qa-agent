@@ -20,7 +20,7 @@ const MARK_TONE: Record<Feedback["mark"], string> = {
 
 export default function RunsPage() {
   const runs = useQuery({ queryKey: ["runs"], queryFn: () => api.runs() });
-  const marks = runs.data?.flatMap((r) => r.feedback) ?? [];
+  const marks = runs.data?.flatMap((r) => latestMarks(r.feedback)) ?? [];
   const wrong = marks.filter((m) => m.mark === "wrong").length;
 
   return (

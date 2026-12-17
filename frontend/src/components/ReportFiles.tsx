@@ -11,11 +11,13 @@ type Props = { detail: ReportDetail; client?: Api };
 
 /** What a report's checks look for: each attachment a rule needs, with the rules that need it. */
 export function neededInputs(rules: Rule[], detail: ReportDetail): { name: string; rules: string[] }[] {
-  const { type, client } = detail.report;
+  const { type, client, tags } = detail.report;
   const needs = new Map<string, string[]>();
   for (const rule of rules) {
-    if (rule.disabled || (rule.applies_to.length > 0 && !rule.applies_to.includes(type))) continue;
+    // the same test as the API's Rule.applies, so the list matches what Analyse runs
+    if (rule.disabled || !rule.applies_to.includes(type)) continue;
     if (rule.clients && !(client && rule.clients.includes(client))) continue;
+    if (rule.tags && !rule.tags.some((t) => tags.includes(t))) continue;
     for (const name of rule.requires) needs.set(name, [...(needs.get(name) ?? []), rule.id]);
   }
   return [...needs].map(([name, ids]) => ({ name, rules: ids })).sort((a, b) => a.name.localeCompare(b.name));
@@ -47,17 +49,25 @@ export function ReportFiles({ detail, client = defaultApi }: Props) {
           <ul className="mt-1 divide-y divide-slate-100 rounded border border-slate-200">
             {needed.map((need) => {
               const have = detail.inputs.includes(need.name);
+              // uploaded, but nothing read from it (a photo without a date stamp, a scan OCR couldn't read)
+              const unread =
+                !have &&
+                detail.files.some((f) =>
+                  need.name === "photos" ? f.kind === "photo" : f.kind === "document" && f.attachment === need.name,
+                );
               return (
                 <li key={need.name} className="flex flex-wrap items-center gap-2 px-3 py-2 text-sm">
                   <span className={have ? "text-emerald-700" : "text-amber-700"} aria-hidden>
                     {have ? "✓" : "!"}
                   </span>
                   <span className="font-medium text-slate-800">{humanize(need.name)}</span>
-                  <Badge tone={have ? "teal" : "amber"}>{have ? "added" : "missing"}</Badge>
+                  <Badge tone={have ? "teal" : "amber"}>
+                    {have ? "added" : unread ? "added, but couldn't be read" : "missing"}
+                  </Badge>
                   <span className="text-xs text-slate-500">
                     needed by <span className="font-mono">{need.rules.join(", ")}</span>
                   </span>
-                  {!have && (
+                  {!have && !unread && (
                     <button
                       type="button"
                       onClick={() => setPreset({ name: need.name, key: Date.now() })}
@@ -91,7 +101,7 @@ export function ReportFiles({ detail, client = defaultApi }: Props) {
 
       {detail.files.length === 0 && <p className="mt-3 text-sm text-slate-500">No files added to this report yet.</p>}
       <UploadForm
-        key={`${preset?.key ?? 0}:${needed.map((n) => n.name).join()}`} // a fresh default once the rules load
+        key={`${reportId}:${preset?.key ?? 0}:${rules.isSuccess}`} // a fresh form per report, and once the rules load
         reportId={reportId}
         client={client}
         names={needed.map((n) => n.name).filter((n) => n !== "photos")}
@@ -218,6 +228,7 @@ function UploadForm({ reportId, client, names, initial, focus }: UploadProps) {
   const [caption, setCaption] = useState("");
   const [inputKey, setInputKey] = useState(0);
   const [dragging, setDragging] = useState(false);
+  const [manyDropped, setManyDropped] = useState(false);
   const picker = useRef<HTMLInputElement>(null);
   useEffect(() => {
     if (!focus) return;
@@ -237,11 +248,14 @@ function UploadForm({ reportId, client, names, initial, focus }: UploadProps) {
         .then(() => queryClient.invalidateQueries({ queryKey: ["gate"] }));
     },
   });
+  const notImage = kind === "photo" && file !== null && !/\.(png|jpe?g|tiff?|webp)$/i.test(file.name);
   const missing = !file
     ? "Choose a file first."
-    : kind === "document" && !attachment
-      ? "Name the document first."
-      : null;
+    : notImage
+      ? "A site photo must be an image (JPG, PNG, TIFF or WebP)."
+      : kind === "document" && !attachment
+        ? "Name the document first."
+        : null;
   const submit = (event: FormEvent) => {
     event.preventDefault();
     if (!missing) upload.mutate();
@@ -249,8 +263,9 @@ function UploadForm({ reportId, client, names, initial, focus }: UploadProps) {
   const drop = (event: DragEvent) => {
     event.preventDefault();
     setDragging(false);
-    const dropped = event.dataTransfer.files?.[0];
-    if (dropped) setFile(dropped);
+    const dropped = event.dataTransfer.files;
+    if (dropped?.length) setFile(dropped[0]);
+    setManyDropped((dropped?.length ?? 0) > 1);
   };
   return (
     <form onSubmit={submit} className="mt-4 space-y-3 border-t border-slate-100 pt-3 text-sm" aria-label="Add a file">
@@ -342,6 +357,7 @@ function UploadForm({ reportId, client, names, initial, focus }: UploadProps) {
           Upload and read
         </Button>
         {missing && <span className="text-xs text-slate-500">{missing}</span>}
+        {manyDropped && <span className="text-xs text-amber-800">One file at a time: only the first was kept.</span>}
       </div>
       {upload.error && (
         <p role="alert" className="text-xs text-red-700">

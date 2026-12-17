@@ -57,7 +57,7 @@ export function headline(gate: Gate): string {
       if (!notRun) return `Blocked: ${findings} to fix or override.`;
       const checks = `${notRun} critical check${notRun === 1 ? "" : "s"}`;
       if (!found)
-        return `Blocked: ${checks} couldn't run. Add what ${notRun === 1 ? "it needs" : "they need"}, or override ${notRun === 1 ? "it" : "them"}.`;
+        return `Blocked: ${checks} couldn't run. See the card${notRun === 1 ? "" : "s"} for why, or override.`;
       return `Blocked: ${findings} and ${checks} that couldn't run, to fix or override.`;
     }
   }

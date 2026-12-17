@@ -41,6 +41,7 @@ const detail = (files: FileInfo[], inputs: string[] = []): ReportDetail => ({
   inputs,
   files,
   record: {},
+  whole_floats: [],
 });
 
 function setup(files: FileInfo[], client: Partial<Api> = {}, inputs: string[] = []) {

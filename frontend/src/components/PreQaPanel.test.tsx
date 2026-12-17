@@ -35,6 +35,7 @@ const detail = {
     attachments: {},
     photos: [],
   },
+  whole_floats: [],
 };
 const totalRule = {
   id: "EXP-001",

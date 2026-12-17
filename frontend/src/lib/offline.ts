@@ -6,7 +6,7 @@
  */
 import { z } from "zod";
 import { type Finding, type ReportDetail, type Rule, RuleSchema } from "./api";
-import { type Answer, askPhrases, clip, evaluate, has, own, pyStr, resolve, truthy } from "./expr";
+import { type Answer, askPhrases, clip, evaluate, has, markFloats, own, pyStr, resolve, truthy } from "./expr";
 
 /** What the browser needs of a rule to run it. */
 const OfflineRuleSchema = RuleSchema.pick({
@@ -85,6 +85,7 @@ function matchingItems(when: unknown, record: Record_): string {
 /** Every code and text rule that applies to the report, decided in the browser. */
 export function offlineChecks(rules: OfflineRule[], detail: ReportDetail): Finding[] {
   const record = detail.record as Record_;
+  if (detail.whole_floats) markFloats(record, detail.whole_floats);
   const pageOf = new Map(detail.pages.map((p) => [p.id, p.number]));
   const card = (rule: OfflineRule, status: Finding["status"], extra: Partial<Finding> = {}): Finding => ({
     rule_id: rule.id,

@@ -31,6 +31,38 @@ const END_SPACE = new RegExp(`[${PY_SPACE}]+$`);
 export const pyStrip = (s: string) => s.replace(EDGE_SPACE, "");
 const pyRstrip = (s: string) => s.replace(END_SPACE, "");
 
+// JSON writes 10.0 but JavaScript reads 10. The server sends the path to each such float in the report,
+// and markFloats records them by container, so sum and str() can tell a whole float from an int.
+const KNOWN = new WeakSet<object>();
+const FLOAT_KEYS = new WeakMap<object, Set<string>>();
+
+/** Record which whole numbers in `root` were floats on the server (`paths` from the report detail). */
+export function markFloats(root: unknown, paths: (string | number)[][]): void {
+  const walk = (v: unknown) => {
+    if (typeof v !== "object" || v === null || KNOWN.has(v)) return;
+    KNOWN.add(v);
+    Object.values(v).forEach(walk);
+  };
+  walk(root);
+  for (const path of paths) {
+    let container: unknown = root;
+    for (const part of path.slice(0, -1)) container = (container as Record<string, unknown>)[String(part)];
+    if (typeof container !== "object" || container === null) continue;
+    const keys = FLOAT_KEYS.get(container) ?? new Set<string>();
+    keys.add(String(path[path.length - 1]));
+    FLOAT_KEYS.set(container, keys);
+  }
+}
+
+type Kind = "int" | "float" | "unknown";
+/** Whether a number held at `container[key]` was an int or a float on the server. */
+function kindOf(v: number | boolean, container: object | null, key: string): Kind {
+  if (typeof v === "boolean") return "int";
+  if (!Number.isInteger(v)) return "float";
+  if (!container || !KNOWN.has(container)) return "unknown";
+  return FLOAT_KEYS.get(container)?.has(key) ? "float" : "int";
+}
+
 const refuse = (what: string) => new ExpressionError(`the browser can't check ${what} the way the server does`);
 
 /** Python's truth: None, 0, "", [] and {} are false. */
@@ -43,15 +75,14 @@ export function truthy(v: unknown): boolean {
   return true;
 }
 
-function pyFloat(n: number, wholeAsInt: boolean): string {
-  if (Number.isInteger(n)) {
-    // JSON turns 10.0 into 10, so Python's "10" and "10.0" can't be told apart here
-    if (wholeAsInt) return Math.abs(n) < 2 ** 53 ? String(n) : BigInt(n).toString();
-    throw refuse("a whole number as text");
-  }
+function pyFloat(n: number, kind: Kind, wholeAsInt: boolean): string {
+  if (!Number.isFinite(n)) return Number.isNaN(n) ? "nan" : n > 0 ? "inf" : "-inf";
+  const whole = Number.isInteger(n);
+  if (whole && (wholeAsInt || kind === "int")) return Math.abs(n) < 2 ** 53 ? String(n) : BigInt(n).toString();
+  if (whole && kind === "unknown") throw refuse("a whole number as text"); // JSON can't tell 10 from 10.0
   const [mantissa, exp] = n.toExponential().split("e");
   const e = Number(exp);
-  if (e >= -4 && e < 16) return String(n);
+  if (e >= -4 && e < 16) return whole ? `${n}.0` : String(n);
   return `${mantissa}e${e < 0 ? "-" : "+"}${String(Math.abs(e)).padStart(2, "0")}`;
 }
 
@@ -64,8 +95,16 @@ function pyQuote(s: string): string {
     else if (ch === "\n") out += "\\n";
     else if (ch === "\r") out += "\\r";
     else if (ch === "\t") out += "\\t";
-    else if (c < 0x20 || (c >= 0x7f && c < 0xa0)) out += `\\x${c.toString(16).padStart(2, "0")}`;
-    else out += ch;
+    else if (ch !== " " && /[\p{C}\p{Z}]/u.test(ch)) {
+      // repr() escapes what isn't printable
+      const hex = c.toString(16);
+      out +=
+        c < 0x100
+          ? `\\x${hex.padStart(2, "0")}`
+          : c < 0x10000
+            ? `\\u${hex.padStart(4, "0")}`
+            : `\\U${hex.padStart(8, "0")}`;
+    } else out += ch;
   }
   return q + out + q;
 }
@@ -74,16 +113,20 @@ function pyQuote(s: string): string {
  * Python's str() for the values a report holds. A whole number is refused, since JSON loses whether it
  * was 10 or 10.0, unless `wholeAsInt` (the server's evidence prints whole numbers without the ".0").
  */
-export function pyStr(v: unknown, wholeAsInt = false): string {
-  const repr = (x: unknown): string => (typeof x === "string" ? pyQuote(x) : pyStr(x, wholeAsInt));
+export function pyStr(v: unknown, wholeAsInt = false, kind: Kind = "unknown"): string {
+  const repr = (x: unknown, container: object, key: string): string =>
+    typeof x === "string"
+      ? pyQuote(x)
+      : pyStr(x, wholeAsInt, typeof x === "number" ? kindOf(x, container, key) : "unknown");
   if (v === null || v === undefined) return "None";
   if (typeof v === "boolean") return v ? "True" : "False";
   if (typeof v === "string") return v;
-  if (typeof v === "number") return pyFloat(v, wholeAsInt);
-  if (Array.isArray(v)) return `[${v.map(repr).join(", ")}]`;
-  return `{${Object.entries(v as Dict)
-    .map(([k, x]) => `${repr(k)}: ${repr(x)}`)
-    .join(", ")}}`;
+  if (typeof v === "number") return pyFloat(v, kind, wholeAsInt);
+  if (Array.isArray(v)) return `[${v.map((x, i) => repr(x, v, String(i))).join(", ")}]`;
+  const keys = Object.keys(v as Dict);
+  // JavaScript puts keys like "1" first, so the dict's order on the server is lost
+  if (keys.some((k) => /^(0|[1-9]\d*)$/.test(k))) throw refuse("a dict with number-like keys as text");
+  return `{${keys.map((k) => `${pyQuote(k)}: ${repr((v as Dict)[k], v as object, k)}`).join(", ")}}`;
 }
 
 /** Compare strings by code point, as Python does (JavaScript compares UTF-16 units). */
@@ -130,7 +173,9 @@ export function resolve(path: string, job: unknown, item: unknown = null): unkno
   for (const part of path.slice(2).split(".")) {
     let next: unknown = MISSING;
     if (isDict(value)) next = own(value, part);
-    else if (Array.isArray(value) && /^\d+$/.test(part)) {
+    else if (Array.isArray(value) && /^\p{N}+$/u.test(part) && !/^\d+$/.test(part)) {
+      throw refuse(`the list index "${part}"`);
+    } else if (Array.isArray(value) && /^\d+$/.test(part)) {
       const index = Number(part);
       next = index < value.length ? value[index] : MISSING;
     }
@@ -182,20 +227,49 @@ function asDate(v: unknown): number {
       time = monday + ((w - 1) * 7 + d - 1) * DAY;
     }
   }
+  if (time !== null && new Date(time).getUTCFullYear() > 9999) time = null; // a late ISO week runs past 9999
   if (time === null) throw new ExpressionError(`Invalid isoformat string: '${text}'`);
   return time;
 }
 
-/** Python's float sum since 3.12: Neumaier's compensated summation, so 0.1 ten times is 1.0. */
-function pySum(values: number[]): number {
-  let total = 0;
+/**
+ * CPython 3.12's sum(): ints add exactly until the first float; after it, floats add with Neumaier's
+ * compensation and ints without, and the compensation is added at the end.
+ */
+function cpythonSum(values: number[], isFloat: boolean[]): number {
+  let k = 0;
+  let ints = 0;
+  for (; k < values.length && !isFloat[k]; k++) ints += values[k];
+  if (Math.abs(ints) > 2 ** 53) throw refuse("a sum of ints this large");
+  if (k === values.length) return ints;
+  let total = ints + values[k];
   let c = 0;
-  for (const x of values) {
+  for (k++; k < values.length; k++) {
+    const x = values[k];
+    if (!isFloat[k]) {
+      total += x;
+      continue;
+    }
     const t = total + x;
     c += Math.abs(total) >= Math.abs(x) ? total - t + x : x - t + total;
     total = t;
   }
   return c && Number.isFinite(c) ? total + c : total;
+}
+
+/** sum() over values whose int or float kind may be unknown: answer only if every possibility agrees. */
+function pySum(values: number[], kinds: Kind[]): number {
+  const unknown = kinds.flatMap((k, i) => (k === "unknown" ? [i] : []));
+  if (unknown.length > 10) throw refuse("a sum of this many whole numbers of unknown kind");
+  let answer: number | null = null;
+  for (let mask = 0; mask < 2 ** unknown.length; mask++) {
+    const isFloat = kinds.map((k) => k === "float");
+    unknown.forEach((i, bit) => (isFloat[i] = Boolean(mask & (2 ** bit))));
+    const result = cpythonSum(values, isFloat);
+    if (answer !== null && !Object.is(answer, result)) throw refuse("a sum whose numbers may be ints or floats");
+    answer = result;
+  }
+  return answer ?? 0;
 }
 
 // The server works out add, sub and mul together, so only numbers get through: "x" + "y" fails on the "-".
@@ -205,13 +279,14 @@ function arithmetic(op: string, a: unknown, b: unknown): number {
 }
 
 /**
- * Python's re.search(pattern, text, IGNORECASE) as a JavaScript RegExp. The safe differences are
- * translated (\A, \Z, $ before a final newline, ., \s, {,n}, (?P<n>…), (?P=n), leading (?i) and (?s));
- * \w, \d and \b on non-ASCII text, text outside the basic plane, and pattern features JavaScript
- * lacks are refused.
+ * Python's re.search(pattern, text, IGNORECASE) as a JavaScript RegExp, compiled with the u flag so
+ * case folding and escapes follow Unicode as Python's do. The safe differences are translated (\A, \Z,
+ * $ before a final newline, ., \s, {,n}, a { or ] that isn't syntax, \ before punctuation, (?P<n>…),
+ * leading (?i) and (?s)). Refused: \w, \d and \b on non-ASCII text, astral text, dotless ı and dotted İ,
+ * backreferences, lookbehinds that aren't a fixed width, and anything else JavaScript can't compile.
  */
 function pyRegex(pattern: string, text: string): RegExp {
-  let flags = "i";
+  let flags = "iu";
   let i = 0;
   const lead = /^\(\?([a-zA-Z]+)\)/.exec(pattern);
   if (lead) {
@@ -222,7 +297,9 @@ function pyRegex(pattern: string, text: string): RegExp {
     i = lead[0].length;
   }
   if (/[\ud800-\udfff]/.test(text)) throw refuse("a pattern on text with emoji or other astral characters");
+  if (/[İı]/.test(pattern + text)) throw refuse("dotted İ or dotless ı without case");
   const ascii = /^[\x00-\x7f]*$/.test(text);
+  const syntax = "^$\\.*+?()[]{}|/";
   let out = "";
   let inClass = false;
   while (i < pattern.length) {
@@ -231,17 +308,19 @@ function pyRegex(pattern: string, text: string): RegExp {
       const next = pattern[i + 1] ?? "";
       i += 2;
       if ("wWdDbB".includes(next) && !ascii) throw refuse(`\\${next} on non-ASCII text`);
+      if (/[0-9]/.test(next) || (next === "k" && !inClass)) throw refuse("a backreference or octal escape");
       if (next === "s") out += inClass ? PY_SPACE : `[${PY_SPACE}]`;
       else if (next === "S" && !inClass) out += `[^${PY_SPACE}]`;
       else if (next === "S") throw refuse("\\S inside a set");
       else if (next === "A" && !inClass) out += "^";
       else if (next === "Z" && !inClass) out += "$";
-      else out += `\\${next}`;
+      else if (/[!-/:-@[-`{-~]/.test(next) && !syntax.includes(next) && !(inClass && next === "-")) out += next;
+      else out += `\\${next}`; // JavaScript refuses the escapes Python reads differently (\a, \N{…}, \U…)
       continue;
     }
     if (inClass) {
       if (ch === "]") inClass = false;
-      out += ch;
+      out += ch === "[" ? "\\[" : ch;
       i++;
       continue;
     }
@@ -257,26 +336,31 @@ function pyRegex(pattern: string, text: string): RegExp {
       continue;
     }
     const rest = pattern.slice(i);
-    const upTo = /^\{,(\d+)\}/.exec(rest);
-    const backref = /^\(\?P=(\w+)\)/.exec(rest);
+    const braces = /^\{(\d*)(,?)(\d*)\}/.exec(rest);
     if (ch === "$") out += "(?=\\n?$)";
     else if (ch === "." && !flags.includes("s")) out += "[^\\n]";
-    else if (upTo) {
-      out += `{0,${upTo[1]}}`;
-      i += upTo[0].length;
-      continue;
-    } else if (backref) {
-      out += `\\k<${backref[1]}>`;
-      i += backref[0].length;
-      continue;
-    } else if (rest.startsWith("(?P<")) {
+    else if (ch === "{") {
+      if (braces && (braces[1] || braces[2])) {
+        out += `{${braces[1] || "0"}${braces[2]}${braces[3]}}`;
+        i += braces[0].length;
+        if (pattern[i] === "+") throw refuse("a possessive quantifier");
+        continue;
+      }
+      out += "\\{"; // not a quantifier: Python reads it as a plain {
+    } else if (ch === "}" || ch === "]") out += `\\${ch}`;
+    else if (rest.startsWith("(?P<")) {
       out += "(?<";
       i += 4;
       continue;
-    } else if (rest.startsWith("(?")) {
-      if (!/^\(\?(?:[:=!]|<[=!])/.test(rest)) throw refuse(`the group ${rest.slice(0, 4)}…`);
+    } else if (rest.startsWith("(?P=")) throw refuse("a backreference");
+    else if (rest.startsWith("(?<=") || rest.startsWith("(?<!")) {
+      const body = /^\(\?<[=!]((?:\\.|[^()\\])*)\)/.exec(rest);
+      if (!body || /[*+?{|]/.test(body[1].replace(/\\./g, ""))) throw refuse("a lookbehind that isn't a fixed width");
       out += ch;
-    } else if ("+*?}".includes(ch) && pattern[i + 1] === "+") throw refuse("a possessive quantifier");
+    } else if (rest.startsWith("(?")) {
+      if (!/^\(\?[:=!]/.test(rest)) throw refuse(`the group ${rest.slice(0, 4)}…`);
+      out += ch;
+    } else if ("+*?".includes(ch) && pattern[i + 1] === "+") throw refuse("a possessive quantifier");
     else out += ch;
     i++;
   }
@@ -353,13 +437,17 @@ export function evaluate(
     case "sum": {
       const list = ev(args[0]);
       const field = args[1] as string;
-      const values = iterate(truthy(list) ? list : [])
+      const held = iterate(truthy(list) ? list : [])
         .filter(isDict)
-        .map((x) => own(x, field))
-        .filter((v) => v !== MISSING && v !== null && v !== undefined);
+        .map((x) => ({ x, v: own(x, field) }))
+        .filter(({ v }) => v !== MISSING && v !== null && v !== undefined);
+      const values = held.map(({ v }) => v);
       if (op === "sum") {
         if (!values.every(isNum)) throw new TypeError("unsupported operand type for sum");
-        return pySum(values.map(num));
+        return pySum(
+          values.map(num),
+          held.map(({ x, v }) => kindOf(v as number | boolean, x, field)),
+        );
       }
       if (!values.length) return null;
       return values.reduce((best, v) => {
@@ -444,7 +532,10 @@ export function clip(text: string, limit = 500): string {
 
 /** The server's phrase matcher: each listed phrase found in the text raises the probability of "yes". */
 export function askPhrases(text: string, spec: Record<string, unknown>): Answer {
-  const phrases = ((spec.phrases as unknown[]) ?? []).map((p) => pyStr(p));
+  const phrases = ((spec.phrases as unknown[]) ?? []).map((p) => {
+    if (typeof p !== "string") throw refuse("a phrase that isn't text"); // the server fails on one
+    return p;
+  });
   const haystack = text.toLowerCase();
   const matched = phrases.filter((p) => haystack.includes(p.toLowerCase()));
   const probability = !pyStrip(haystack) ? 0.02 : !matched.length ? 0.12 : Math.min(0.97, 0.55 + 0.15 * matched.length);

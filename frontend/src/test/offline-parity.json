@@ -14,9 +14,11 @@
     ]
    },
    "item": null,
+   "item_whole_floats": [],
    "record": {
     "a": 1
-   }
+   },
+   "whole_floats": []
   },
   {
    "answer": false,
@@ -32,9 +34,15 @@
     ]
    },
    "item": null,
+   "item_whole_floats": [],
    "record": {
     "a": 1.0
-   }
+   },
+   "whole_floats": [
+    [
+     "a"
+    ]
+   ]
   },
   {
    "answer": true,
@@ -44,9 +52,11 @@
     }
    },
    "item": null,
+   "item_whole_floats": [],
    "record": {
     "a": ""
-   }
+   },
+   "whole_floats": []
   },
   {
    "answer": true,
@@ -54,13 +64,15 @@
     "present": "$.a.0.b"
    },
    "item": null,
+   "item_whole_floats": [],
    "record": {
     "a": [
      {
       "b": 0
      }
     ]
-   }
+   },
+   "whole_floats": []
   },
   {
    "answer": true,
@@ -68,9 +80,11 @@
     "absent": "$.a"
    },
    "item": null,
+   "item_whole_floats": [],
    "record": {
     "a": []
-   }
+   },
+   "whole_floats": []
   },
   {
    "answer": true,
@@ -78,9 +92,11 @@
     "absent": "$.a"
    },
    "item": null,
+   "item_whole_floats": [],
    "record": {
     "a": {}
-   }
+   },
+   "whole_floats": []
   },
   {
    "answer": true,
@@ -91,6 +107,7 @@
     ]
    },
    "item": null,
+   "item_whole_floats": [],
    "record": {
     "a": [
      1,
@@ -104,7 +121,13 @@
       "x": 1
      }
     ]
-   }
+   },
+   "whole_floats": [
+    [
+     "b",
+     0
+    ]
+   ]
   },
   {
    "answer": false,
@@ -115,10 +138,12 @@
     ]
    },
    "item": null,
+   "item_whole_floats": [],
    "record": {
     "a": "1",
     "b": 1
-   }
+   },
+   "whole_floats": []
   },
   {
    "answer": true,
@@ -129,9 +154,11 @@
     ]
    },
    "item": null,
+   "item_whole_floats": [],
    "record": {
     "a": 3.5
-   }
+   },
+   "whole_floats": []
   },
   {
    "answer": false,
@@ -142,9 +169,11 @@
     ]
    },
    "item": null,
+   "item_whole_floats": [],
    "record": {
     "a": null
-   }
+   },
+   "whole_floats": []
   },
   {
    "answer": true,
@@ -155,10 +184,12 @@
     ]
    },
    "item": null,
+   "item_whole_floats": [],
    "record": {
     "a": "2026-01-02",
     "b": "2026-01-02"
-   }
+   },
+   "whole_floats": []
   },
   {
    "answer": "error",
@@ -169,9 +200,11 @@
     ]
    },
    "item": null,
+   "item_whole_floats": [],
    "record": {
     "a": "2"
-   }
+   },
+   "whole_floats": []
   },
   {
    "answer": true,
@@ -182,9 +215,11 @@
     ]
    },
    "item": null,
+   "item_whole_floats": [],
    "record": {
     "a": 1
-   }
+   },
+   "whole_floats": []
   },
   {
    "answer": true,
@@ -198,10 +233,12 @@
     ]
    },
    "item": null,
+   "item_whole_floats": [],
    "record": {
     "a": "y",
     "b": "y"
-   }
+   },
+   "whole_floats": []
   },
   {
    "answer": 2,
@@ -212,10 +249,12 @@
     ]
    },
    "item": null,
+   "item_whole_floats": [],
    "record": {
     "a": null,
     "b": 2
-   }
+   },
+   "whole_floats": []
   },
   {
    "answer": "error",
@@ -226,10 +265,12 @@
     ]
    },
    "item": null,
+   "item_whole_floats": [],
    "record": {
     "a": "x",
     "b": "y"
-   }
+   },
+   "whole_floats": []
   },
   {
    "answer": "error",
@@ -240,9 +281,11 @@
     ]
    },
    "item": null,
+   "item_whole_floats": [],
    "record": {
     "a": "x"
-   }
+   },
+   "whole_floats": []
   },
   {
    "answer": 7.5,
@@ -253,10 +296,12 @@
     ]
    },
    "item": null,
+   "item_whole_floats": [],
    "record": {
     "a": 10,
     "b": 2.5
-   }
+   },
+   "whole_floats": []
   },
   {
    "answer": 0.30000000000000004,
@@ -267,9 +312,11 @@
     ]
    },
    "item": null,
+   "item_whole_floats": [],
    "record": {
     "a": 0.1
-   }
+   },
+   "whole_floats": []
   },
   {
    "answer": 3,
@@ -282,7 +329,9 @@
     }
    },
    "item": null,
-   "record": {}
+   "item_whole_floats": [],
+   "record": {},
+   "whole_floats": []
   },
   {
    "answer": "error",
@@ -290,9 +339,11 @@
     "abs": "$.a"
    },
    "item": null,
+   "item_whole_floats": [],
    "record": {
     "a": "x"
-   }
+   },
+   "whole_floats": []
   },
   {
    "answer": 5,
@@ -300,9 +351,11 @@
     "len": "$.a"
    },
    "item": null,
+   "item_whole_floats": [],
    "record": {
     "a": "h\u00e9llo"
-   }
+   },
+   "whole_floats": []
   },
   {
    "answer": 0,
@@ -310,9 +363,11 @@
     "len": "$.a"
    },
    "item": null,
+   "item_whole_floats": [],
    "record": {
     "a": 5
-   }
+   },
+   "whole_floats": []
   },
   {
    "answer": 3.5,
@@ -323,6 +378,7 @@
     ]
    },
    "item": null,
+   "item_whole_floats": [],
    "record": {
     "a": [
      {
@@ -336,7 +392,8 @@
      },
      4
     ]
-   }
+   },
+   "whole_floats": []
   },
   {
    "answer": 0,
@@ -347,9 +404,11 @@
     ]
    },
    "item": null,
+   "item_whole_floats": [],
    "record": {
     "a": []
-   }
+   },
+   "whole_floats": []
   },
   {
    "answer": 1,
@@ -360,6 +419,7 @@
     ]
    },
    "item": null,
+   "item_whole_floats": [],
    "record": {
     "a": [
      {
@@ -369,7 +429,8 @@
       "n": 1
      }
     ]
-   }
+   },
+   "whole_floats": []
   },
   {
    "answer": null,
@@ -380,9 +441,11 @@
     ]
    },
    "item": null,
+   "item_whole_floats": [],
    "record": {
     "a": []
-   }
+   },
+   "whole_floats": []
   },
   {
    "answer": "error",
@@ -393,6 +456,7 @@
     ]
    },
    "item": null,
+   "item_whole_floats": [],
    "record": {
     "a": [
      {
@@ -402,7 +466,8 @@
       "n": "x"
      }
     ]
-   }
+   },
+   "whole_floats": []
   },
   {
    "answer": true,
@@ -416,9 +481,11 @@
     ]
    },
    "item": null,
+   "item_whole_floats": [],
    "record": {
     "a": "My PARTNER came"
-   }
+   },
+   "whole_floats": []
   },
   {
    "answer": true,
@@ -431,9 +498,11 @@
     ]
    },
    "item": null,
+   "item_whole_floats": [],
    "record": {
     "a": true
-   }
+   },
+   "whole_floats": []
   },
   {
    "answer": "120",
@@ -444,9 +513,11 @@
     ]
    },
    "item": null,
+   "item_whole_floats": [],
    "record": {
     "a": "Total 120 USD"
-   }
+   },
+   "whole_floats": []
   },
   {
    "answer": "Total 120",
@@ -457,9 +528,11 @@
     ]
    },
    "item": null,
+   "item_whole_floats": [],
    "record": {
     "a": "Total 120 USD"
-   }
+   },
+   "whole_floats": []
   },
   {
    "answer": null,
@@ -470,9 +543,11 @@
     ]
    },
    "item": null,
+   "item_whole_floats": [],
    "record": {
     "a": "xz"
-   }
+   },
+   "whole_floats": []
   },
   {
    "answer": null,
@@ -483,9 +558,11 @@
     ]
    },
    "item": null,
+   "item_whole_floats": [],
    "record": {
     "a": null
-   }
+   },
+   "whole_floats": []
   },
   {
    "answer": 28,
@@ -496,10 +573,12 @@
     ]
    },
    "item": null,
+   "item_whole_floats": [],
    "record": {
     "a": "2026-03-01",
     "b": "2026-02-01"
-   }
+   },
+   "whole_floats": []
   },
   {
    "answer": null,
@@ -510,10 +589,12 @@
     ]
    },
    "item": null,
+   "item_whole_floats": [],
    "record": {
     "a": "2026-03-01",
     "b": null
-   }
+   },
+   "whole_floats": []
   },
   {
    "answer": "error",
@@ -524,10 +605,12 @@
     ]
    },
    "item": null,
+   "item_whole_floats": [],
    "record": {
     "a": "2026-03-01",
     "b": "1 March"
-   }
+   },
+   "whole_floats": []
   },
   {
    "answer": true,
@@ -543,6 +626,7 @@
     ]
    },
    "item": null,
+   "item_whole_floats": [],
    "record": {
     "a": [
      {
@@ -552,7 +636,8 @@
       "n": 2
      }
     ]
-   }
+   },
+   "whole_floats": []
   },
   {
    "answer": false,
@@ -568,6 +653,7 @@
     ]
    },
    "item": null,
+   "item_whole_floats": [],
    "record": {
     "a": [
      {
@@ -577,7 +663,8 @@
       "n": 2
      }
     ]
-   }
+   },
+   "whole_floats": []
   },
   {
    "answer": true,
@@ -593,9 +680,11 @@
     ]
    },
    "item": null,
+   "item_whole_floats": [],
    "record": {
     "a": []
-   }
+   },
+   "whole_floats": []
   },
   {
    "answer": true,
@@ -611,11 +700,13 @@
     ]
    },
    "item": null,
+   "item_whole_floats": [],
    "record": {
     "a": {
      "k": 1
     }
-   }
+   },
+   "whole_floats": []
   },
   {
    "answer": true,
@@ -631,9 +722,11 @@
     ]
    },
    "item": null,
+   "item_whole_floats": [],
    "record": {
     "a": "abc"
-   }
+   },
+   "whole_floats": []
   },
   {
    "answer": true,
@@ -646,7 +739,9 @@
    "item": {
     "x": 2
    },
-   "record": {}
+   "item_whole_floats": [],
+   "record": {},
+   "whole_floats": []
   },
   {
    "answer": true,
@@ -660,9 +755,11 @@
     }
    },
    "item": null,
+   "item_whole_floats": [],
    "record": {
     "a": "p"
-   }
+   },
+   "whole_floats": []
   },
   {
    "answer": "end",
@@ -673,9 +770,11 @@
     ]
    },
    "item": null,
+   "item_whole_floats": [],
    "record": {
     "a": "the end"
-   }
+   },
+   "whole_floats": []
   },
   {
    "answer": "abc",
@@ -686,9 +785,11 @@
     ]
    },
    "item": null,
+   "item_whole_floats": [],
    "record": {
     "a": "abc"
-   }
+   },
+   "whole_floats": []
   },
   {
    "answer": "x",
@@ -699,9 +800,11 @@
     ]
    },
    "item": null,
+   "item_whole_floats": [],
    "record": {
     "a": "x\n"
-   }
+   },
+   "whole_floats": []
   },
   {
    "answer": "$",
@@ -712,9 +815,11 @@
     ]
    },
    "item": null,
+   "item_whole_floats": [],
    "record": {
     "a": "cost $5"
-   }
+   },
+   "whole_floats": []
   },
   {
    "answer": "aa",
@@ -725,9 +830,11 @@
     ]
    },
    "item": null,
+   "item_whole_floats": [],
    "record": {
     "a": "aa"
-   }
+   },
+   "whole_floats": []
   },
   {
    "answer": "\u001c",
@@ -738,9 +845,11 @@
     ]
    },
    "item": null,
+   "item_whole_floats": [],
    "record": {
     "a": "a\u001cb"
-   }
+   },
+   "whole_floats": []
   },
   {
    "answer": "ab",
@@ -751,9 +860,11 @@
     ]
    },
    "item": null,
+   "item_whole_floats": [],
    "record": {
     "a": "\u001cab"
-   }
+   },
+   "whole_floats": []
   },
   {
    "answer": "ab",
@@ -764,22 +875,11 @@
     ]
    },
    "item": null,
+   "item_whole_floats": [],
    "record": {
     "a": "xab"
-   }
-  },
-  {
-   "answer": "a",
-   "expression": {
-    "regex": [
-     "$.a",
-     "(?P<n>a)(?P=n)"
-    ]
    },
-   "item": null,
-   "record": {
-    "a": "baa"
-   }
+   "whole_floats": []
   },
   {
    "answer": "abc",
@@ -790,9 +890,11 @@
     ]
    },
    "item": null,
+   "item_whole_floats": [],
    "record": {
     "a": "abc"
-   }
+   },
+   "whole_floats": []
   },
   {
    "answer": "a\nb",
@@ -803,9 +905,11 @@
     ]
    },
    "item": null,
+   "item_whole_floats": [],
    "record": {
     "a": "a\nb"
-   }
+   },
+   "whole_floats": []
   },
   {
    "answer": null,
@@ -816,9 +920,11 @@
     ]
    },
    "item": null,
+   "item_whole_floats": [],
    "record": {
     "a": "a\nb"
-   }
+   },
+   "whole_floats": []
   },
   {
    "answer": "total",
@@ -829,9 +935,11 @@
     ]
    },
    "item": null,
+   "item_whole_floats": [],
    "record": {
     "a": "total 12"
-   }
+   },
+   "whole_floats": []
   },
   {
    "answer": "x",
@@ -842,9 +950,11 @@
     ]
    },
    "item": null,
+   "item_whole_floats": [],
    "record": {
     "a": "xy"
-   }
+   },
+   "whole_floats": []
   },
   {
    "answer": 30.74,
@@ -855,6 +965,7 @@
     ]
    },
    "item": null,
+   "item_whole_floats": [],
    "record": {
     "a": [
      {
@@ -867,7 +978,14 @@
       "n": 10.37
      }
     ]
-   }
+   },
+   "whole_floats": [
+    [
+     "a",
+     0,
+     "n"
+    ]
+   ]
   },
   {
    "answer": true,
@@ -883,6 +1001,7 @@
     ]
    },
    "item": null,
+   "item_whole_floats": [],
    "record": {
     "a": [
      {
@@ -916,7 +1035,8 @@
       "n": 0.1
      }
     ]
-   }
+   },
+   "whole_floats": []
   },
   {
    "answer": true,
@@ -924,9 +1044,11 @@
     "absent": "$.fields.constructor"
    },
    "item": null,
+   "item_whole_floats": [],
    "record": {
     "fields": {}
-   }
+   },
+   "whole_floats": []
   },
   {
    "answer": false,
@@ -934,9 +1056,11 @@
     "present": "$.a.toString"
    },
    "item": null,
+   "item_whole_floats": [],
    "record": {
     "a": {}
-   }
+   },
+   "whole_floats": []
   },
   {
    "answer": 0,
@@ -947,12 +1071,14 @@
     ]
    },
    "item": null,
+   "item_whole_floats": [],
    "record": {
     "a": [
      {},
      {}
     ]
-   }
+   },
+   "whole_floats": []
   },
   {
    "answer": true,
@@ -965,13 +1091,15 @@
     ]
    },
    "item": null,
+   "item_whole_floats": [],
    "record": {
     "a": [
      "x",
      null,
      true
     ]
-   }
+   },
+   "whole_floats": []
   },
   {
    "answer": "'b': 1.5",
@@ -982,11 +1110,13 @@
     ]
    },
    "item": null,
+   "item_whole_floats": [],
    "record": {
     "a": {
      "b": 1.5
     }
-   }
+   },
+   "whole_floats": []
   },
   {
    "answer": true,
@@ -999,9 +1129,11 @@
     ]
    },
    "item": null,
+   "item_whole_floats": [],
    "record": {
     "a": 1e-05
-   }
+   },
+   "whole_floats": []
   },
   {
    "answer": true,
@@ -1014,9 +1146,11 @@
     ]
    },
    "item": null,
+   "item_whole_floats": [],
    "record": {
     "a": 10.5
-   }
+   },
+   "whole_floats": []
   },
   {
    "answer": true,
@@ -1029,11 +1163,13 @@
     ]
    },
    "item": null,
+   "item_whole_floats": [],
    "record": {
     "a": [
      "it's"
     ]
-   }
+   },
+   "whole_floats": []
   },
   {
    "answer": "error",
@@ -1044,10 +1180,12 @@
     ]
    },
    "item": null,
+   "item_whole_floats": [],
    "record": {
     "a": "202603-01",
     "b": "2026-03-01"
-   }
+   },
+   "whole_floats": []
   },
   {
    "answer": 30,
@@ -1058,10 +1196,12 @@
     ]
    },
    "item": null,
+   "item_whole_floats": [],
    "record": {
     "a": "20260301",
     "b": "2026-03-31"
-   }
+   },
+   "whole_floats": []
   },
   {
    "answer": 30,
@@ -1072,10 +1212,12 @@
     ]
    },
    "item": null,
+   "item_whole_floats": [],
    "record": {
     "a": "0099-01-01",
     "b": "0099-01-31"
-   }
+   },
+   "whole_floats": []
   },
   {
    "answer": 1,
@@ -1086,10 +1228,12 @@
     ]
    },
    "item": null,
+   "item_whole_floats": [],
    "record": {
     "a": "2026-W10-1",
     "b": "2026-03-01"
-   }
+   },
+   "whole_floats": []
   },
   {
    "answer": 7,
@@ -1100,10 +1244,12 @@
     ]
    },
    "item": null,
+   "item_whole_floats": [],
    "record": {
     "a": "2026W107",
     "b": "2026-03-01"
-   }
+   },
+   "whole_floats": []
   },
   {
    "answer": "error",
@@ -1114,10 +1260,12 @@
     ]
    },
    "item": null,
+   "item_whole_floats": [],
    "record": {
     "a": "2026-02-30",
     "b": "2026-03-01"
-   }
+   },
+   "whole_floats": []
   },
   {
    "answer": 1,
@@ -1128,10 +1276,12 @@
     ]
    },
    "item": null,
+   "item_whole_floats": [],
    "record": {
     "a": "2026-W10",
     "b": "2026-03-01"
-   }
+   },
+   "whole_floats": []
   },
   {
    "answer": 27,
@@ -1142,10 +1292,12 @@
     ]
    },
    "item": null,
+   "item_whole_floats": [],
    "record": {
     "a": "2026-W53-1",
     "b": "2026-12-01"
-   }
+   },
+   "whole_floats": []
   },
   {
    "answer": "error",
@@ -1156,10 +1308,12 @@
     ]
    },
    "item": null,
+   "item_whole_floats": [],
    "record": {
     "a": "2025-W53-1",
     "b": "2025-12-01"
-   }
+   },
+   "whole_floats": []
   },
   {
    "answer": "error",
@@ -1170,10 +1324,12 @@
     ]
    },
    "item": null,
+   "item_whole_floats": [],
    "record": {
     "a": "2026-W10-8",
     "b": "2026-03-01"
-   }
+   },
+   "whole_floats": []
   },
   {
    "answer": true,
@@ -1184,10 +1340,12 @@
     ]
    },
    "item": null,
+   "item_whole_floats": [],
    "record": {
     "a": "\ud83d\ude00",
     "b": "\uffff"
-   }
+   },
+   "whole_floats": []
   },
   {
    "answer": 2,
@@ -1195,9 +1353,491 @@
     "len": "$.a"
    },
    "item": null,
+   "item_whole_floats": [],
    "record": {
     "a": "a\ud83d\ude00"
-   }
+   },
+   "whole_floats": []
+  },
+  {
+   "answer": 3.3000000000000003,
+   "expression": {
+    "sum": [
+     "$.a",
+     "n"
+    ]
+   },
+   "item": null,
+   "item_whole_floats": [],
+   "record": {
+    "a": [
+     {
+      "n": 3
+     },
+     {
+      "n": 0.1
+     },
+     {
+      "n": 0.2
+     }
+    ]
+   },
+   "whole_floats": []
+  },
+  {
+   "answer": 3.3,
+   "expression": {
+    "sum": [
+     "$.a",
+     "n"
+    ]
+   },
+   "item": null,
+   "item_whole_floats": [],
+   "record": {
+    "a": [
+     {
+      "n": 3.0
+     },
+     {
+      "n": 0.1
+     },
+     {
+      "n": 0.2
+     }
+    ]
+   },
+   "whole_floats": [
+    [
+     "a",
+     0,
+     "n"
+    ]
+   ]
+  },
+  {
+   "answer": 30.739999999999995,
+   "expression": {
+    "sum": [
+     "$.a",
+     "n"
+    ]
+   },
+   "item": null,
+   "item_whole_floats": [],
+   "record": {
+    "a": [
+     {
+      "n": 10
+     },
+     {
+      "n": 10.37
+     },
+     {
+      "n": 10.37
+     }
+    ]
+   },
+   "whole_floats": []
+  },
+  {
+   "answer": 0.0,
+   "expression": {
+    "sum": [
+     "$.a",
+     "n"
+    ]
+   },
+   "item": null,
+   "item_whole_floats": [],
+   "record": {
+    "a": [
+     {
+      "n": 0.1
+     },
+     {
+      "n": 10000000000000000
+     },
+     {
+      "n": -10000000000000000
+     }
+    ]
+   },
+   "whole_floats": []
+  },
+  {
+   "answer": 3.5999999999999996,
+   "expression": {
+    "sum": [
+     "$.a",
+     "n"
+    ]
+   },
+   "item": null,
+   "item_whole_floats": [],
+   "record": {
+    "a": [
+     {
+      "n": 0.1
+     },
+     {
+      "n": 0.2
+     },
+     {
+      "n": 3
+     },
+     {
+      "n": 0.3
+     }
+    ]
+   },
+   "whole_floats": []
+  },
+  {
+   "answer": 1.8,
+   "expression": {
+    "sum": [
+     "$.a",
+     "n"
+    ]
+   },
+   "item": null,
+   "item_whole_floats": [],
+   "record": {
+    "a": [
+     {
+      "n": true
+     },
+     {
+      "n": 0.1
+     },
+     {
+      "n": 0.7
+     }
+    ]
+   },
+   "whole_floats": []
+  },
+  {
+   "answer": "s",
+   "expression": {
+    "regex": [
+     "$.a",
+     "(\u017f)"
+    ]
+   },
+   "item": null,
+   "item_whole_floats": [],
+   "record": {
+    "a": "s"
+   },
+   "whole_floats": []
+  },
+  {
+   "answer": "\u017f",
+   "expression": {
+    "regex": [
+     "$.a",
+     "(s)"
+    ]
+   },
+   "item": null,
+   "item_whole_floats": [],
+   "record": {
+    "a": "\u017f"
+   },
+   "whole_floats": []
+  },
+  {
+   "answer": "k",
+   "expression": {
+    "regex": [
+     "$.a",
+     "(\u212a)"
+    ]
+   },
+   "item": null,
+   "item_whole_floats": [],
+   "record": {
+    "a": "k"
+   },
+   "whole_floats": []
+  },
+  {
+   "answer": "\u1e9e",
+   "expression": {
+    "regex": [
+     "$.a",
+     "(\u00df)"
+    ]
+   },
+   "item": null,
+   "item_whole_floats": [],
+   "record": {
+    "a": "\u1e9e"
+   },
+   "whole_floats": []
+  },
+  {
+   "answer": "\u017f",
+   "expression": {
+    "regex": [
+     "$.a",
+     "([a-z])"
+    ]
+   },
+   "item": null,
+   "item_whole_floats": [],
+   "record": {
+    "a": "\u017f"
+   },
+   "whole_floats": []
+  },
+  {
+   "answer": null,
+   "expression": {
+    "regex": [
+     "$.a",
+     "([^a-z])"
+    ]
+   },
+   "item": null,
+   "item_whole_floats": [],
+   "record": {
+    "a": "\u017f"
+   },
+   "whole_floats": []
+  },
+  {
+   "answer": "\u03c2",
+   "expression": {
+    "regex": [
+     "$.a",
+     "(\u03c3)"
+    ]
+   },
+   "item": null,
+   "item_whole_floats": [],
+   "record": {
+    "a": "\u03c2"
+   },
+   "whole_floats": []
+  },
+  {
+   "answer": "a-b",
+   "expression": {
+    "regex": [
+     "$.a",
+     "a\\-b"
+    ]
+   },
+   "item": null,
+   "item_whole_floats": [],
+   "record": {
+    "a": "a-b"
+   },
+   "whole_floats": []
+  },
+  {
+   "answer": "-a",
+   "expression": {
+    "regex": [
+     "$.a",
+     "[a\\-c]+"
+    ]
+   },
+   "item": null,
+   "item_whole_floats": [],
+   "record": {
+    "a": "x-a"
+   },
+   "whole_floats": []
+  },
+  {
+   "answer": "42",
+   "expression": {
+    "regex": [
+     "$.a",
+     "\\#(\\d+)"
+    ]
+   },
+   "item": null,
+   "item_whole_floats": [],
+   "record": {
+    "a": "no #42"
+   },
+   "whole_floats": []
+  },
+  {
+   "answer": "x{",
+   "expression": {
+    "regex": [
+     "$.a",
+     "x{"
+    ]
+   },
+   "item": null,
+   "item_whole_floats": [],
+   "record": {
+    "a": "x{"
+   },
+   "whole_floats": []
+  },
+  {
+   "answer": "aaac",
+   "expression": {
+    "regex": [
+     "$.a",
+     "a{,}c"
+    ]
+   },
+   "item": null,
+   "item_whole_floats": [],
+   "record": {
+    "a": "aaac"
+   },
+   "whole_floats": []
+  },
+  {
+   "answer": "a{}",
+   "expression": {
+    "regex": [
+     "$.a",
+     "a{}"
+    ]
+   },
+   "item": null,
+   "item_whole_floats": [],
+   "record": {
+    "a": "a{}"
+   },
+   "whole_floats": []
+  },
+  {
+   "answer": "a]",
+   "expression": {
+    "regex": [
+     "$.a",
+     "a]"
+    ]
+   },
+   "item": null,
+   "item_whole_floats": [],
+   "record": {
+    "a": "a]"
+   },
+   "whole_floats": []
+  },
+  {
+   "answer": "aaa",
+   "expression": {
+    "regex": [
+     "$.a",
+     "a{2,3}"
+    ]
+   },
+   "item": null,
+   "item_whole_floats": [],
+   "record": {
+    "a": "aaaa"
+   },
+   "whole_floats": []
+  },
+  {
+   "answer": "b",
+   "expression": {
+    "regex": [
+     "$.a",
+     "(?<=a)b"
+    ]
+   },
+   "item": null,
+   "item_whole_floats": [],
+   "record": {
+    "a": "ab"
+   },
+   "whole_floats": []
+  },
+  {
+   "answer": true,
+   "expression": {
+    "contains_any": [
+     "$.a",
+     [
+      "['a\\xa0b']"
+     ]
+    ]
+   },
+   "item": null,
+   "item_whole_floats": [],
+   "record": {
+    "a": [
+     "a\u00a0b"
+    ]
+   },
+   "whole_floats": []
+  },
+  {
+   "answer": "[1.5e+300]",
+   "expression": {
+    "regex": [
+     "$.a",
+     "(.*)"
+    ]
+   },
+   "item": null,
+   "item_whole_floats": [],
+   "record": {
+    "a": [
+     1.5e+300
+    ]
+   },
+   "whole_floats": [
+    [
+     "a",
+     0
+    ]
+   ]
+  },
+  {
+   "answer": "inf",
+   "expression": {
+    "regex": [
+     {
+      "mul": [
+       "$.a",
+       "$.a"
+      ]
+     },
+     "(.*)"
+    ]
+   },
+   "item": null,
+   "item_whole_floats": [],
+   "record": {
+    "a": 1e+200
+   },
+   "whole_floats": [
+    [
+     "a"
+    ]
+   ]
+  },
+  {
+   "answer": "error",
+   "expression": {
+    "days_between": [
+     "$.a",
+     "$.b"
+    ]
+   },
+   "item": null,
+   "item_whole_floats": [],
+   "record": {
+    "a": "2026-01-01",
+    "b": "9999-W52-7"
+   },
+   "whole_floats": []
   }
  ],
  "passages": [
@@ -1262,7 +1902,8 @@
    "item": null,
    "record": {
     "a": "caf\u00e9"
-   }
+   },
+   "whole_floats": []
   },
   {
    "expression": {
@@ -1274,7 +1915,8 @@
    "item": null,
    "record": {
     "a": "\u0663\u0664"
-   }
+   },
+   "whole_floats": []
   },
   {
    "expression": {
@@ -1286,7 +1928,8 @@
    "item": null,
    "record": {
     "a": "caf\u00e9s"
-   }
+   },
+   "whole_floats": []
   },
   {
    "expression": {
@@ -1298,7 +1941,8 @@
    "item": null,
    "record": {
     "a": "\ud83d\ude00"
-   }
+   },
+   "whole_floats": []
   },
   {
    "expression": {
@@ -1310,7 +1954,8 @@
    "item": null,
    "record": {
     "a": "ab"
-   }
+   },
+   "whole_floats": []
   },
   {
    "expression": {
@@ -1322,7 +1967,8 @@
    "item": null,
    "record": {
     "a": "aab"
-   }
+   },
+   "whole_floats": []
   },
   {
    "expression": {
@@ -1334,7 +1980,8 @@
    "item": null,
    "record": {
     "a": "Ab"
-   }
+   },
+   "whole_floats": []
   },
   {
    "expression": {
@@ -1348,7 +1995,181 @@
    "item": null,
    "record": {
     "a": 10
-   }
+   },
+   "whole_floats": []
+  },
+  {
+   "expression": {
+    "sum": [
+     [
+      {
+       "n": 3
+      },
+      {
+       "n": 0.1
+      },
+      {
+       "n": 0.2
+      }
+     ],
+     "n"
+    ]
+   },
+   "item": null,
+   "record": {},
+   "whole_floats": []
+  },
+  {
+   "expression": {
+    "regex": [
+     "$.a",
+     "(\u0131)"
+    ]
+   },
+   "item": null,
+   "record": {
+    "a": "I"
+   },
+   "whole_floats": []
+  },
+  {
+   "expression": {
+    "regex": [
+     "$.a",
+     "(i)"
+    ]
+   },
+   "item": null,
+   "record": {
+    "a": "\u0130"
+   },
+   "whole_floats": []
+  },
+  {
+   "expression": {
+    "regex": [
+     "$.a",
+     "\\N{LATIN SMALL LETTER E WITH ACUTE}"
+    ]
+   },
+   "item": null,
+   "record": {
+    "a": "\u00e9"
+   },
+   "whole_floats": []
+  },
+  {
+   "expression": {
+    "regex": [
+     "$.a",
+     "\\U000000e9"
+    ]
+   },
+   "item": null,
+   "record": {
+    "a": "\u00e9"
+   },
+   "whole_floats": []
+  },
+  {
+   "expression": {
+    "regex": [
+     "$.a",
+     "\\a"
+    ]
+   },
+   "item": null,
+   "record": {
+    "a": "a"
+   },
+   "whole_floats": []
+  },
+  {
+   "expression": {
+    "regex": [
+     "$.a",
+     "(c)(a)?b\\2"
+    ]
+   },
+   "item": null,
+   "record": {
+    "a": "cb"
+   },
+   "whole_floats": []
+  },
+  {
+   "expression": {
+    "regex": [
+     "$.a",
+     "(?P<n>c)(?P<m>a)?b(?P=m)"
+    ]
+   },
+   "item": null,
+   "record": {
+    "a": "cb"
+   },
+   "whole_floats": []
+  },
+  {
+   "expression": {
+    "regex": [
+     "$.a",
+     "(?<=a+)b"
+    ]
+   },
+   "item": null,
+   "record": {
+    "a": "aab"
+   },
+   "whole_floats": []
+  },
+  {
+   "expression": {
+    "regex": [
+     "$.a",
+     "'(\\w)'"
+    ]
+   },
+   "item": null,
+   "record": {
+    "a": {
+     "1": "y",
+     "b": "x"
+    }
+   },
+   "whole_floats": []
+  },
+  {
+   "expression": {
+    "eq": [
+     "$.a.\u0661",
+     2
+    ]
+   },
+   "item": null,
+   "record": {
+    "a": [
+     1,
+     2
+    ]
+   },
+   "whole_floats": []
+  },
+  {
+   "expression": {
+    "ask": {
+     "phrases": [
+      1.5
+     ],
+     "question": "q",
+     "text": "$.a"
+    }
+   },
+   "item": null,
+   "record": {
+    "a": "1.5"
+   },
+   "whole_floats": []
   }
  ],
  "reports": [
@@ -1520,7 +2341,21 @@
     "text": "Priya Natarajan attended the Platform Reliability Conference in Denver from 13 to 16 October 2026 to present the team's incident-review process and attend the observability workshop.\n\n13 Oct: flew Seattle to Denver, checked in to the conference hotel.\n14 Oct: observability workshop.\n15 Oct: conference day; presented on the panel; dinner with two speakers.\n16 Oct: morning sessions, flew home.\n\nAll bookings were made through the travel portal at policy rates. The dinner on 15 October was with two panel speakers to discuss a joint write-up and came to $136.40 for three people.\n\nI declare these expenses were incurred on company business. Submitted 28 October 2026. Approver: Marcus Lee.",
     "type": "expense_claim"
    },
-   "report_id": "EXP-1001"
+   "report_id": "EXP-1001",
+   "whole_floats": [
+    [
+     "fields",
+     "lines",
+     2,
+     "amount"
+    ],
+    [
+     "fields",
+     "lines",
+     3,
+     "amount"
+    ]
+   ]
   },
   {
    "findings": [
@@ -1692,7 +2527,31 @@
     "text": "Chicago trip in September.\n\n8 Sep: flew to Chicago.\n9 Sep: met the county procurement team; dinner.\n10 Sep: follow-up meeting at the county offices.\n11 to 12 Sep: weekend in Chicago.\n14 Sep: flew home.\n\nI upgraded the outbound flight to business class because the economy fare had sold out. My partner joined me for the weekend and I extended my stay to Monday. The dinner on 9 September hosted four people from the county procurement team.\n\nI declare these expenses were incurred on company business. Submitted 30 November 2026. Approver: Jordan Ellis.",
     "type": "expense_claim"
    },
-   "report_id": "EXP-1002"
+   "report_id": "EXP-1002",
+   "whole_floats": [
+    [
+     "fields",
+     "total_claimed"
+    ],
+    [
+     "fields",
+     "lines",
+     0,
+     "amount"
+    ],
+    [
+     "fields",
+     "lines",
+     1,
+     "amount"
+    ],
+    [
+     "fields",
+     "lines",
+     3,
+     "amount"
+    ]
+   ]
   },
   {
    "findings": [
@@ -1823,7 +2682,8 @@
     "text": "On the morning of 14 October a picker walked into aisle 12 while a forklift was reversing out of a racking bay. The forklift's rear wheel ran over the picker's left foot. He was taken to hospital by ambulance and an X-ray confirmed a fracture of two toes. The picker was careless and not paying attention to the reversing alarm.\n\nThe forklift was stopped and the aisle closed. The first aid officer applied an ice pack and called an ambulance.\n\nHuman error: the picker entered the aisle without checking for forklift traffic.\n\nPickers will be reminded to stay out of forklift aisles. A toolbox talk on situational awareness will be held for the whole shift.\n\nReported by the shift supervisor on 17 October 2026.",
     "type": "incident_report"
    },
-   "report_id": "INC-2001"
+   "report_id": "INC-2001",
+   "whole_floats": []
   },
   {
    "findings": [
@@ -1948,7 +2808,8 @@
     "text": "At about 12:40 on 3 November an employee slipped on water pooled in front of the dishwasher in the level 2 kitchen and bruised her elbow.\n\nA first aid officer treated the bruise with a cold pack. The water was mopped up and a wet-floor sign placed.\n\nA worn dishwasher door seal had been leaking for several days. Maintenance had not been requested because nobody knew who to report it to.\n\nReplace the dishwasher seal and inspect the other kitchen appliances. Add a non-slip mat in front of the sink, and put the facilities request link on the kitchen noticeboard.\n\nReported by the facilities manager on 3 November 2026.",
     "type": "incident_report"
    },
-   "report_id": "INC-2002"
+   "report_id": "INC-2002",
+   "whole_floats": []
   },
   {
    "findings": [
@@ -2110,7 +2971,8 @@
     "text": "We value Townhouse 4, 14 Wattle Grove, Riverbend at $985,000. This stunning three-bedroom townhouse is a must-see in a quiet street.\n\nTwo-storey brick townhouse built about 2004, one of six in the complex, with three bedrooms, two bathrooms and a double garage. The kitchen and bathrooms have been renovated. At inspection we noted a diagonal crack above the rear sliding door running to the ceiling line, and damp staining on the garage wall. Riverbend prices will only go up once the new rail line opens, so the owner can't lose. Land area 650 square metres.\n\n31 Banksia Street sold for $798,000 in October 2024. Townhouse 2, 5 Creek Road sold for $690,000 in June 2026.\n\nHaving regard to the sales above and the strong local market, we consider a value of $985,000 appropriate.\n\nNo significant risks identified.\n\nValued by Sam Okafor. Signed 12 November 2026.",
     "type": "property_valuation"
    },
-   "report_id": "VAL-3001"
+   "report_id": "VAL-3001",
+   "whole_floats": []
   },
   {
    "findings": [
@@ -2279,7 +3141,8 @@
     "text": "Market value as is of Unit 7, 22 Harbour Street, Northport: $640,000, as at 18 November 2026.\n\nSecond-floor two-bedroom apartment of 78 square metres with one bathroom, a balcony and one car space, in a 2009 building of 24 units. Finishes are original and well kept. No defects were seen at inspection.\n\nUnit 3 in the same building sold for $655,000 in September 2026. Unit 12, 8 Quay Lane sold for $618,000 in July 2026. Unit 5, 40 Harbour Street sold for $632,000 in May 2026.\n\nUnit 3 is the best evidence: the same building, but superior for its higher floor and water view, so the subject sits below $655,000. Unit 12 is inferior, in an older building, and sets a floor near $618,000. Unit 5 is comparable in size and finish at $632,000; adjusted slightly up for the subject's newer building, it supports $640,000.\n\nSupply of new apartments nearby is moderate. The strata report was requested but not received; levies should be confirmed before settlement.\n\nValued by Priya Raman, licence V-20417. Signed 19 November 2026.",
     "type": "property_valuation"
    },
-   "report_id": "VAL-3002"
+   "report_id": "VAL-3002",
+   "whole_floats": []
   }
  ],
  "rules": [

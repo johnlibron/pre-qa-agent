@@ -15,7 +15,7 @@ from typing import Any
 
 from app import classifier, engine, expr
 from app.engine import _clip
-from app.reports import load_samples
+from app.reports import Report, load_samples
 from app.rules import Bucket, load_rules
 
 # One case per operator and edge: (expression, record, item). Each answers a value or "error".
@@ -72,7 +72,6 @@ EXPRESSIONS: list[tuple[Any, Any, Any]] = [
     ({"regex": ["$.a", "(\\s)"]}, {"a": "a\x1cb"}, None),
     ({"regex": ["$.a", "([^\\s]+)"]}, {"a": "\x1cab"}, None),
     ({"regex": ["$.a", "(?P<n>ab)"]}, {"a": "xab"}, None),
-    ({"regex": ["$.a", "(?P<n>a)(?P=n)"]}, {"a": "baa"}, None),
     ({"regex": ["$.a", "(?i)ABC"]}, {"a": "abc"}, None),
     ({"regex": ["$.a", "(?s)a.b"]}, {"a": "a\nb"}, None),
     ({"regex": ["$.a", "a.b"]}, {"a": "a\nb"}, None),
@@ -100,6 +99,32 @@ EXPRESSIONS: list[tuple[Any, Any, Any]] = [
     ({"days_between": ["$.a", "$.b"]}, {"a": "2026-W10-8", "b": "2026-03-01"}, None),
     ({"gt": ["$.a", "$.b"]}, {"a": "\U0001f600", "b": "\uffff"}, None),
     ({"len": "$.a"}, {"a": "a\U0001f600"}, None),
+    ({"sum": ["$.a", "n"]}, {"a": [{"n": 3}, {"n": 0.1}, {"n": 0.2}]}, None),
+    ({"sum": ["$.a", "n"]}, {"a": [{"n": 3.0}, {"n": 0.1}, {"n": 0.2}]}, None),
+    ({"sum": ["$.a", "n"]}, {"a": [{"n": 10}, {"n": 10.37}, {"n": 10.37}]}, None),
+    ({"sum": ["$.a", "n"]}, {"a": [{"n": 0.1}, {"n": 10**16}, {"n": -(10**16)}]}, None),
+    ({"sum": ["$.a", "n"]}, {"a": [{"n": 0.1}, {"n": 0.2}, {"n": 3}, {"n": 0.3}]}, None),
+    ({"sum": ["$.a", "n"]}, {"a": [{"n": True}, {"n": 0.1}, {"n": 0.7}]}, None),
+    ({"regex": ["$.a", "(ſ)"]}, {"a": "s"}, None),
+    ({"regex": ["$.a", "(s)"]}, {"a": "ſ"}, None),
+    ({"regex": ["$.a", "(\u212a)"]}, {"a": "k"}, None),
+    ({"regex": ["$.a", "(ß)"]}, {"a": "\u1e9e"}, None),
+    ({"regex": ["$.a", "([a-z])"]}, {"a": "ſ"}, None),
+    ({"regex": ["$.a", "([^a-z])"]}, {"a": "ſ"}, None),
+    ({"regex": ["$.a", "(σ)"]}, {"a": "ς"}, None),
+    ({"regex": ["$.a", "a\\-b"]}, {"a": "a-b"}, None),
+    ({"regex": ["$.a", "[a\\-c]+"]}, {"a": "x-a"}, None),
+    ({"regex": ["$.a", "\\#(\\d+)"]}, {"a": "no #42"}, None),
+    ({"regex": ["$.a", "x{"]}, {"a": "x{"}, None),
+    ({"regex": ["$.a", "a{,}c"]}, {"a": "aaac"}, None),
+    ({"regex": ["$.a", "a{}"]}, {"a": "a{}"}, None),
+    ({"regex": ["$.a", "a]"]}, {"a": "a]"}, None),
+    ({"regex": ["$.a", "a{2,3}"]}, {"a": "aaaa"}, None),
+    ({"regex": ["$.a", "(?<=a)b"]}, {"a": "ab"}, None),
+    ({"contains_any": ["$.a", ["['a\\xa0b']"]]}, {"a": ["a\xa0b"]}, None),
+    ({"regex": ["$.a", "(.*)"]}, {"a": [1.5e300]}, None),
+    ({"regex": [{"mul": ["$.a", "$.a"]}, "(.*)"]}, {"a": 1e200}, None),
+    ({"days_between": ["$.a", "$.b"]}, {"a": "2026-01-01", "b": "9999-W52-7"}, None),
 ]
 
 # Cases where the browser refuses (the check can't run there) rather than risk a different answer.
@@ -112,6 +137,18 @@ REFUSED: list[tuple[Any, Any, Any]] = [
     ({"regex": ["$.a", "a++b"]}, {"a": "aab"}, None),
     ({"regex": ["$.a", "(?i:a)b"]}, {"a": "Ab"}, None),
     ({"contains_any": ["$.a", ["10"]]}, {"a": 10}, None),
+    ({"sum": [[{"n": 3}, {"n": 0.1}, {"n": 0.2}], "n"]}, {}, None),  # whole numbers written in the rule itself
+    ({"regex": ["$.a", "(ı)"]}, {"a": "I"}, None),
+    ({"regex": ["$.a", "(i)"]}, {"a": "İ"}, None),
+    ({"regex": ["$.a", "\\N{LATIN SMALL LETTER E WITH ACUTE}"]}, {"a": "é"}, None),
+    ({"regex": ["$.a", "\\U000000e9"]}, {"a": "é"}, None),
+    ({"regex": ["$.a", "\\a"]}, {"a": "a"}, None),
+    ({"regex": ["$.a", "(c)(a)?b\\2"]}, {"a": "cb"}, None),
+    ({"regex": ["$.a", "(?P<n>c)(?P<m>a)?b(?P=m)"]}, {"a": "cb"}, None),
+    ({"regex": ["$.a", "(?<=a+)b"]}, {"a": "aab"}, None),
+    ({"regex": ["$.a", "'(\\w)'"]}, {"a": {"b": "x", "1": "y"}}, None),
+    ({"eq": ["$.a.١", 2]}, {"a": [1, 2]}, None),
+    ({"ask": {"text": "$.a", "question": "q", "phrases": [1.5]}}, {"a": "1.5"}, None),
 ]
 
 # Texts the classifier splits into passages, and clips for a finding.
@@ -138,6 +175,7 @@ def _case(report) -> dict:
     return {
         "report_id": report.id,
         "record": report.data(),
+        "whole_floats": Report.whole_floats(report.data()),
         "inputs": sorted(report.available_inputs()),
         "pages": {section.id: n for n, section in enumerate(report.sections, start=1)},
         "findings": [
@@ -159,7 +197,15 @@ def _case(report) -> dict:
 def build() -> dict:
     return {
         "expressions": [
-            {"expression": e, "record": r, "item": i, "answer": _answer(e, r, i)} for e, r, i in EXPRESSIONS
+            {
+                "expression": e,
+                "record": r,
+                "item": i,
+                "whole_floats": Report.whole_floats(r),
+                "item_whole_floats": Report.whole_floats(i),
+                "answer": _answer(e, r, i),
+            }
+            for e, r, i in EXPRESSIONS
         ],
         "rules": [
             r.model_dump(
@@ -183,7 +229,9 @@ def build() -> dict:
             for r in load_rules()
             if r.bucket != Bucket.LLM
         ],  # fmt: skip
-        "refused": [{"expression": e, "record": r, "item": i} for e, r, i in REFUSED],
+        "refused": [
+            {"expression": e, "record": r, "item": i, "whole_floats": Report.whole_floats(r)} for e, r, i in REFUSED
+        ],
         "passages": [
             {"text": t, "limit": n, "pieces": classifier.passages(t, n), "clip": _clip(t, n)} for t, n in TEXTS
         ],

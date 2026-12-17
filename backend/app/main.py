@@ -64,6 +64,9 @@ class ReportDetail(BaseModel):
     record: dict[str, Any] = Field(
         default_factory=dict, description="The report as the code checks read it, for the browser to run them offline."
     )
+    whole_floats: list[list[str | int]] = Field(
+        default_factory=list, description="The path in `record` to each float that is a whole number (10.0)."
+    )
 
 
 class RuleOut(BaseModel):
@@ -552,8 +555,15 @@ def create_app(config: Settings = settings, judge: JudgementModel | None = None)
         files = service.list_files(report)
         prepared = service.prepared(report)
         inputs = sorted(prepared.available_inputs())
+        record = prepared.data()
         return ReportDetail(
-            report=report, source=source, pages=pages, inputs=inputs, files=files, record=prepared.data()
+            report=report,
+            source=source,
+            pages=pages,
+            inputs=inputs,
+            files=files,
+            record=record,
+            whole_floats=Report.whole_floats(record),
         )
 
     @app.put("/reports/{report_id}", tags=["reports"])

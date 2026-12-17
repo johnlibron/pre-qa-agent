@@ -145,8 +145,19 @@ _LABEL_KEYS = ("caption", "address", "name", "description", "id")
 
 
 def _plain(value: object) -> str:
-    """A whole number without its ".0", as the browser's copy shows it once JSON has dropped the difference."""
-    return str(int(value)) if isinstance(value, float) and value.is_integer() else str(value)
+    """str(), with whole numbers written without their ".0" (in lists and dicts too), as the browser's copy
+    writes them."""
+    if isinstance(value, float) and value.is_integer():
+        return str(int(value))
+    if isinstance(value, list):
+        return "[" + ", ".join(_plain_item(v) for v in value) + "]"
+    if isinstance(value, dict):
+        return "{" + ", ".join(f"{_plain_item(k)}: {_plain_item(v)}" for k, v in value.items()) + "}"
+    return str(value)
+
+
+def _plain_item(value: object) -> str:
+    return repr(value) if isinstance(value, str) else _plain(value)
 
 
 def _matching_items(when: dict, data: dict) -> str:

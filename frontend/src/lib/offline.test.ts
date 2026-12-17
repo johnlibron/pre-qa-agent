@@ -1,18 +1,26 @@
 import parity from "@/test/offline-parity.json";
 import type { ReportDetail, Rule } from "./api";
-import { clip, evaluate, ExpressionError, passages } from "./expr";
+import { clip, evaluate, ExpressionError, markFloats, passages } from "./expr";
 import { keptRules, keepRules, offlineChecks } from "./offline";
 
 const rules = parity.rules as unknown as Rule[];
 
 function detailFor(c: (typeof parity.reports)[number]): ReportDetail {
   const pages = Object.entries(c.pages).map(([id, number]) => ({ number, id, title: id, body: "" }));
-  return { report: { id: c.report_id }, pages, inputs: c.inputs, record: c.record } as unknown as ReportDetail;
+  return {
+    report: { id: c.report_id },
+    pages,
+    inputs: c.inputs,
+    record: c.record,
+    whole_floats: c.whole_floats,
+  } as unknown as ReportDetail;
 }
 
 describe("the browser's code checks give the server's answers", () => {
   test.each(parity.expressions.map((c, i) => [i, c] as const))("expression case %i", (_i, c) => {
     let answer: unknown;
+    markFloats(c.record, c.whole_floats);
+    markFloats(c.item, c.item_whole_floats);
     try {
       answer = evaluate(c.expression, c.record, c.item);
     } catch {
@@ -24,6 +32,7 @@ describe("the browser's code checks give the server's answers", () => {
   test.each(parity.refused.map((c, i) => [i, c] as const))(
     "refused case %i: the browser won't risk an answer the server might not give",
     (_i, c) => {
+      markFloats(c.record, c.whole_floats);
       expect(() => evaluate(c.expression, c.record, c.item)).toThrow(ExpressionError);
     },
   );
@@ -78,4 +87,19 @@ test("rules kept in a shape this version can't read are ignored", () => {
   expect(keptRules()).toBeNull();
   localStorage.setItem("preqa.offline-rules", "not json");
   expect(keptRules()).toBeNull();
+});
+
+test("without the server's whole-float paths, a sum whose answer depends on them can't run in the browser", () => {
+  const c = parity.reports.find((r) => r.report_id === "EXP-1002")!;
+  const record = JSON.parse(JSON.stringify(c.record));
+  record.fields.lines = [{ amount: 3 }, { amount: 0.1 }, { amount: 0.2 }];
+  record.fields.total_claimed = 3.29;
+  const exp001 = rules.find((r) => r.id === "EXP-001")!;
+  const detail = { ...detailFor(c), record, whole_floats: undefined } as unknown as ReportDetail;
+  expect(offlineChecks([exp001], detail)).toEqual([
+    expect.objectContaining({ status: "not_run", reason: expect.stringContaining("may be ints or floats") }),
+  ]);
+  // told that 3 is an int, the browser answers as the server does: 3.3000000000000003 isn't within 0.01 of 3.29
+  const told = { ...detail, record: JSON.parse(JSON.stringify(record)), whole_floats: [] } as unknown as ReportDetail;
+  expect(offlineChecks([exp001], told)[0].status).toBe("flagged");
 });

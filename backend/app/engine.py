@@ -144,6 +144,22 @@ def quick_checks(
 _LABEL_KEYS = ("caption", "address", "name", "description", "id")
 
 
+def _plain(value: object) -> str:
+    """str(), with whole numbers written without their ".0" (in lists and dicts too), as the browser's copy
+    writes them."""
+    if isinstance(value, float) and value.is_integer():
+        return str(int(value))
+    if isinstance(value, list):
+        return "[" + ", ".join(_plain_item(v) for v in value) + "]"
+    if isinstance(value, dict):
+        return "{" + ", ".join(f"{_plain_item(k)}: {_plain_item(v)}" for k, v in value.items()) + "}"
+    return str(value)
+
+
+def _plain_item(value: object) -> str:
+    return repr(value) if isinstance(value, str) else _plain(value)
+
+
 def _matching_items(when: dict, data: dict) -> str:
     """For an ``any`` rule, the list items that tripped it, each named with the fields the test read:
     "Garage wall: date_stamp 2025-03-04". Empty for other rules."""
@@ -160,8 +176,8 @@ def _matching_items(when: dict, data: dict) -> str:
                 continue
         except (TypeError, ValueError):
             continue
-        label = next((str(item[k]) for k in _LABEL_KEYS if item.get(k)), "")
-        read = ", ".join(f"{f} {item.get(f)}" for f in fields if f in item)
+        label = next((_plain(item[k]) for k in _LABEL_KEYS if item.get(k)), "")
+        read = ", ".join(f"{f} {_plain(item.get(f))}" for f in fields if f in item)
         lines.append(f"{label}: {read}" if label else read)
     return "; ".join(lines)[:500]
 

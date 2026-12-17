@@ -1,4 +1,13 @@
-import { countLabel, groupFindings, retryFailed, runAnalysis, sortFindings, type AnalysisState } from "./analysis";
+import {
+  compareFindings,
+  countLabel,
+  groupFindings,
+  retryFailed,
+  runAnalysis,
+  sortFindings,
+  type AnalysisState,
+} from "./analysis";
+import { ApiError } from "./api";
 import { batch, finding, plan, run } from "@/test/fixtures";
 
 const CHECKED = { report: "r-hash", rules: "u-hash" };
@@ -243,4 +252,84 @@ test("a second retry the model doesn't answer drops the first retry's save error
   const final = await retryFailed(api, "EXP-1002", saveFailed, () => {});
   expect(final.error).toBeNull();
   expect(final.findings.find((f) => f.rule_id === "EXP-010")?.reason).toContain("The model timed out.");
+});
+
+test("when the API can't be reached, the code checks run on this device and nothing is saved", async () => {
+  const { api } = fakeApi([["EXP-009"]]);
+  api.quick.mockRejectedValue(new ApiError("The Pre-QA API isn't reachable at http://localhost:8200.", 0));
+  const offline = jest.fn(() => ({
+    findings: [finding({ rule_id: "EXP-001" }), finding({ rule_id: "EXP-002", status: "passed" })],
+    rulesFrom: "2026-12-17T10:00:00.000Z",
+  }));
+  const final = await runAnalysis(api, "EXP-1002", () => {}, { offline });
+  expect(final.phase).toBe("offline");
+  expect(final.rulesFrom).toBe("2026-12-17T10:00:00.000Z");
+  expect(final.findings.map((f) => f.rule_id)).toEqual(["EXP-001", "EXP-002"]);
+  expect(final.error).toBeNull();
+  expect(api.evaluate).not.toHaveBeenCalled();
+  expect(api.saveRun).not.toHaveBeenCalled();
+});
+
+test("an API that answers with an error, or no rules kept on the device, still stops with the message", async () => {
+  const { api } = fakeApi([["EXP-009"]]);
+  api.quick.mockRejectedValue(new ApiError("Pre-QA is switched off for this report type.", 403));
+  const offline = jest.fn(() => ({ findings: [finding()], rulesFrom: "" }));
+  expect((await runAnalysis(api, "EXP-1002", () => {}, { offline })).phase).toBe("error");
+  expect(offline).not.toHaveBeenCalled();
+  api.quick.mockRejectedValue(new ApiError("The Pre-QA API isn't reachable at http://localhost:8200.", 0));
+  const none = await runAnalysis(api, "EXP-1002", () => {}, { offline: () => null });
+  expect(none.phase).toBe("error");
+  expect(none.error).toContain("isn't reachable");
+});
+
+test("a network drop at save time keeps the model's answers and says so, rather than checking in the browser", async () => {
+  const { api } = fakeApi([["EXP-009"]]);
+  api.saveRun.mockRejectedValue(new ApiError("The Pre-QA API isn't reachable at http://localhost:8200.", 0));
+  const offline = jest.fn(() => ({ findings: [finding()], rulesFrom: "" }));
+  const final = await runAnalysis(api, "EXP-1002", () => {}, { offline });
+  expect(offline).not.toHaveBeenCalled();
+  expect(final.phase).toBe("error");
+  expect(final.findings.map((f) => f.rule_id)).toContain("EXP-009");
+});
+
+test("if the browser's checks fail, the API's error shows instead of a stuck panel", async () => {
+  const { api } = fakeApi([["EXP-009"]]);
+  api.quick.mockRejectedValue(new ApiError("The Pre-QA API isn't reachable at http://localhost:8200.", 0));
+  const final = await runAnalysis(api, "EXP-1002", () => {}, {
+    offline: () => {
+      throw new Error("kept rules damaged");
+    },
+  });
+  expect(final.phase).toBe("error");
+  expect(final.error).toContain("isn't reachable");
+});
+
+test("what changed since the last check: fixed, new, still flagged, couldn't check again, and the rest", () => {
+  const f = (rule_id: string, status: "flagged" | "passed" | "not_run") => finding({ rule_id, status });
+  const before = [f("A", "flagged"), f("B", "flagged"), f("C", "passed"), f("D", "flagged"), f("E", "passed")];
+  const after = [f("A", "passed"), f("B", "flagged"), f("C", "flagged"), f("D", "not_run"), f("E", "passed")];
+  const changes = compareFindings(before, after);
+  expect(changes.fixed.map((x) => x.rule_id)).toEqual(["A"]);
+  expect(changes.added.map((x) => x.rule_id)).toEqual(["C"]);
+  expect(changes.stillFlagged.map((x) => x.rule_id)).toEqual(["B"]);
+  expect(changes.uncheckable.map((x) => x.rule_id)).toEqual(["D"]);
+  expect(changes.unchanged).toBe(1);
+  expect(changes.firstCheck).toEqual([]);
+  expect(changes.gone).toEqual([]);
+});
+
+test("rules with no result before are a first check, and rules missing now are no longer checked", () => {
+  const f = (rule_id: string, status: "flagged" | "passed" | "not_run") => finding({ rule_id, status });
+  // a check in the browser (no model rules) followed by one on the server, and a rule that stopped applying
+  const before = [f("A", "flagged"), f("U", "not_run"), f("X", "passed")];
+  const after = [f("A", "flagged"), f("U", "passed"), f("L1", "flagged"), f("L2", "passed")];
+  const changes = compareFindings(before, after);
+  expect(changes.added).toEqual([]);
+  expect(changes.unchanged).toBe(0);
+  expect(changes.firstCheck.map((x) => [x.rule_id, x.status])).toEqual([
+    ["U", "passed"],
+    ["L1", "flagged"],
+    ["L2", "passed"],
+  ]);
+  expect(changes.gone.map((x) => x.rule_id)).toEqual(["X"]);
 });

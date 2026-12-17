@@ -98,6 +98,9 @@ export const ReportDetailSchema = z.object({
   pages: z.array(z.object({ number: z.number(), id: z.string(), title: z.string(), body: z.string() })),
   inputs: z.array(z.string()),
   files: z.array(FileInfoSchema).default([]),
+  record: z.record(z.string(), z.unknown()).default({}), // what the code checks read, for running them offline
+  // the 10.0s JSON turns into 10; without it the browser can't tell them from ints, and refuses where that matters
+  whole_floats: z.array(z.array(z.union([z.string(), z.number()]))).optional(),
 });
 export type ReportDetail = z.infer<typeof ReportDetailSchema>;
 

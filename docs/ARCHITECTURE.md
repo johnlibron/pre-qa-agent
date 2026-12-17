@@ -40,7 +40,7 @@ Rules are validated when they load: unknown operators, a code rule without an ex
 
 ### The expression language
 
-A JSON tree of one-key operators (`and`, `eq`, `gt`, `sum`, `days_between`, `any`, `contains_any`, `regex`, …) over `$.` paths into the report and `@.` paths into the current item of an `any`/`all` loop. It is small on purpose: enough for real policy checks, simple enough to review in a pull request, and impossible to run arbitrary code with. `app/expr.py` is about 150 lines.
+A JSON tree of one-key operators (`and`, `eq`, `gt`, `sum`, `days_between`, `any`, `contains_any`, `regex`, …) over `$.` paths into the report and `@.` paths into the current item of an `any`/`all` loop. It is small on purpose: enough for real policy checks, simple enough to review in a pull request, and impossible to run arbitrary code with. `app/expr.py` is under 200 lines. The web app has a copy in TypeScript (`frontend/src/lib/expr.ts`), so the code checks can run in the browser when the API can't be reached. The two are held together by `offline-parity.json`, which the server writes and both test suites read.
 
 ### The classifier
 

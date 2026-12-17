@@ -1,6 +1,7 @@
-import type { Api, Checked, Finding, Gate, Run, ValidationOverride } from "./api";
+import { type Api, ApiError, type Checked, type Finding, type Gate, type Run, type ValidationOverride } from "./api";
 
-export type Phase = "idle" | "quick" | "judging" | "saving" | "done" | "error";
+/** offline: the API couldn't be reached, so the code checks ran on this device and nothing was saved. */
+export type Phase = "idle" | "quick" | "judging" | "saving" | "done" | "error" | "offline";
 
 export type AnalysisState = {
   phase: Phase;
@@ -23,7 +24,12 @@ export type AnalysisState = {
   waiting: Finding[];
   checked: Checked | null;
   options: AnalysisOptions;
+  /** For a result checked in the browser: when the rules it used were kept. */
+  rulesFrom: string | null;
 };
+
+/** The code and text checks run in the browser, and when the rules they used were kept. */
+export type OfflineResult = { findings: Finding[]; rulesFrom: string };
 
 export type AnalysisOptions = { validationOverride?: ValidationOverride; model?: string };
 
@@ -46,6 +52,7 @@ export const IDLE: AnalysisState = {
   waiting: [],
   checked: null,
   options: {},
+  rulesFrom: null,
 };
 
 const STATUS_ORDER = { flagged: 0, not_run: 1, passed: 2 } as const;
@@ -79,6 +86,49 @@ export function groupFindings(findings: Finding[]) {
   };
 }
 
+/**
+ * What a check of the same report changed, against the findings shown before it. Only a rule with a
+ * result both times (flagged or passed) can be fixed, new or unchanged: one without a result before
+ * (it couldn't run, or wasn't checked, as the model rules aren't in the browser) is a first check, and one
+ * with a result before but missing now is no longer checked.
+ */
+export type Changes = {
+  fixed: Finding[]; // flagged before, passed now
+  added: Finding[]; // passed before, flagged now
+  stillFlagged: Finding[];
+  uncheckable: Finding[]; // checked before, couldn't run now
+  firstCheck: Finding[]; // a result now, none before
+  gone: Finding[]; // a result before, missing now
+  unchanged: number;
+};
+
+export function compareFindings(before: Finding[], after: Finding[]): Changes {
+  const was = new Map(before.map((f) => [f.rule_id, f.status]));
+  const now = new Set(after.map((f) => f.rule_id));
+  const changes: Changes = {
+    fixed: [],
+    added: [],
+    stillFlagged: [],
+    uncheckable: [],
+    firstCheck: [],
+    gone: [],
+    unchanged: 0,
+  };
+  for (const f of after) {
+    const old = was.get(f.rule_id);
+    const hadResult = old === "flagged" || old === "passed";
+    if (!hadResult) {
+      if (f.status === "not_run") changes.unchanged += 1;
+      else changes.firstCheck.push(f);
+    } else if (f.status === "not_run") changes.uncheckable.push(f);
+    else if (old === "flagged") (f.status === "flagged" ? changes.stillFlagged : changes.fixed).push(f);
+    else if (f.status === "flagged") changes.added.push(f);
+    else changes.unchanged += 1;
+  }
+  changes.gone = before.filter((f) => (f.status === "flagged" || f.status === "passed") && !now.has(f.rule_id));
+  return changes;
+}
+
 type Clock = { parallel?: number; now?: () => number };
 type JudgeApi = Pick<Api, "evaluate" | "saveRun">;
 
@@ -92,7 +142,13 @@ export async function runAnalysis(
   api: Pick<Api, "quick" | "plan" | "evaluate" | "saveRun">,
   reportId: string,
   onUpdate: (state: AnalysisState) => void,
-  { parallel = 3, now = () => Date.now(), validationOverride, model }: Clock & AnalysisOptions = {},
+  {
+    parallel = 3,
+    now = () => Date.now(),
+    validationOverride,
+    model,
+    offline,
+  }: Clock & AnalysisOptions & { offline?: () => OfflineResult | null } = {},
 ): Promise<AnalysisState> {
   const started = now();
   const options = { validationOverride, model };
@@ -115,6 +171,18 @@ export async function runAnalysis(
     });
     return await judgeAndSave(api, reportId, plan.batches, () => state, emit, { parallel, now, started });
   } catch (error) {
+    // only when nothing came back: a drop after the model answered keeps its findings and shows the error
+    const unreachable = error instanceof ApiError && error.status === 0 && state.phase === "quick";
+    let local: OfflineResult | null = null;
+    try {
+      local = unreachable && offline ? offline() : null;
+    } catch {
+      local = null; // the browser couldn't run them either: show the API's error
+    }
+    if (local) {
+      emit({ ...IDLE, phase: "offline", findings: sortFindings(local.findings), rulesFrom: local.rulesFrom, options });
+      return state;
+    }
     emit({ phase: "error", error: error instanceof Error ? error.message : "The analysis failed." });
     return state;
   }

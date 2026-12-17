@@ -7,6 +7,9 @@ cases:
     base: EXP-1001
     set:
       sections.expense_notes: "All bookings were made through the travel portal. I upgraded the return flight to business class."
+      # no approver anywhere, so a claim-level approver can't be read as approving the upgrade
+      fields.approver: null
+      sections.declaration: "I declare these expenses were incurred on company business. Submitted 28 October 2026."
     expect: flagged
   - name: an upgrade approved in advance by name
     base: EXP-1001

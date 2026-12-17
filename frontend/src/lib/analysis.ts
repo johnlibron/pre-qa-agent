@@ -136,7 +136,7 @@ export async function retryFailed(
     findings: previous.findings.filter((f) => !retrying.has(f.rule_id)),
     pending: [...retrying],
     failed: [],
-    batchesDone: previous.batchesDone - previous.failed.length,
+    batchesDone: previous.batchesDone, // a failed batch was never counted
     run: null,
     error: null,
   };
@@ -146,7 +146,24 @@ export async function retryFailed(
   };
   emit({});
   try {
-    return await judgeAndSave(api, reportId, previous.failed, () => state, emit, { parallel, now, started });
+    const spent = { input: previous.inputTokens, output: previous.outputTokens, cost: previous.costUsd };
+    const after = await judgeAndSave(api, reportId, previous.failed, () => state, emit, {
+      parallel,
+      now,
+      started,
+      spent,
+    });
+    if (after.phase !== "error" || after.failed.length !== previous.failed.length) return after;
+    // the model still doesn't answer: keep the saved run and Retry the rest, with the new reason
+    const reasons = new Map(after.findings.map((f) => [f.rule_id, f.reason]));
+    emit({
+      ...previous,
+      findings: previous.findings.map((f) =>
+        retrying.has(f.rule_id) ? { ...f, reason: reasons.get(f.rule_id) ?? f.reason } : f,
+      ),
+      durationMs: previous.durationMs,
+    });
+    return state;
   } catch (error) {
     emit({ phase: "error", error: error instanceof Error ? error.message : "The analysis failed." });
     return state;
@@ -159,7 +176,18 @@ async function judgeAndSave(
   batches: string[][],
   current: () => AnalysisState,
   emit: (patch: Partial<AnalysisState>) => void,
-  { parallel, now, started }: { parallel: number; now: () => number; started: number },
+  {
+    parallel,
+    now,
+    started,
+    spent = { input: 0, output: 0, cost: 0 },
+  }: {
+    parallel: number;
+    now: () => number;
+    started: number;
+    /** What an earlier run already saved, so a retried run records only its own spend. */
+    spent?: { input: number; output: number; cost: number };
+  },
 ): Promise<AnalysisState> {
   const { validationOverride, model } = current().options;
   let lastError = "";
@@ -209,9 +237,9 @@ async function judgeAndSave(
     model: state.model ?? "",
     findings: state.findings,
     checked: state.checked as Checked, // what the checks read when this run began (set before any batch)
-    input_tokens: state.inputTokens,
-    output_tokens: state.outputTokens,
-    cost_usd: state.costUsd,
+    input_tokens: state.inputTokens - spent.input,
+    output_tokens: state.outputTokens - spent.output,
+    cost_usd: state.costUsd - spent.cost,
     duration_ms: now() - started,
     validation_override: validationOverride,
   });

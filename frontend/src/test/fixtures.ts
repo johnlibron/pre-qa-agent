@@ -16,6 +16,7 @@ export function finding(overrides: Partial<Finding> = {}): Finding {
     decided_by: "code",
     verdict: null,
     classifier: [],
+    unanswered: false,
     ...overrides,
   };
 }
@@ -28,7 +29,13 @@ export const plan = (batches: string[][]): Plan => ({
   waiting: batches
     .flat()
     .map((id) =>
-      finding({ rule_id: id, bucket: "llm", status: "not_run", reason: "The model didn't answer this rule." }),
+      finding({
+        rule_id: id,
+        bucket: "llm",
+        status: "not_run",
+        reason: "The model didn't answer this rule.",
+        unanswered: true,
+      }),
     ),
 });
 

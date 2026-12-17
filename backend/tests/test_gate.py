@@ -255,3 +255,16 @@ def test_override_all_refuses_when_the_open_findings_changed_since_the_reviewer_
     assert missing.status_code == 409
     assert client.get(f"/runs/{run['id']}/gate").json()["open"] == 3  # nothing written
     assert override_all(client, run["id"]).status_code == 201
+
+
+def test_a_rule_the_model_did_not_answer_blocks_even_when_could_not_run_does_not():
+    unanswered = {"rule_id": "X-001", "severity": "critical", "status": "not_run", "unanswered": True}
+    assert gate.blocks(unanswered, blocks_not_run=False)
+    assert not gate.blocks({**unanswered, "severity": "warning"}, blocks_not_run=False)
+
+
+def test_the_plan_marks_its_could_not_run_cards_as_unanswered(client):
+    plan = client.post("/evaluations/plan", json={"report_id": "EXP-1002"}).json()
+    assert plan["waiting"] and all(f["unanswered"] for f in plan["waiting"])
+    quick = client.post("/evaluations/quick", json={"report_id": "EXP-1002"}).json()
+    assert not any(f["unanswered"] for f in quick["findings"])

@@ -171,3 +171,31 @@ test("Retry the rest sends only the failed batches, then saves the completed run
   expect(final.findings.filter((f) => f.rule_id === "EXP-010").map((f) => f.status)).toEqual(["passed"]);
   expect(api.saveRun).toHaveBeenCalledTimes(2);
 });
+
+test("a retry counts batches from where the first press left off, and saves only its own spend", async () => {
+  const { api } = flakyApi([["EXP-009"], ["EXP-010"], ["EXP-011"]], ["EXP-010"]);
+  const first = await runAnalysis(api, "EXP-1002", () => {});
+  expect(first.batchesDone).toBe(2);
+  api.evaluate.mockImplementation(async (_id: string, ids: string[]) =>
+    batch(ids.map((id) => finding({ rule_id: id, bucket: "llm", status: "passed", decided_by: "model" }))),
+  );
+  const states: AnalysisState[] = [];
+  const final = await retryFailed(api, "EXP-1002", first, (s) => states.push(s));
+  expect(states[0].batchesDone).toBe(2);
+  expect(final.batchesDone).toBe(final.batchesTotal);
+  const firstSave = api.saveRun.mock.calls[0][0];
+  const retrySave = api.saveRun.mock.calls[1][0];
+  expect(retrySave.cost_usd).toBeCloseTo(final.costUsd - firstSave.cost_usd);
+  expect(retrySave.input_tokens).toBe(final.inputTokens - firstSave.input_tokens);
+});
+
+test("a retry the model doesn't answer either keeps the saved run and the button", async () => {
+  const { api } = flakyApi([["EXP-009"], ["EXP-010"]], ["EXP-010"]);
+  const first = await runAnalysis(api, "EXP-1002", () => {});
+  const final = await retryFailed(api, "EXP-1002", first, () => {});
+  expect(final.phase).toBe("done");
+  expect(final.run).toEqual(first.run);
+  expect(final.failed).toEqual([["EXP-010"]]);
+  expect(final.findings.find((f) => f.rule_id === "EXP-010")?.status).toBe("not_run");
+  expect(api.saveRun).toHaveBeenCalledTimes(1);
+});

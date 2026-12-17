@@ -51,7 +51,9 @@ def checked(prepared: Report, rules: list[Rule]) -> Checked:
 def blocks(finding: dict, blocks_not_run: bool = True) -> bool:
     if finding.get("severity") != "critical":
         return False
-    return finding.get("status") == "flagged" or (blocks_not_run and finding.get("status") == "not_run")
+    if finding.get("status") == "not_run":
+        return blocks_not_run or bool(finding.get("unanswered"))
+    return finding.get("status") == "flagged"
 
 
 def blockers(findings: list[dict], blocks_not_run: bool = True) -> list[dict]:

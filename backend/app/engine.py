@@ -51,6 +51,8 @@ class Finding(BaseModel):
     decided_by: DecidedBy | None = None
     verdict: Literal["manual_review", "no_concern"] | None = None
     classifier: list[ClassifierAnswer] = Field(default_factory=list)
+    # asked of the model but not answered (a failed batch): holds the release whatever the gate settings
+    unanswered: bool = False
 
 
 def _clip(text: str, limit: int = 500) -> str:
@@ -75,7 +77,7 @@ def _finding(rule: Rule, report: Report, status: Status, **extra) -> Finding:
 
 def not_answered(rule: Rule, report: Report, reason: str) -> Finding:
     """The card for a rule the model was asked about but didn't answer."""
-    return _finding(rule, report, "not_run", reason=reason)
+    return _finding(rule, report, "not_run", reason=reason, unanswered=True)
 
 
 def _missing_reason(missing: list[str], report: Report) -> str:

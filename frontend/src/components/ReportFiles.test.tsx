@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import type { Api, FileInfo, ReportDetail } from "@/lib/api";
-import { ReportFiles } from "./ReportFiles";
+import type { Api, FileInfo, ReportDetail, Rule } from "@/lib/api";
+import { neededInputs, ReportFiles } from "./ReportFiles";
 
 const file = (overrides: Partial<FileInfo>): FileInfo => ({
   id: "sample-0",
@@ -23,7 +23,7 @@ const file = (overrides: Partial<FileInfo>): FileInfo => ({
   ...overrides,
 });
 
-const detail = (files: FileInfo[]): ReportDetail => ({
+const detail = (files: FileInfo[], inputs: string[] = []): ReportDetail => ({
   report: {
     id: "VAL-1",
     title: "A valuation",
@@ -38,18 +38,20 @@ const detail = (files: FileInfo[]): ReportDetail => ({
   },
   source: "sample",
   pages: [],
-  inputs: [],
+  inputs,
   files,
+  record: {},
+  whole_floats: [],
 });
 
-function setup(files: FileInfo[], client: Partial<Api> = {}) {
+function setup(files: FileInfo[], client: Partial<Api> = {}, inputs: string[] = []) {
   const api = {
     fileUrl: (r: string, f: string) => `http://api/${r}/${f}`,
     ...client,
   } as Api;
   render(
     <QueryClientProvider client={new QueryClient()}>
-      <ReportFiles detail={detail(files)} client={api} />
+      <ReportFiles detail={detail(files, inputs)} client={api} />
     </QueryClientProvider>,
   );
   return api;
@@ -119,4 +121,104 @@ test("uploading sends the file with its kind and attachment name", async () => {
       caption: "",
     }),
   );
+});
+
+const rule = (id: string, requires: string[], extra: Partial<Rule> = {}) =>
+  ({ id, requires, applies_to: ["property_valuation"], clients: null, tags: null, disabled: false, ...extra }) as Rule;
+
+test("the documents the checks need are listed as added or missing, and Add it picks one for the upload", async () => {
+  const rules = jest
+    .fn()
+    .mockResolvedValue([
+      rule("VAL-008", ["title_search"]),
+      rule("VAL-014", ["title_search"]),
+      rule("VAL-011", ["strata_report"]),
+      rule("VAL-015", ["photos"]),
+      rule("INC-012", ["witness_statements"], { applies_to: ["incident_report"] }),
+      rule("VAL-099", ["valuer_licence"], { disabled: true }),
+    ]);
+  setup([file({})], { rules }, ["title_search"]);
+  const needed = await screen.findByTestId("needed-inputs");
+  expect(needed).toHaveTextContent("Title search");
+  expect(needed).toHaveTextContent("needed by VAL-008, VAL-014");
+  expect(needed).toHaveTextContent("Strata report");
+  expect(needed).not.toHaveTextContent("Witness statements"); // another report type's rule
+  expect(needed).not.toHaveTextContent("Valuer licence"); // a switched-off rule
+  expect(screen.getAllByText("added")).toHaveLength(1);
+  expect(screen.getAllByText("missing")).toHaveLength(2);
+  expect(screen.getByLabelText("What is it?")).toHaveValue("strata_report"); // the first missing one
+  fireEvent.click(screen.getByRole("button", { name: "Add photos" }));
+  expect(screen.getByLabelText("What is it?")).toHaveValue("__photo");
+  expect(screen.getByLabelText("Caption")).toBeInTheDocument();
+});
+
+test("Upload and read says what it is waiting for", () => {
+  setup([]);
+  expect(screen.getByRole("button", { name: "Upload and read" })).toBeDisabled();
+  expect(screen.getByText("Choose a file first.")).toBeInTheDocument();
+  fireEvent.change(screen.getByLabelText("Choose a file"), {
+    target: { files: [new File(["x"], "permit.pdf", { type: "application/pdf" })] },
+  });
+  expect(screen.getByTestId("chosen-file")).toHaveTextContent("permit.pdf");
+  expect(screen.getByText("Name the document first.")).toBeInTheDocument();
+  fireEvent.change(screen.getByLabelText("Attachment name"), { target: { value: "building_permit" } });
+  expect(screen.getByRole("button", { name: "Upload and read" })).toBeEnabled();
+});
+
+test("only rules that would run on this report count: their type, tags and client", () => {
+  const report = detail([]);
+  expect(
+    neededInputs(
+      [
+        rule("VAL-011", ["strata_report"], { tags: ["strata"] }),
+        rule("ANY-001", ["site_plan"], { applies_to: [] }),
+        rule("VAL-008", ["title_search"], { tags: ["residential", "strata"] }),
+      ],
+      { ...report, report: { ...report.report, tags: ["residential"] } },
+    ),
+  ).toEqual([{ name: "title_search", rules: ["VAL-008"] }]);
+});
+
+test("a file that was added but couldn't be read isn't called missing", async () => {
+  const rules = jest.fn().mockResolvedValue([rule("VAL-015", ["photos"]), rule("VAL-008", ["title_search"])]);
+  setup(
+    [
+      file({ id: "p1", kind: "photo", attachment: null, date_stamp: null, method: "none" }),
+      file({ id: "d1", attachment: "title_search", method: "none", text: "" }),
+    ],
+    { rules },
+  );
+  const needed = await screen.findByTestId("needed-inputs");
+  expect(needed).not.toHaveTextContent("missing");
+  expect(screen.getAllByText("added, but couldn't be read")).toHaveLength(2);
+  expect(screen.queryByRole("button", { name: /^Add/ })).not.toBeInTheDocument();
+});
+
+test("a file chosen on one report isn't carried to the next", () => {
+  const client = { fileUrl: () => "", uploadFile: jest.fn() } as unknown as Api;
+  const qc = new QueryClient();
+  const { rerender } = render(
+    <QueryClientProvider client={qc}>
+      <ReportFiles detail={detail([])} client={client} />
+    </QueryClientProvider>,
+  );
+  fireEvent.change(screen.getByLabelText("Choose a file"), { target: { files: [new File(["x"], "a.pdf")] } });
+  expect(screen.getByTestId("chosen-file")).toHaveTextContent("a.pdf");
+  const other = detail([]);
+  rerender(
+    <QueryClientProvider client={qc}>
+      <ReportFiles detail={{ ...other, report: { ...other.report, id: "VAL-2" } }} client={client} />
+    </QueryClientProvider>,
+  );
+  expect(screen.queryByTestId("chosen-file")).not.toBeInTheDocument();
+});
+
+test("a site photo must be an image: a PDF waits with a hint", () => {
+  setup([]);
+  fireEvent.change(screen.getByLabelText("What is it?"), { target: { value: "__photo" } });
+  fireEvent.change(screen.getByLabelText("Choose a file"), {
+    target: { files: [new File(["x"], "plan.pdf", { type: "application/pdf" })] },
+  });
+  expect(screen.getByRole("button", { name: "Upload and read" })).toBeDisabled();
+  expect(screen.getByText(/A site photo must be an image/)).toBeInTheDocument();
 });

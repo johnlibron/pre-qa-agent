@@ -64,7 +64,7 @@ def test_rate_limits_bad_keys_and_blocked_prompts_are_explained(samples):
     with pytest.raises(JudgeUnavailable, match="API key not valid"):
         gemini(lambda r: bad_key).judge(report, rules)
     blocked = gemini(lambda r: httpx.Response(200, json={"promptFeedback": {"blockReason": "SAFETY"}}))
-    findings, _, _ = engine.judge_batch(report, rules, blocked)
+    findings, *_ = engine.judge_batch(report, rules, blocked)
     assert findings[0].status == "not_run" and "declined" in findings[0].reason
 
 
@@ -117,7 +117,7 @@ def test_thought_parts_are_ignored_and_a_garbled_answer_is_retried(samples):
             ]}}]},
         ]
     )  # fmt: skip
-    findings, _, _ = engine.judge_batch(
+    findings, *_ = engine.judge_batch(
         samples["VAL-3001"], [RULES["VAL-013"]], gemini(lambda r: httpx.Response(200, json=next(replies)))
     )
     assert findings[0].status == "flagged" and findings[0].evidence == "a must-see"

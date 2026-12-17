@@ -140,3 +140,120 @@ test("an overridden finding is greyed out with an Overridden badge", () => {
   expect(screen.getByTestId("finding-EXP-001")).not.toHaveAttribute("data-overridden");
   expect(screen.getByTestId("finding-EXP-001")).not.toHaveClass("bg-slate-50");
 });
+
+const two = gate({
+  open: 2,
+  blockers: [
+    { rule_id: "EXP-001", title: "t", message: "m", status: "flagged", override: null },
+    { rule_id: "EXP-004", title: "t", message: "m", status: "not_run", override: null },
+  ],
+});
+
+test("override all lists what it covers and saves one reason for every open finding", async () => {
+  const onOverrideAll = jest.fn().mockResolvedValue(undefined);
+  render(
+    <ReleaseGate
+      gate={two}
+      reviewer="Sam Reviewer"
+      onReviewer={jest.fn()}
+      onRelease={jest.fn()}
+      onOverrideAll={onOverrideAll}
+    />,
+  );
+  await userEvent.click(screen.getByRole("button", { name: "Override all (2)" }));
+  const form = screen.getByRole("form", { name: "Override all" });
+  expect(form).toHaveTextContent("EXP-001, EXP-004");
+  const save = screen.getByRole("button", { name: "Override all 2" });
+  await userEvent.type(screen.getByLabelText(/Why is it safe/), "short");
+  expect(save).toBeDisabled();
+  await userEvent.type(screen.getByLabelText(/Why is it safe/), " — both confirmed with the client today.");
+  await userEvent.click(save);
+  expect(onOverrideAll).toHaveBeenCalledWith("short — both confirmed with the client today.", ["EXP-001", "EXP-004"]);
+});
+
+test("override all is offered only with two or more open findings and overrides allowed, enabled only with a name", () => {
+  const props = { reviewer: "Sam Reviewer", onReviewer: jest.fn(), onRelease: jest.fn(), onOverrideAll: jest.fn() };
+  const { rerender } = render(<ReleaseGate gate={gate()} {...props} />);
+  expect(screen.queryByRole("button", { name: /Override all/ })).not.toBeInTheDocument();
+  rerender(<ReleaseGate gate={{ ...two, can_override: false }} {...props} />);
+  expect(screen.queryByRole("button", { name: /Override all/ })).not.toBeInTheDocument();
+  rerender(<ReleaseGate gate={two} {...props} reviewer="" />);
+  expect(screen.getByRole("button", { name: "Override all (2)" })).toBeDisabled();
+});
+
+test("override all starts afresh when it goes away and comes back, or is cancelled", async () => {
+  const props = { reviewer: "Sam Reviewer", onReviewer: jest.fn(), onRelease: jest.fn(), onOverrideAll: jest.fn() };
+  const { rerender } = render(<ReleaseGate gate={two} {...props} />);
+  await userEvent.click(screen.getByRole("button", { name: "Override all (2)" }));
+  await userEvent.type(screen.getByLabelText(/Why is it safe/), "An old reason for an old list.");
+  rerender(<ReleaseGate gate={{ ...two, open: 1, blockers: two.blockers.slice(0, 1) }} {...props} />);
+  rerender(<ReleaseGate gate={two} {...props} />);
+  expect(screen.queryByRole("form", { name: "Override all" })).not.toBeInTheDocument();
+  await userEvent.click(screen.getByRole("button", { name: "Override all (2)" }));
+  expect(screen.getByLabelText(/Why is it safe/)).toHaveValue("");
+  await userEvent.type(screen.getByLabelText(/Why is it safe/), "Typed, then thought better of it.");
+  await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
+  await userEvent.click(screen.getByRole("button", { name: "Override all (2)" }));
+  expect(screen.getByLabelText(/Why is it safe/)).toHaveValue("");
+});
+
+test("override all sends the findings the form showed, even if more open while it is filled in", async () => {
+  const onOverrideAll = jest.fn().mockResolvedValue(undefined);
+  const props = { reviewer: "Sam Reviewer", onReviewer: jest.fn(), onRelease: jest.fn(), onOverrideAll };
+  const { rerender } = render(<ReleaseGate gate={two} {...props} />);
+  await userEvent.click(screen.getByRole("button", { name: "Override all (2)" }));
+  await userEvent.type(screen.getByLabelText(/Why is it safe/), "Both confirmed with the client today.");
+  const third = { rule_id: "EXP-011", title: "t", message: "m", status: "flagged" as const, override: null };
+  rerender(<ReleaseGate gate={{ ...two, open: 3, blockers: [...two.blockers, third] }} {...props} />);
+  expect(screen.getByRole("form", { name: "Override all" })).toHaveTextContent("EXP-001, EXP-004");
+  expect(screen.getByRole("form", { name: "Override all" })).not.toHaveTextContent("EXP-011");
+  await userEvent.click(screen.getByRole("button", { name: "Override all 2" }));
+  expect(onOverrideAll).toHaveBeenCalledWith("Both confirmed with the client today.", ["EXP-001", "EXP-004"]);
+});
+
+test("a refused override all goes back to the button with the reason kept, so the new list can be looked at", async () => {
+  const onOverrideAll = jest.fn().mockRejectedValueOnce(new Error("The open findings changed since you looked."));
+  const props = { reviewer: "Sam Reviewer", onReviewer: jest.fn(), onRelease: jest.fn(), onOverrideAll };
+  const third = { rule_id: "EXP-011", title: "t", message: "m", status: "flagged" as const, override: null };
+  const { rerender } = render(
+    <ReleaseGate gate={{ ...two, open: 3, blockers: [...two.blockers, third] }} {...props} />,
+  );
+  await userEvent.click(screen.getByRole("button", { name: "Override all (3)" }));
+  await userEvent.type(screen.getByLabelText(/Why is it safe/), "All confirmed with the client today.");
+  rerender(<ReleaseGate gate={two} {...props} />); // EXP-011 overridden on its own meanwhile
+  await userEvent.click(screen.getByRole("button", { name: "Override all 3" }));
+  expect(screen.getByRole("alert")).toHaveTextContent("changed since you looked");
+  expect(screen.queryByRole("form", { name: "Override all" })).not.toBeInTheDocument();
+  await userEvent.click(screen.getByRole("button", { name: "Override all (2)" }));
+  expect(screen.getByRole("form", { name: "Override all" })).toHaveTextContent("EXP-001, EXP-004");
+  expect(screen.getByLabelText(/Why is it safe/)).toHaveValue("All confirmed with the client today.");
+  await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
+  expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+});
+
+test("without a name the gate says why Release and Override all wait", () => {
+  const props = { onReviewer: jest.fn(), onRelease: jest.fn(), onOverrideAll: jest.fn() };
+  const { rerender } = render(<ReleaseGate gate={two} reviewer="" {...props} />);
+  expect(screen.getByTestId("name-hint")).toHaveTextContent("Type your name first");
+  rerender(<ReleaseGate gate={two} reviewer="Sam Reviewer" {...props} />);
+  expect(screen.queryByTestId("name-hint")).not.toBeInTheDocument();
+});
+
+test("a critical check that could not run is named as such in the gate, not as a finding", () => {
+  const props = { reviewer: "Sam Reviewer", onReviewer: jest.fn(), onRelease: jest.fn() };
+  const { rerender } = render(<ReleaseGate gate={{ ...two, open: 1, blockers: two.blockers.slice(1) }} {...props} />);
+  expect(
+    screen.getByText("Blocked: 1 critical check couldn't run. See the card for why, or override."),
+  ).toBeInTheDocument();
+  rerender(<ReleaseGate gate={two} {...props} />);
+  expect(
+    screen.getByText("Blocked: 1 critical finding and 1 critical check that couldn't run, to fix or override."),
+  ).toBeInTheDocument();
+});
+
+test("the headline for a check that couldn't run doesn't promise an attachment will fix it", () => {
+  const props = { reviewer: "Sam Reviewer", onReviewer: jest.fn(), onRelease: jest.fn() };
+  render(<ReleaseGate gate={{ ...two, open: 1, blockers: two.blockers.slice(1) }} {...props} />);
+  expect(screen.getByTestId("release-gate")).not.toHaveTextContent("Add what it needs");
+  expect(screen.getByTestId("release-gate")).toHaveTextContent("See the card for why");
+});

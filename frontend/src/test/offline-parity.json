@@ -1,0 +1,4273 @@
+{
+ "expressions": [
+  {
+   "answer": true,
+   "expression": {
+    "and": [
+     true,
+     {
+      "eq": [
+       "$.a",
+       1
+      ]
+     }
+    ]
+   },
+   "item": null,
+   "item_whole_floats": [],
+   "record": {
+    "a": 1
+   },
+   "whole_floats": []
+  },
+  {
+   "answer": false,
+   "expression": {
+    "or": [
+     false,
+     {
+      "ne": [
+       "$.a",
+       1
+      ]
+     }
+    ]
+   },
+   "item": null,
+   "item_whole_floats": [],
+   "record": {
+    "a": 1.0
+   },
+   "whole_floats": [
+    [
+     "a"
+    ]
+   ]
+  },
+  {
+   "answer": true,
+   "expression": {
+    "not": {
+     "present": "$.a"
+    }
+   },
+   "item": null,
+   "item_whole_floats": [],
+   "record": {
+    "a": ""
+   },
+   "whole_floats": []
+  },
+  {
+   "answer": true,
+   "expression": {
+    "present": "$.a.0.b"
+   },
+   "item": null,
+   "item_whole_floats": [],
+   "record": {
+    "a": [
+     {
+      "b": 0
+     }
+    ]
+   },
+   "whole_floats": []
+  },
+  {
+   "answer": true,
+   "expression": {
+    "absent": "$.a"
+   },
+   "item": null,
+   "item_whole_floats": [],
+   "record": {
+    "a": []
+   },
+   "whole_floats": []
+  },
+  {
+   "answer": true,
+   "expression": {
+    "absent": "$.a"
+   },
+   "item": null,
+   "item_whole_floats": [],
+   "record": {
+    "a": {}
+   },
+   "whole_floats": []
+  },
+  {
+   "answer": true,
+   "expression": {
+    "eq": [
+     "$.a",
+     "$.b"
+    ]
+   },
+   "item": null,
+   "item_whole_floats": [],
+   "record": {
+    "a": [
+     1,
+     {
+      "x": true
+     }
+    ],
+    "b": [
+     1.0,
+     {
+      "x": 1
+     }
+    ]
+   },
+   "whole_floats": [
+    [
+     "b",
+     0
+    ]
+   ]
+  },
+  {
+   "answer": false,
+   "expression": {
+    "eq": [
+     "$.a",
+     "$.b"
+    ]
+   },
+   "item": null,
+   "item_whole_floats": [],
+   "record": {
+    "a": "1",
+    "b": 1
+   },
+   "whole_floats": []
+  },
+  {
+   "answer": true,
+   "expression": {
+    "gt": [
+     "$.a",
+     3
+    ]
+   },
+   "item": null,
+   "item_whole_floats": [],
+   "record": {
+    "a": 3.5
+   },
+   "whole_floats": []
+  },
+  {
+   "answer": false,
+   "expression": {
+    "gt": [
+     "$.a",
+     3
+    ]
+   },
+   "item": null,
+   "item_whole_floats": [],
+   "record": {
+    "a": null
+   },
+   "whole_floats": []
+  },
+  {
+   "answer": true,
+   "expression": {
+    "gte": [
+     "$.a",
+     "$.b"
+    ]
+   },
+   "item": null,
+   "item_whole_floats": [],
+   "record": {
+    "a": "2026-01-02",
+    "b": "2026-01-02"
+   },
+   "whole_floats": []
+  },
+  {
+   "answer": "error",
+   "expression": {
+    "lt": [
+     "$.a",
+     3
+    ]
+   },
+   "item": null,
+   "item_whole_floats": [],
+   "record": {
+    "a": "2"
+   },
+   "whole_floats": []
+  },
+  {
+   "answer": true,
+   "expression": {
+    "lte": [
+     "$.a",
+     true
+    ]
+   },
+   "item": null,
+   "item_whole_floats": [],
+   "record": {
+    "a": 1
+   },
+   "whole_floats": []
+  },
+  {
+   "answer": true,
+   "expression": {
+    "in": [
+     "$.a",
+     [
+      "x",
+      "$.b"
+     ]
+    ]
+   },
+   "item": null,
+   "item_whole_floats": [],
+   "record": {
+    "a": "y",
+    "b": "y"
+   },
+   "whole_floats": []
+  },
+  {
+   "answer": 2,
+   "expression": {
+    "add": [
+     "$.a",
+     "$.b"
+    ]
+   },
+   "item": null,
+   "item_whole_floats": [],
+   "record": {
+    "a": null,
+    "b": 2
+   },
+   "whole_floats": []
+  },
+  {
+   "answer": "error",
+   "expression": {
+    "add": [
+     "$.a",
+     "$.b"
+    ]
+   },
+   "item": null,
+   "item_whole_floats": [],
+   "record": {
+    "a": "x",
+    "b": "y"
+   },
+   "whole_floats": []
+  },
+  {
+   "answer": "error",
+   "expression": {
+    "add": [
+     "$.a",
+     1
+    ]
+   },
+   "item": null,
+   "item_whole_floats": [],
+   "record": {
+    "a": "x"
+   },
+   "whole_floats": []
+  },
+  {
+   "answer": 7.5,
+   "expression": {
+    "sub": [
+     "$.a",
+     "$.b"
+    ]
+   },
+   "item": null,
+   "item_whole_floats": [],
+   "record": {
+    "a": 10,
+    "b": 2.5
+   },
+   "whole_floats": []
+  },
+  {
+   "answer": 0.30000000000000004,
+   "expression": {
+    "mul": [
+     "$.a",
+     3
+    ]
+   },
+   "item": null,
+   "item_whole_floats": [],
+   "record": {
+    "a": 0.1
+   },
+   "whole_floats": []
+  },
+  {
+   "answer": 3,
+   "expression": {
+    "abs": {
+     "sub": [
+      1,
+      4
+     ]
+    }
+   },
+   "item": null,
+   "item_whole_floats": [],
+   "record": {},
+   "whole_floats": []
+  },
+  {
+   "answer": "error",
+   "expression": {
+    "abs": "$.a"
+   },
+   "item": null,
+   "item_whole_floats": [],
+   "record": {
+    "a": "x"
+   },
+   "whole_floats": []
+  },
+  {
+   "answer": 5,
+   "expression": {
+    "len": "$.a"
+   },
+   "item": null,
+   "item_whole_floats": [],
+   "record": {
+    "a": "h\u00e9llo"
+   },
+   "whole_floats": []
+  },
+  {
+   "answer": 0,
+   "expression": {
+    "len": "$.a"
+   },
+   "item": null,
+   "item_whole_floats": [],
+   "record": {
+    "a": 5
+   },
+   "whole_floats": []
+  },
+  {
+   "answer": 3.5,
+   "expression": {
+    "sum": [
+     "$.a",
+     "n"
+    ]
+   },
+   "item": null,
+   "item_whole_floats": [],
+   "record": {
+    "a": [
+     {
+      "n": 1
+     },
+     {
+      "n": 2.5
+     },
+     {
+      "m": 9
+     },
+     4
+    ]
+   },
+   "whole_floats": []
+  },
+  {
+   "answer": 0,
+   "expression": {
+    "sum": [
+     "$.a",
+     "n"
+    ]
+   },
+   "item": null,
+   "item_whole_floats": [],
+   "record": {
+    "a": []
+   },
+   "whole_floats": []
+  },
+  {
+   "answer": 1,
+   "expression": {
+    "min": [
+     "$.a",
+     "n"
+    ]
+   },
+   "item": null,
+   "item_whole_floats": [],
+   "record": {
+    "a": [
+     {
+      "n": 3
+     },
+     {
+      "n": 1
+     }
+    ]
+   },
+   "whole_floats": []
+  },
+  {
+   "answer": null,
+   "expression": {
+    "max": [
+     "$.a",
+     "n"
+    ]
+   },
+   "item": null,
+   "item_whole_floats": [],
+   "record": {
+    "a": []
+   },
+   "whole_floats": []
+  },
+  {
+   "answer": "error",
+   "expression": {
+    "max": [
+     "$.a",
+     "n"
+    ]
+   },
+   "item": null,
+   "item_whole_floats": [],
+   "record": {
+    "a": [
+     {
+      "n": 1
+     },
+     {
+      "n": "x"
+     }
+    ]
+   },
+   "whole_floats": []
+  },
+  {
+   "answer": true,
+   "expression": {
+    "contains_any": [
+     "$.a",
+     [
+      "Partner",
+      "spouse"
+     ]
+    ]
+   },
+   "item": null,
+   "item_whole_floats": [],
+   "record": {
+    "a": "My PARTNER came"
+   },
+   "whole_floats": []
+  },
+  {
+   "answer": true,
+   "expression": {
+    "contains_any": [
+     "$.a",
+     [
+      "true"
+     ]
+    ]
+   },
+   "item": null,
+   "item_whole_floats": [],
+   "record": {
+    "a": true
+   },
+   "whole_floats": []
+  },
+  {
+   "answer": "120",
+   "expression": {
+    "regex": [
+     "$.a",
+     "total (\\d+)"
+    ]
+   },
+   "item": null,
+   "item_whole_floats": [],
+   "record": {
+    "a": "Total 120 USD"
+   },
+   "whole_floats": []
+  },
+  {
+   "answer": "Total 120",
+   "expression": {
+    "regex": [
+     "$.a",
+     "total \\d+"
+    ]
+   },
+   "item": null,
+   "item_whole_floats": [],
+   "record": {
+    "a": "Total 120 USD"
+   },
+   "whole_floats": []
+  },
+  {
+   "answer": null,
+   "expression": {
+    "regex": [
+     "$.a",
+     "x(y)?z"
+    ]
+   },
+   "item": null,
+   "item_whole_floats": [],
+   "record": {
+    "a": "xz"
+   },
+   "whole_floats": []
+  },
+  {
+   "answer": null,
+   "expression": {
+    "regex": [
+     "$.a",
+     "nothing"
+    ]
+   },
+   "item": null,
+   "item_whole_floats": [],
+   "record": {
+    "a": null
+   },
+   "whole_floats": []
+  },
+  {
+   "answer": 28,
+   "expression": {
+    "days_between": [
+     "$.a",
+     "$.b"
+    ]
+   },
+   "item": null,
+   "item_whole_floats": [],
+   "record": {
+    "a": "2026-03-01",
+    "b": "2026-02-01"
+   },
+   "whole_floats": []
+  },
+  {
+   "answer": null,
+   "expression": {
+    "days_between": [
+     "$.a",
+     "$.b"
+    ]
+   },
+   "item": null,
+   "item_whole_floats": [],
+   "record": {
+    "a": "2026-03-01",
+    "b": null
+   },
+   "whole_floats": []
+  },
+  {
+   "answer": "error",
+   "expression": {
+    "days_between": [
+     "$.a",
+     "$.b"
+    ]
+   },
+   "item": null,
+   "item_whole_floats": [],
+   "record": {
+    "a": "2026-03-01",
+    "b": "1 March"
+   },
+   "whole_floats": []
+  },
+  {
+   "answer": true,
+   "expression": {
+    "any": [
+     "$.a",
+     {
+      "gt": [
+       "@.n",
+       1
+      ]
+     }
+    ]
+   },
+   "item": null,
+   "item_whole_floats": [],
+   "record": {
+    "a": [
+     {
+      "n": 1
+     },
+     {
+      "n": 2
+     }
+    ]
+   },
+   "whole_floats": []
+  },
+  {
+   "answer": false,
+   "expression": {
+    "all": [
+     "$.a",
+     {
+      "gt": [
+       "@.n",
+       1
+      ]
+     }
+    ]
+   },
+   "item": null,
+   "item_whole_floats": [],
+   "record": {
+    "a": [
+     {
+      "n": 1
+     },
+     {
+      "n": 2
+     }
+    ]
+   },
+   "whole_floats": []
+  },
+  {
+   "answer": true,
+   "expression": {
+    "all": [
+     "$.a",
+     {
+      "gt": [
+       "@.n",
+       1
+      ]
+     }
+    ]
+   },
+   "item": null,
+   "item_whole_floats": [],
+   "record": {
+    "a": []
+   },
+   "whole_floats": []
+  },
+  {
+   "answer": true,
+   "expression": {
+    "any": [
+     "$.a",
+     {
+      "eq": [
+       "@",
+       "k"
+      ]
+     }
+    ]
+   },
+   "item": null,
+   "item_whole_floats": [],
+   "record": {
+    "a": {
+     "k": 1
+    }
+   },
+   "whole_floats": []
+  },
+  {
+   "answer": true,
+   "expression": {
+    "any": [
+     "$.a",
+     {
+      "eq": [
+       "@",
+       "b"
+      ]
+     }
+    ]
+   },
+   "item": null,
+   "item_whole_floats": [],
+   "record": {
+    "a": "abc"
+   },
+   "whole_floats": []
+  },
+  {
+   "answer": true,
+   "expression": {
+    "eq": [
+     "@.x",
+     2
+    ]
+   },
+   "item": {
+    "x": 2
+   },
+   "item_whole_floats": [],
+   "record": {},
+   "whole_floats": []
+  },
+  {
+   "answer": true,
+   "expression": {
+    "ask": {
+     "phrases": [
+      "p"
+     ],
+     "question": "q",
+     "text": "$.a"
+    }
+   },
+   "item": null,
+   "item_whole_floats": [],
+   "record": {
+    "a": "p"
+   },
+   "whole_floats": []
+  },
+  {
+   "answer": "end",
+   "expression": {
+    "regex": [
+     "$.a",
+     "end\\Z"
+    ]
+   },
+   "item": null,
+   "item_whole_floats": [],
+   "record": {
+    "a": "the end"
+   },
+   "whole_floats": []
+  },
+  {
+   "answer": "abc",
+   "expression": {
+    "regex": [
+     "$.a",
+     "\\Aabc"
+    ]
+   },
+   "item": null,
+   "item_whole_floats": [],
+   "record": {
+    "a": "abc"
+   },
+   "whole_floats": []
+  },
+  {
+   "answer": "x",
+   "expression": {
+    "regex": [
+     "$.a",
+     "x$"
+    ]
+   },
+   "item": null,
+   "item_whole_floats": [],
+   "record": {
+    "a": "x\n"
+   },
+   "whole_floats": []
+  },
+  {
+   "answer": "$",
+   "expression": {
+    "regex": [
+     "$.a",
+     "[$]"
+    ]
+   },
+   "item": null,
+   "item_whole_floats": [],
+   "record": {
+    "a": "cost $5"
+   },
+   "whole_floats": []
+  },
+  {
+   "answer": "aa",
+   "expression": {
+    "regex": [
+     "$.a",
+     "a{,2}"
+    ]
+   },
+   "item": null,
+   "item_whole_floats": [],
+   "record": {
+    "a": "aa"
+   },
+   "whole_floats": []
+  },
+  {
+   "answer": "\u001c",
+   "expression": {
+    "regex": [
+     "$.a",
+     "(\\s)"
+    ]
+   },
+   "item": null,
+   "item_whole_floats": [],
+   "record": {
+    "a": "a\u001cb"
+   },
+   "whole_floats": []
+  },
+  {
+   "answer": "ab",
+   "expression": {
+    "regex": [
+     "$.a",
+     "([^\\s]+)"
+    ]
+   },
+   "item": null,
+   "item_whole_floats": [],
+   "record": {
+    "a": "\u001cab"
+   },
+   "whole_floats": []
+  },
+  {
+   "answer": "ab",
+   "expression": {
+    "regex": [
+     "$.a",
+     "(?P<n>ab)"
+    ]
+   },
+   "item": null,
+   "item_whole_floats": [],
+   "record": {
+    "a": "xab"
+   },
+   "whole_floats": []
+  },
+  {
+   "answer": "abc",
+   "expression": {
+    "regex": [
+     "$.a",
+     "(?i)ABC"
+    ]
+   },
+   "item": null,
+   "item_whole_floats": [],
+   "record": {
+    "a": "abc"
+   },
+   "whole_floats": []
+  },
+  {
+   "answer": "a\nb",
+   "expression": {
+    "regex": [
+     "$.a",
+     "(?s)a.b"
+    ]
+   },
+   "item": null,
+   "item_whole_floats": [],
+   "record": {
+    "a": "a\nb"
+   },
+   "whole_floats": []
+  },
+  {
+   "answer": null,
+   "expression": {
+    "regex": [
+     "$.a",
+     "a.b"
+    ]
+   },
+   "item": null,
+   "item_whole_floats": [],
+   "record": {
+    "a": "a\nb"
+   },
+   "whole_floats": []
+  },
+  {
+   "answer": "total",
+   "expression": {
+    "regex": [
+     "$.a",
+     "(\\w+)"
+    ]
+   },
+   "item": null,
+   "item_whole_floats": [],
+   "record": {
+    "a": "total 12"
+   },
+   "whole_floats": []
+  },
+  {
+   "answer": "x",
+   "expression": {
+    "regex": [
+     "$.a",
+     "x(?=y)"
+    ]
+   },
+   "item": null,
+   "item_whole_floats": [],
+   "record": {
+    "a": "xy"
+   },
+   "whole_floats": []
+  },
+  {
+   "answer": 30.74,
+   "expression": {
+    "sum": [
+     "$.a",
+     "n"
+    ]
+   },
+   "item": null,
+   "item_whole_floats": [],
+   "record": {
+    "a": [
+     {
+      "n": 10.0
+     },
+     {
+      "n": 10.37
+     },
+     {
+      "n": 10.37
+     }
+    ]
+   },
+   "whole_floats": [
+    [
+     "a",
+     0,
+     "n"
+    ]
+   ]
+  },
+  {
+   "answer": true,
+   "expression": {
+    "eq": [
+     {
+      "sum": [
+       "$.a",
+       "n"
+      ]
+     },
+     1.0
+    ]
+   },
+   "item": null,
+   "item_whole_floats": [],
+   "record": {
+    "a": [
+     {
+      "n": 0.1
+     },
+     {
+      "n": 0.1
+     },
+     {
+      "n": 0.1
+     },
+     {
+      "n": 0.1
+     },
+     {
+      "n": 0.1
+     },
+     {
+      "n": 0.1
+     },
+     {
+      "n": 0.1
+     },
+     {
+      "n": 0.1
+     },
+     {
+      "n": 0.1
+     },
+     {
+      "n": 0.1
+     }
+    ]
+   },
+   "whole_floats": []
+  },
+  {
+   "answer": true,
+   "expression": {
+    "absent": "$.fields.constructor"
+   },
+   "item": null,
+   "item_whole_floats": [],
+   "record": {
+    "fields": {}
+   },
+   "whole_floats": []
+  },
+  {
+   "answer": false,
+   "expression": {
+    "present": "$.a.toString"
+   },
+   "item": null,
+   "item_whole_floats": [],
+   "record": {
+    "a": {}
+   },
+   "whole_floats": []
+  },
+  {
+   "answer": 0,
+   "expression": {
+    "sum": [
+     "$.a",
+     "valueOf"
+    ]
+   },
+   "item": null,
+   "item_whole_floats": [],
+   "record": {
+    "a": [
+     {},
+     {}
+    ]
+   },
+   "whole_floats": []
+  },
+  {
+   "answer": true,
+   "expression": {
+    "contains_any": [
+     "$.a",
+     [
+      "['x', None, True]"
+     ]
+    ]
+   },
+   "item": null,
+   "item_whole_floats": [],
+   "record": {
+    "a": [
+     "x",
+     null,
+     true
+    ]
+   },
+   "whole_floats": []
+  },
+  {
+   "answer": "'b': 1.5",
+   "expression": {
+    "regex": [
+     "$.a",
+     "('b': 1.5)"
+    ]
+   },
+   "item": null,
+   "item_whole_floats": [],
+   "record": {
+    "a": {
+     "b": 1.5
+    }
+   },
+   "whole_floats": []
+  },
+  {
+   "answer": true,
+   "expression": {
+    "contains_any": [
+     "$.a",
+     [
+      "1e-05"
+     ]
+    ]
+   },
+   "item": null,
+   "item_whole_floats": [],
+   "record": {
+    "a": 1e-05
+   },
+   "whole_floats": []
+  },
+  {
+   "answer": true,
+   "expression": {
+    "contains_any": [
+     "$.a",
+     [
+      "10.5"
+     ]
+    ]
+   },
+   "item": null,
+   "item_whole_floats": [],
+   "record": {
+    "a": 10.5
+   },
+   "whole_floats": []
+  },
+  {
+   "answer": true,
+   "expression": {
+    "contains_any": [
+     "$.a",
+     [
+      "\"it's\""
+     ]
+    ]
+   },
+   "item": null,
+   "item_whole_floats": [],
+   "record": {
+    "a": [
+     "it's"
+    ]
+   },
+   "whole_floats": []
+  },
+  {
+   "answer": "error",
+   "expression": {
+    "days_between": [
+     "$.a",
+     "$.b"
+    ]
+   },
+   "item": null,
+   "item_whole_floats": [],
+   "record": {
+    "a": "202603-01",
+    "b": "2026-03-01"
+   },
+   "whole_floats": []
+  },
+  {
+   "answer": 30,
+   "expression": {
+    "days_between": [
+     "$.a",
+     "$.b"
+    ]
+   },
+   "item": null,
+   "item_whole_floats": [],
+   "record": {
+    "a": "20260301",
+    "b": "2026-03-31"
+   },
+   "whole_floats": []
+  },
+  {
+   "answer": 30,
+   "expression": {
+    "days_between": [
+     "$.a",
+     "$.b"
+    ]
+   },
+   "item": null,
+   "item_whole_floats": [],
+   "record": {
+    "a": "0099-01-01",
+    "b": "0099-01-31"
+   },
+   "whole_floats": []
+  },
+  {
+   "answer": 1,
+   "expression": {
+    "days_between": [
+     "$.a",
+     "$.b"
+    ]
+   },
+   "item": null,
+   "item_whole_floats": [],
+   "record": {
+    "a": "2026-W10-1",
+    "b": "2026-03-01"
+   },
+   "whole_floats": []
+  },
+  {
+   "answer": 7,
+   "expression": {
+    "days_between": [
+     "$.a",
+     "$.b"
+    ]
+   },
+   "item": null,
+   "item_whole_floats": [],
+   "record": {
+    "a": "2026W107",
+    "b": "2026-03-01"
+   },
+   "whole_floats": []
+  },
+  {
+   "answer": "error",
+   "expression": {
+    "days_between": [
+     "$.a",
+     "$.b"
+    ]
+   },
+   "item": null,
+   "item_whole_floats": [],
+   "record": {
+    "a": "2026-02-30",
+    "b": "2026-03-01"
+   },
+   "whole_floats": []
+  },
+  {
+   "answer": 1,
+   "expression": {
+    "days_between": [
+     "$.a",
+     "$.b"
+    ]
+   },
+   "item": null,
+   "item_whole_floats": [],
+   "record": {
+    "a": "2026-W10",
+    "b": "2026-03-01"
+   },
+   "whole_floats": []
+  },
+  {
+   "answer": 27,
+   "expression": {
+    "days_between": [
+     "$.a",
+     "$.b"
+    ]
+   },
+   "item": null,
+   "item_whole_floats": [],
+   "record": {
+    "a": "2026-W53-1",
+    "b": "2026-12-01"
+   },
+   "whole_floats": []
+  },
+  {
+   "answer": "error",
+   "expression": {
+    "days_between": [
+     "$.a",
+     "$.b"
+    ]
+   },
+   "item": null,
+   "item_whole_floats": [],
+   "record": {
+    "a": "2025-W53-1",
+    "b": "2025-12-01"
+   },
+   "whole_floats": []
+  },
+  {
+   "answer": "error",
+   "expression": {
+    "days_between": [
+     "$.a",
+     "$.b"
+    ]
+   },
+   "item": null,
+   "item_whole_floats": [],
+   "record": {
+    "a": "2026-W10-8",
+    "b": "2026-03-01"
+   },
+   "whole_floats": []
+  },
+  {
+   "answer": true,
+   "expression": {
+    "gt": [
+     "$.a",
+     "$.b"
+    ]
+   },
+   "item": null,
+   "item_whole_floats": [],
+   "record": {
+    "a": "\ud83d\ude00",
+    "b": "\uffff"
+   },
+   "whole_floats": []
+  },
+  {
+   "answer": 2,
+   "expression": {
+    "len": "$.a"
+   },
+   "item": null,
+   "item_whole_floats": [],
+   "record": {
+    "a": "a\ud83d\ude00"
+   },
+   "whole_floats": []
+  },
+  {
+   "answer": 3.3000000000000003,
+   "expression": {
+    "sum": [
+     "$.a",
+     "n"
+    ]
+   },
+   "item": null,
+   "item_whole_floats": [],
+   "record": {
+    "a": [
+     {
+      "n": 3
+     },
+     {
+      "n": 0.1
+     },
+     {
+      "n": 0.2
+     }
+    ]
+   },
+   "whole_floats": []
+  },
+  {
+   "answer": 3.3,
+   "expression": {
+    "sum": [
+     "$.a",
+     "n"
+    ]
+   },
+   "item": null,
+   "item_whole_floats": [],
+   "record": {
+    "a": [
+     {
+      "n": 3.0
+     },
+     {
+      "n": 0.1
+     },
+     {
+      "n": 0.2
+     }
+    ]
+   },
+   "whole_floats": [
+    [
+     "a",
+     0,
+     "n"
+    ]
+   ]
+  },
+  {
+   "answer": 30.739999999999995,
+   "expression": {
+    "sum": [
+     "$.a",
+     "n"
+    ]
+   },
+   "item": null,
+   "item_whole_floats": [],
+   "record": {
+    "a": [
+     {
+      "n": 10
+     },
+     {
+      "n": 10.37
+     },
+     {
+      "n": 10.37
+     }
+    ]
+   },
+   "whole_floats": []
+  },
+  {
+   "answer": 3.5999999999999996,
+   "expression": {
+    "sum": [
+     "$.a",
+     "n"
+    ]
+   },
+   "item": null,
+   "item_whole_floats": [],
+   "record": {
+    "a": [
+     {
+      "n": 0.1
+     },
+     {
+      "n": 0.2
+     },
+     {
+      "n": 3
+     },
+     {
+      "n": 0.3
+     }
+    ]
+   },
+   "whole_floats": []
+  },
+  {
+   "answer": 1.8,
+   "expression": {
+    "sum": [
+     "$.a",
+     "n"
+    ]
+   },
+   "item": null,
+   "item_whole_floats": [],
+   "record": {
+    "a": [
+     {
+      "n": true
+     },
+     {
+      "n": 0.1
+     },
+     {
+      "n": 0.7
+     }
+    ]
+   },
+   "whole_floats": []
+  },
+  {
+   "answer": "s",
+   "expression": {
+    "regex": [
+     "$.a",
+     "(\u017f)"
+    ]
+   },
+   "item": null,
+   "item_whole_floats": [],
+   "record": {
+    "a": "s"
+   },
+   "whole_floats": []
+  },
+  {
+   "answer": "\u017f",
+   "expression": {
+    "regex": [
+     "$.a",
+     "(s)"
+    ]
+   },
+   "item": null,
+   "item_whole_floats": [],
+   "record": {
+    "a": "\u017f"
+   },
+   "whole_floats": []
+  },
+  {
+   "answer": "k",
+   "expression": {
+    "regex": [
+     "$.a",
+     "(\u212a)"
+    ]
+   },
+   "item": null,
+   "item_whole_floats": [],
+   "record": {
+    "a": "k"
+   },
+   "whole_floats": []
+  },
+  {
+   "answer": "\u1e9e",
+   "expression": {
+    "regex": [
+     "$.a",
+     "(\u00df)"
+    ]
+   },
+   "item": null,
+   "item_whole_floats": [],
+   "record": {
+    "a": "\u1e9e"
+   },
+   "whole_floats": []
+  },
+  {
+   "answer": "\u017f",
+   "expression": {
+    "regex": [
+     "$.a",
+     "([a-z])"
+    ]
+   },
+   "item": null,
+   "item_whole_floats": [],
+   "record": {
+    "a": "\u017f"
+   },
+   "whole_floats": []
+  },
+  {
+   "answer": null,
+   "expression": {
+    "regex": [
+     "$.a",
+     "([^a-z])"
+    ]
+   },
+   "item": null,
+   "item_whole_floats": [],
+   "record": {
+    "a": "\u017f"
+   },
+   "whole_floats": []
+  },
+  {
+   "answer": "\u03c2",
+   "expression": {
+    "regex": [
+     "$.a",
+     "(\u03c3)"
+    ]
+   },
+   "item": null,
+   "item_whole_floats": [],
+   "record": {
+    "a": "\u03c2"
+   },
+   "whole_floats": []
+  },
+  {
+   "answer": "a-b",
+   "expression": {
+    "regex": [
+     "$.a",
+     "a\\-b"
+    ]
+   },
+   "item": null,
+   "item_whole_floats": [],
+   "record": {
+    "a": "a-b"
+   },
+   "whole_floats": []
+  },
+  {
+   "answer": "-a",
+   "expression": {
+    "regex": [
+     "$.a",
+     "[a\\-c]+"
+    ]
+   },
+   "item": null,
+   "item_whole_floats": [],
+   "record": {
+    "a": "x-a"
+   },
+   "whole_floats": []
+  },
+  {
+   "answer": "42",
+   "expression": {
+    "regex": [
+     "$.a",
+     "\\#(\\d+)"
+    ]
+   },
+   "item": null,
+   "item_whole_floats": [],
+   "record": {
+    "a": "no #42"
+   },
+   "whole_floats": []
+  },
+  {
+   "answer": "x{",
+   "expression": {
+    "regex": [
+     "$.a",
+     "x{"
+    ]
+   },
+   "item": null,
+   "item_whole_floats": [],
+   "record": {
+    "a": "x{"
+   },
+   "whole_floats": []
+  },
+  {
+   "answer": "aaac",
+   "expression": {
+    "regex": [
+     "$.a",
+     "a{,}c"
+    ]
+   },
+   "item": null,
+   "item_whole_floats": [],
+   "record": {
+    "a": "aaac"
+   },
+   "whole_floats": []
+  },
+  {
+   "answer": "a{}",
+   "expression": {
+    "regex": [
+     "$.a",
+     "a{}"
+    ]
+   },
+   "item": null,
+   "item_whole_floats": [],
+   "record": {
+    "a": "a{}"
+   },
+   "whole_floats": []
+  },
+  {
+   "answer": "a]",
+   "expression": {
+    "regex": [
+     "$.a",
+     "a]"
+    ]
+   },
+   "item": null,
+   "item_whole_floats": [],
+   "record": {
+    "a": "a]"
+   },
+   "whole_floats": []
+  },
+  {
+   "answer": "aaa",
+   "expression": {
+    "regex": [
+     "$.a",
+     "a{2,3}"
+    ]
+   },
+   "item": null,
+   "item_whole_floats": [],
+   "record": {
+    "a": "aaaa"
+   },
+   "whole_floats": []
+  },
+  {
+   "answer": "b",
+   "expression": {
+    "regex": [
+     "$.a",
+     "(?<=a)b"
+    ]
+   },
+   "item": null,
+   "item_whole_floats": [],
+   "record": {
+    "a": "ab"
+   },
+   "whole_floats": []
+  },
+  {
+   "answer": true,
+   "expression": {
+    "contains_any": [
+     "$.a",
+     [
+      "['a\\xa0b']"
+     ]
+    ]
+   },
+   "item": null,
+   "item_whole_floats": [],
+   "record": {
+    "a": [
+     "a\u00a0b"
+    ]
+   },
+   "whole_floats": []
+  },
+  {
+   "answer": "[1.5e+300]",
+   "expression": {
+    "regex": [
+     "$.a",
+     "(.*)"
+    ]
+   },
+   "item": null,
+   "item_whole_floats": [],
+   "record": {
+    "a": [
+     1.5e+300
+    ]
+   },
+   "whole_floats": [
+    [
+     "a",
+     0
+    ]
+   ]
+  },
+  {
+   "answer": "inf",
+   "expression": {
+    "regex": [
+     {
+      "mul": [
+       "$.a",
+       "$.a"
+      ]
+     },
+     "(.*)"
+    ]
+   },
+   "item": null,
+   "item_whole_floats": [],
+   "record": {
+    "a": 1e+200
+   },
+   "whole_floats": [
+    [
+     "a"
+    ]
+   ]
+  },
+  {
+   "answer": "error",
+   "expression": {
+    "days_between": [
+     "$.a",
+     "$.b"
+    ]
+   },
+   "item": null,
+   "item_whole_floats": [],
+   "record": {
+    "a": "2026-01-01",
+    "b": "9999-W52-7"
+   },
+   "whole_floats": []
+  },
+  {
+   "answer": true,
+   "expression": {
+    "contains_any": [
+     "$.l",
+     [
+      "[-0.0, 2.0]"
+     ]
+    ]
+   },
+   "item": null,
+   "item_whole_floats": [],
+   "record": {
+    "l": [
+     -0.0,
+     2.0
+    ]
+   },
+   "whole_floats": [
+    [
+     "l",
+     0
+    ],
+    [
+     "l",
+     1
+    ]
+   ]
+  },
+  {
+   "answer": "A",
+   "expression": {
+    "regex": [
+     "$.a",
+     "(\\u0041)"
+    ]
+   },
+   "item": null,
+   "item_whole_floats": [],
+   "record": {
+    "a": "A"
+   },
+   "whole_floats": []
+  },
+  {
+   "answer": "A",
+   "expression": {
+    "regex": [
+     "$.a",
+     "(\\x41)"
+    ]
+   },
+   "item": null,
+   "item_whole_floats": [],
+   "record": {
+    "a": "A"
+   },
+   "whole_floats": []
+  },
+  {
+   "answer": "aa",
+   "expression": {
+    "regex": [
+     "$.a",
+     "a{2}"
+    ]
+   },
+   "item": null,
+   "item_whole_floats": [],
+   "record": {
+    "a": "aa"
+   },
+   "whole_floats": []
+  }
+ ],
+ "passages": [
+  {
+   "clip": "one\n\n  two  \nthree",
+   "limit": 1200,
+   "pieces": [
+    "one",
+    "two",
+    "three"
+   ],
+   "text": "one\n\n  two  \nthree"
+  },
+  {
+   "clip": "First sentence here\u2026",
+   "limit": 20,
+   "pieces": [
+    "First sentence here.",
+    "Second one! Third?",
+    "Fourth."
+   ],
+   "text": "First sentence here. Second one! Third? Fourth."
+  },
+  {
+   "clip": "\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\u2026",
+   "limit": 10,
+   "pieces": [
+    "\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00",
+    "\ud83d\ude00\ud83d\ude00.",
+    "bbbbbbbbbb",
+    "bbbbb"
+   ],
+   "text": "\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00. bbbbbbbbbbbbbbb"
+  },
+  {
+   "clip": "a\u001cb",
+   "limit": 1200,
+   "pieces": [
+    "a\u001cb"
+   ],
+   "text": "a\u001cb"
+  },
+  {
+   "clip": "xxxxxxxxxxx\u2026",
+   "limit": 12,
+   "pieces": [
+    "xxxxxxxxxxxx",
+    "xxxxxxxxxxxx",
+    "xxxxxx"
+   ],
+   "text": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+  }
+ ],
+ "refused": [
+  {
+   "expression": {
+    "regex": [
+     "$.a",
+     "(\\w+)"
+    ]
+   },
+   "item": null,
+   "record": {
+    "a": "caf\u00e9"
+   },
+   "whole_floats": []
+  },
+  {
+   "expression": {
+    "regex": [
+     "$.a",
+     "(\\d+)"
+    ]
+   },
+   "item": null,
+   "record": {
+    "a": "\u0663\u0664"
+   },
+   "whole_floats": []
+  },
+  {
+   "expression": {
+    "regex": [
+     "$.a",
+     "\\bcaf\u00e9\\b"
+    ]
+   },
+   "item": null,
+   "record": {
+    "a": "caf\u00e9s"
+   },
+   "whole_floats": []
+  },
+  {
+   "expression": {
+    "regex": [
+     "$.a",
+     "(.)"
+    ]
+   },
+   "item": null,
+   "record": {
+    "a": "\ud83d\ude00"
+   },
+   "whole_floats": []
+  },
+  {
+   "expression": {
+    "regex": [
+     "$.a",
+     "(?x)a b"
+    ]
+   },
+   "item": null,
+   "record": {
+    "a": "ab"
+   },
+   "whole_floats": []
+  },
+  {
+   "expression": {
+    "regex": [
+     "$.a",
+     "a++b"
+    ]
+   },
+   "item": null,
+   "record": {
+    "a": "aab"
+   },
+   "whole_floats": []
+  },
+  {
+   "expression": {
+    "regex": [
+     "$.a",
+     "(?i:a)b"
+    ]
+   },
+   "item": null,
+   "record": {
+    "a": "Ab"
+   },
+   "whole_floats": []
+  },
+  {
+   "expression": {
+    "contains_any": [
+     "$.a",
+     [
+      "10"
+     ]
+    ]
+   },
+   "item": null,
+   "record": {
+    "a": 10
+   },
+   "whole_floats": []
+  },
+  {
+   "expression": {
+    "sum": [
+     [
+      {
+       "n": 3
+      },
+      {
+       "n": 0.1
+      },
+      {
+       "n": 0.2
+      }
+     ],
+     "n"
+    ]
+   },
+   "item": null,
+   "record": {},
+   "whole_floats": []
+  },
+  {
+   "expression": {
+    "regex": [
+     "$.a",
+     "(\u0131)"
+    ]
+   },
+   "item": null,
+   "record": {
+    "a": "I"
+   },
+   "whole_floats": []
+  },
+  {
+   "expression": {
+    "regex": [
+     "$.a",
+     "(i)"
+    ]
+   },
+   "item": null,
+   "record": {
+    "a": "\u0130"
+   },
+   "whole_floats": []
+  },
+  {
+   "expression": {
+    "regex": [
+     "$.a",
+     "\\N{LATIN SMALL LETTER E WITH ACUTE}"
+    ]
+   },
+   "item": null,
+   "record": {
+    "a": "\u00e9"
+   },
+   "whole_floats": []
+  },
+  {
+   "expression": {
+    "regex": [
+     "$.a",
+     "\\U000000e9"
+    ]
+   },
+   "item": null,
+   "record": {
+    "a": "\u00e9"
+   },
+   "whole_floats": []
+  },
+  {
+   "expression": {
+    "regex": [
+     "$.a",
+     "\\a"
+    ]
+   },
+   "item": null,
+   "record": {
+    "a": "a"
+   },
+   "whole_floats": []
+  },
+  {
+   "expression": {
+    "regex": [
+     "$.a",
+     "(c)(a)?b\\2"
+    ]
+   },
+   "item": null,
+   "record": {
+    "a": "cb"
+   },
+   "whole_floats": []
+  },
+  {
+   "expression": {
+    "regex": [
+     "$.a",
+     "(?P<n>c)(?P<m>a)?b(?P=m)"
+    ]
+   },
+   "item": null,
+   "record": {
+    "a": "cb"
+   },
+   "whole_floats": []
+  },
+  {
+   "expression": {
+    "regex": [
+     "$.a",
+     "(?<=a+)b"
+    ]
+   },
+   "item": null,
+   "record": {
+    "a": "aab"
+   },
+   "whole_floats": []
+  },
+  {
+   "expression": {
+    "regex": [
+     "$.a",
+     "'(\\w)'"
+    ]
+   },
+   "item": null,
+   "record": {
+    "a": {
+     "1": "y",
+     "b": "x"
+    }
+   },
+   "whole_floats": []
+  },
+  {
+   "expression": {
+    "eq": [
+     "$.a.\u0661",
+     2
+    ]
+   },
+   "item": null,
+   "record": {
+    "a": [
+     1,
+     2
+    ]
+   },
+   "whole_floats": []
+  },
+  {
+   "expression": {
+    "ask": {
+     "phrases": [
+      1.5
+     ],
+     "question": "q",
+     "text": "$.a"
+    }
+   },
+   "item": null,
+   "record": {
+    "a": "1.5"
+   },
+   "whole_floats": []
+  },
+  {
+   "expression": {
+    "sum": [
+     "$.a",
+     "n"
+    ]
+   },
+   "item": null,
+   "record": {
+    "a": [
+     {
+      "n": 9007199254740992
+     },
+     {
+      "n": 1
+     },
+     {
+      "n": -1
+     }
+    ]
+   },
+   "whole_floats": []
+  },
+  {
+   "expression": {
+    "sum": [
+     "$.a",
+     "n"
+    ]
+   },
+   "item": null,
+   "record": {
+    "a": [
+     {
+      "n": 0.1
+     },
+     {
+      "n": 10000000000000000
+     },
+     {
+      "n": -10000000000000000
+     }
+    ]
+   },
+   "whole_floats": []
+  },
+  {
+   "expression": {
+    "sum": [
+     "$.a",
+     "n"
+    ]
+   },
+   "item": null,
+   "record": {
+    "a": [
+     {
+      "n": 10000000000000000000
+     },
+     {
+      "n": -10000000000000000000
+     },
+     {
+      "n": 0.1
+     }
+    ]
+   },
+   "whole_floats": []
+  },
+  {
+   "expression": {
+    "contains_any": [
+     "$.a",
+     [
+      "9007199254740993"
+     ]
+    ]
+   },
+   "item": null,
+   "record": {
+    "a": [
+     9007199254740993
+    ]
+   },
+   "whole_floats": []
+  },
+  {
+   "expression": {
+    "regex": [
+     "$.a",
+     "\\cA"
+    ]
+   },
+   "item": null,
+   "record": {
+    "a": "\u0001"
+   },
+   "whole_floats": []
+  },
+  {
+   "expression": {
+    "regex": [
+     "$.a",
+     "[\\p{L}]"
+    ]
+   },
+   "item": null,
+   "record": {
+    "a": "a"
+   },
+   "whole_floats": []
+  },
+  {
+   "expression": {
+    "regex": [
+     "$.a",
+     "\\u{41}"
+    ]
+   },
+   "item": null,
+   "record": {
+    "a": "A"
+   },
+   "whole_floats": []
+  },
+  {
+   "expression": {
+    "regex": [
+     "$.a",
+     "[\\x00-\\s]"
+    ]
+   },
+   "item": null,
+   "record": {
+    "a": "a"
+   },
+   "whole_floats": []
+  },
+  {
+   "expression": {
+    "regex": [
+     "$.a",
+     "[\\s-z]"
+    ]
+   },
+   "item": null,
+   "record": {
+    "a": "a"
+   },
+   "whole_floats": []
+  },
+  {
+   "expression": {
+    "regex": [
+     "$.a",
+     "a{4294967295}"
+    ]
+   },
+   "item": null,
+   "record": {
+    "a": "a"
+   },
+   "whole_floats": []
+  }
+ ],
+ "reports": [
+  {
+   "findings": [
+    {
+     "classifier": [],
+     "decided_by": "code",
+     "evidence": "",
+     "page": 1,
+     "rule_id": "EXP-001",
+     "status": "passed"
+    },
+    {
+     "classifier": [],
+     "decided_by": "code",
+     "evidence": "",
+     "page": 3,
+     "rule_id": "EXP-002",
+     "status": "passed"
+    },
+    {
+     "classifier": [],
+     "decided_by": "code",
+     "evidence": "",
+     "page": 4,
+     "rule_id": "EXP-003",
+     "status": "passed"
+    },
+    {
+     "classifier": [],
+     "decided_by": "code",
+     "evidence": "",
+     "page": 2,
+     "rule_id": "EXP-004",
+     "status": "passed"
+    },
+    {
+     "classifier": [],
+     "decided_by": "code",
+     "evidence": "",
+     "page": 4,
+     "rule_id": "EXP-005",
+     "status": "passed"
+    },
+    {
+     "classifier": [],
+     "decided_by": "code",
+     "evidence": "Dinner with two speakers after the panel: category Meals, amount 136.4",
+     "page": 3,
+     "rule_id": "EXP-006",
+     "status": "flagged"
+    },
+    {
+     "classifier": [
+      {
+       "matched": [],
+       "passage": "",
+       "probability": 0.12
+      },
+      {
+       "matched": [],
+       "passage": "",
+       "probability": 0.12
+      }
+     ],
+     "decided_by": "classifier",
+     "evidence": "",
+     "page": 3,
+     "rule_id": "EXP-007",
+     "status": "passed"
+    },
+    {
+     "classifier": [
+      {
+       "matched": [
+        "conference",
+        "workshop"
+       ],
+       "passage": "Priya Natarajan attended the Platform Reliability Conference in Denver from 13 to 16 October 2026 to present the team's incident-review process and attend the observability workshop.",
+       "probability": 0.85
+      }
+     ],
+     "decided_by": "classifier",
+     "evidence": "",
+     "page": 1,
+     "rule_id": "EXP-008",
+     "status": "passed"
+    }
+   ],
+   "inputs": [
+    "receipts",
+    "report"
+   ],
+   "pages": {
+    "declaration": 4,
+    "expense_notes": 3,
+    "itinerary": 2,
+    "summary": 1
+   },
+   "record": {
+    "attachments": {
+     "receipts": "Airline e-ticket: $412.80\nConference hotel folio, 3 nights: $687.00\nWorkshop registration: $150.00\nRestaurant, 3 covers: $136.40\nTaxis under $75 (no receipts required): $100.20\nReceipts total: $1,486.40"
+    },
+    "client": null,
+    "fields": {
+     "approver": "Marcus Lee",
+     "department": "Engineering",
+     "employee": "Priya Natarajan",
+     "lines": [
+      {
+       "amount": 412.8,
+       "category": "Airfare",
+       "date": "2026-10-13",
+       "description": "Return economy flight, Seattle to Denver",
+       "receipt": true
+      },
+      {
+       "amount": 48.6,
+       "category": "Taxi",
+       "date": "2026-10-13",
+       "description": "Airport to hotel",
+       "receipt": false
+      },
+      {
+       "amount": 687.0,
+       "category": "Hotel",
+       "date": "2026-10-13",
+       "description": "Conference hotel, 3 nights at the event rate",
+       "receipt": true
+      },
+      {
+       "amount": 150.0,
+       "category": "Other",
+       "date": "2026-10-14",
+       "description": "Conference workshop fee",
+       "receipt": true
+      },
+      {
+       "amount": 136.4,
+       "category": "Meals",
+       "date": "2026-10-15",
+       "description": "Dinner with two speakers after the panel",
+       "receipt": true
+      },
+      {
+       "amount": 51.6,
+       "category": "Taxi",
+       "date": "2026-10-16",
+       "description": "Hotel to airport",
+       "receipt": false
+      }
+     ],
+     "submitted": "2026-10-28",
+     "total_claimed": 1486.4,
+     "trip_end": "2026-10-16",
+     "trip_start": "2026-10-13"
+    },
+    "photos": [],
+    "sections": {
+     "declaration": "I declare these expenses were incurred on company business. Submitted 28 October 2026. Approver: Marcus Lee.",
+     "expense_notes": "All bookings were made through the travel portal at policy rates. The dinner on 15 October was with two panel speakers to discuss a joint write-up and came to $136.40 for three people.",
+     "itinerary": "13 Oct: flew Seattle to Denver, checked in to the conference hotel.\n14 Oct: observability workshop.\n15 Oct: conference day; presented on the panel; dinner with two speakers.\n16 Oct: morning sessions, flew home.",
+     "summary": "Priya Natarajan attended the Platform Reliability Conference in Denver from 13 to 16 October 2026 to present the team's incident-review process and attend the observability workshop."
+    },
+    "tags": [
+     "engineering"
+    ],
+    "text": "Priya Natarajan attended the Platform Reliability Conference in Denver from 13 to 16 October 2026 to present the team's incident-review process and attend the observability workshop.\n\n13 Oct: flew Seattle to Denver, checked in to the conference hotel.\n14 Oct: observability workshop.\n15 Oct: conference day; presented on the panel; dinner with two speakers.\n16 Oct: morning sessions, flew home.\n\nAll bookings were made through the travel portal at policy rates. The dinner on 15 October was with two panel speakers to discuss a joint write-up and came to $136.40 for three people.\n\nI declare these expenses were incurred on company business. Submitted 28 October 2026. Approver: Marcus Lee.",
+    "type": "expense_claim"
+   },
+   "report_id": "EXP-1001",
+   "whole_floats": [
+    [
+     "fields",
+     "lines",
+     2,
+     "amount"
+    ],
+    [
+     "fields",
+     "lines",
+     3,
+     "amount"
+    ]
+   ]
+  },
+  {
+   "findings": [
+    {
+     "classifier": [],
+     "decided_by": "code",
+     "evidence": "",
+     "page": 1,
+     "rule_id": "EXP-001",
+     "status": "flagged"
+    },
+    {
+     "classifier": [],
+     "decided_by": "code",
+     "evidence": "Car service to the county offices and back: amount 182, receipt False",
+     "page": 3,
+     "rule_id": "EXP-002",
+     "status": "flagged"
+    },
+    {
+     "classifier": [],
+     "decided_by": "code",
+     "evidence": "",
+     "page": 4,
+     "rule_id": "EXP-003",
+     "status": "flagged"
+    },
+    {
+     "classifier": [],
+     "decided_by": "code",
+     "evidence": "Breakfast at the airport: date 2026-09-14",
+     "page": 2,
+     "rule_id": "EXP-004",
+     "status": "flagged"
+    },
+    {
+     "classifier": [],
+     "decided_by": "code",
+     "evidence": "",
+     "page": 4,
+     "rule_id": "EXP-005",
+     "status": "flagged"
+    },
+    {
+     "classifier": [],
+     "decided_by": "code",
+     "evidence": "",
+     "page": 3,
+     "rule_id": "EXP-006",
+     "status": "passed"
+    },
+    {
+     "classifier": [
+      {
+       "matched": [
+        "wine"
+       ],
+       "passage": "Dinner and wine with the county procurement team",
+       "probability": 0.7
+      }
+     ],
+     "decided_by": "classifier",
+     "evidence": "",
+     "page": 3,
+     "rule_id": "EXP-007",
+     "status": "flagged"
+    },
+    {
+     "classifier": [
+      {
+       "matched": [],
+       "passage": "",
+       "probability": 0.12
+      }
+     ],
+     "decided_by": "classifier",
+     "evidence": "",
+     "page": 1,
+     "rule_id": "EXP-008",
+     "status": "flagged"
+    },
+    {
+     "classifier": [
+      {
+       "matched": [],
+       "passage": "",
+       "probability": 0.12
+      }
+     ],
+     "decided_by": "classifier",
+     "evidence": "Dinner and wine with the county procurement team: category Entertainment",
+     "page": 3,
+     "rule_id": "EXP-013",
+     "status": "flagged"
+    }
+   ],
+   "inputs": [
+    "receipts",
+    "report"
+   ],
+   "pages": {
+    "declaration": 4,
+    "expense_notes": 3,
+    "itinerary": 2,
+    "summary": 1
+   },
+   "record": {
+    "attachments": {
+     "receipts": "Airline invoice, business class: $1,290.00\nHotel folio, 4 nights: $1,120.00\nRestaurant: $384.50\nReceipts total: $2,794.50"
+    },
+    "client": null,
+    "fields": {
+     "approver": "Jordan Ellis",
+     "department": "Sales",
+     "employee": "Jordan Ellis",
+     "lines": [
+      {
+       "amount": 1290.0,
+       "category": "Airfare",
+       "date": "2026-09-08",
+       "description": "Flight to Chicago, upgraded to business class",
+       "receipt": true
+      },
+      {
+       "amount": 1120.0,
+       "category": "Hotel",
+       "date": "2026-09-08",
+       "description": "Hotel, 4 nights",
+       "receipt": true
+      },
+      {
+       "amount": 384.5,
+       "category": "Entertainment",
+       "date": "2026-09-09",
+       "description": "Dinner and wine with the county procurement team",
+       "receipt": true
+      },
+      {
+       "amount": 182.0,
+       "category": "Taxi",
+       "date": "2026-09-10",
+       "description": "Car service to the county offices and back",
+       "receipt": false
+      },
+      {
+       "amount": 22.4,
+       "category": "Meals",
+       "date": "2026-09-14",
+       "description": "Breakfast at the airport",
+       "receipt": false
+      }
+     ],
+     "submitted": "2026-11-30",
+     "total_claimed": 3120.0,
+     "trip_end": "2026-09-12",
+     "trip_start": "2026-09-08"
+    },
+    "photos": [],
+    "sections": {
+     "declaration": "I declare these expenses were incurred on company business. Submitted 30 November 2026. Approver: Jordan Ellis.",
+     "expense_notes": "I upgraded the outbound flight to business class because the economy fare had sold out. My partner joined me for the weekend and I extended my stay to Monday. The dinner on 9 September hosted four people from the county procurement team.",
+     "itinerary": "8 Sep: flew to Chicago.\n9 Sep: met the county procurement team; dinner.\n10 Sep: follow-up meeting at the county offices.\n11 to 12 Sep: weekend in Chicago.\n14 Sep: flew home.",
+     "summary": "Chicago trip in September."
+    },
+    "tags": [
+     "sales",
+     "public-sector"
+    ],
+    "text": "Chicago trip in September.\n\n8 Sep: flew to Chicago.\n9 Sep: met the county procurement team; dinner.\n10 Sep: follow-up meeting at the county offices.\n11 to 12 Sep: weekend in Chicago.\n14 Sep: flew home.\n\nI upgraded the outbound flight to business class because the economy fare had sold out. My partner joined me for the weekend and I extended my stay to Monday. The dinner on 9 September hosted four people from the county procurement team.\n\nI declare these expenses were incurred on company business. Submitted 30 November 2026. Approver: Jordan Ellis.",
+    "type": "expense_claim"
+   },
+   "report_id": "EXP-1002",
+   "whole_floats": [
+    [
+     "fields",
+     "total_claimed"
+    ],
+    [
+     "fields",
+     "lines",
+     0,
+     "amount"
+    ],
+    [
+     "fields",
+     "lines",
+     1,
+     "amount"
+    ],
+    [
+     "fields",
+     "lines",
+     3,
+     "amount"
+    ]
+   ]
+  },
+  {
+   "findings": [
+    {
+     "classifier": [],
+     "decided_by": "code",
+     "evidence": "",
+     "page": 1,
+     "rule_id": "INC-001",
+     "status": "flagged"
+    },
+    {
+     "classifier": [],
+     "decided_by": "code",
+     "evidence": "",
+     "page": 3,
+     "rule_id": "INC-002",
+     "status": "passed"
+    },
+    {
+     "classifier": [],
+     "decided_by": "code",
+     "evidence": "owner None, due 2026-11-15",
+     "page": 4,
+     "rule_id": "INC-003",
+     "status": "flagged"
+    },
+    {
+     "classifier": [],
+     "decided_by": "code",
+     "evidence": "",
+     "page": 1,
+     "rule_id": "INC-004",
+     "status": "flagged"
+    },
+    {
+     "classifier": [],
+     "decided_by": "code",
+     "evidence": "",
+     "page": 4,
+     "rule_id": "INC-005",
+     "status": "passed"
+    },
+    {
+     "classifier": [
+      {
+       "matched": [
+        "human error",
+        "without checking"
+       ],
+       "passage": "Human error: the picker entered the aisle without checking for forklift traffic.",
+       "probability": 0.85
+      }
+     ],
+     "decided_by": "classifier",
+     "evidence": "",
+     "page": 3,
+     "rule_id": "INC-006",
+     "status": "flagged"
+    },
+    {
+     "classifier": [
+      {
+       "matched": [
+        "first aid",
+        "ambulance"
+       ],
+       "passage": "The forklift was stopped and the aisle closed. The first aid officer applied an ice pack and called an ambulance.",
+       "probability": 0.85
+      }
+     ],
+     "decided_by": "classifier",
+     "evidence": "",
+     "page": 2,
+     "rule_id": "INC-007",
+     "status": "passed"
+    }
+   ],
+   "inputs": [
+    "report",
+    "witness_statements"
+   ],
+   "pages": {
+    "corrective_actions": 4,
+    "immediate_response": 2,
+    "root_cause": 3,
+    "sign_off": 5,
+    "what_happened": 1
+   },
+   "record": {
+    "attachments": {
+     "witness_statements": "Forklift operator: I was reversing out of bay 12C just after lunch when I felt a bump and heard shouting. The reversing alarm was working.\nSecond picker: I saw him step into the aisle in the afternoon while looking at his scanner."
+    },
+    "client": null,
+    "fields": {
+     "corrective_actions": [
+      {
+       "action": "Remind all pickers to stay out of forklift aisles",
+       "due": "2026-10-31",
+       "owner": "Shift supervisor"
+      },
+      {
+       "action": "Toolbox talk on situational awareness",
+       "due": "2026-11-15",
+       "owner": null
+      }
+     ],
+     "incident_date": "2026-10-14",
+     "injury": true,
+     "investigator": null,
+     "lost_time_days": 6,
+     "reported_date": "2026-10-17",
+     "root_cause_category": "Human error",
+     "severity": "Low",
+     "site": "Warehouse 3"
+    },
+    "photos": [],
+    "sections": {
+     "corrective_actions": "Pickers will be reminded to stay out of forklift aisles. A toolbox talk on situational awareness will be held for the whole shift.",
+     "immediate_response": "The forklift was stopped and the aisle closed. The first aid officer applied an ice pack and called an ambulance.",
+     "root_cause": "Human error: the picker entered the aisle without checking for forklift traffic.",
+     "sign_off": "Reported by the shift supervisor on 17 October 2026.",
+     "what_happened": "On the morning of 14 October a picker walked into aisle 12 while a forklift was reversing out of a racking bay. The forklift's rear wheel ran over the picker's left foot. He was taken to hospital by ambulance and an X-ray confirmed a fracture of two toes. The picker was careless and not paying attention to the reversing alarm."
+    },
+    "tags": [
+     "logistics"
+    ],
+    "text": "On the morning of 14 October a picker walked into aisle 12 while a forklift was reversing out of a racking bay. The forklift's rear wheel ran over the picker's left foot. He was taken to hospital by ambulance and an X-ray confirmed a fracture of two toes. The picker was careless and not paying attention to the reversing alarm.\n\nThe forklift was stopped and the aisle closed. The first aid officer applied an ice pack and called an ambulance.\n\nHuman error: the picker entered the aisle without checking for forklift traffic.\n\nPickers will be reminded to stay out of forklift aisles. A toolbox talk on situational awareness will be held for the whole shift.\n\nReported by the shift supervisor on 17 October 2026.",
+    "type": "incident_report"
+   },
+   "report_id": "INC-2001",
+   "whole_floats": []
+  },
+  {
+   "findings": [
+    {
+     "classifier": [],
+     "decided_by": "code",
+     "evidence": "",
+     "page": 1,
+     "rule_id": "INC-001",
+     "status": "passed"
+    },
+    {
+     "classifier": [],
+     "decided_by": "code",
+     "evidence": "",
+     "page": 3,
+     "rule_id": "INC-002",
+     "status": "passed"
+    },
+    {
+     "classifier": [],
+     "decided_by": "code",
+     "evidence": "",
+     "page": 4,
+     "rule_id": "INC-003",
+     "status": "passed"
+    },
+    {
+     "classifier": [],
+     "decided_by": "code",
+     "evidence": "",
+     "page": 1,
+     "rule_id": "INC-004",
+     "status": "passed"
+    },
+    {
+     "classifier": [],
+     "decided_by": "code",
+     "evidence": "",
+     "page": 4,
+     "rule_id": "INC-005",
+     "status": "passed"
+    },
+    {
+     "classifier": [
+      {
+       "matched": [],
+       "passage": "",
+       "probability": 0.12
+      }
+     ],
+     "decided_by": "classifier",
+     "evidence": "",
+     "page": 3,
+     "rule_id": "INC-006",
+     "status": "passed"
+    },
+    {
+     "classifier": [
+      {
+       "matched": [
+        "first aid",
+        "treated"
+       ],
+       "passage": "A first aid officer treated the bruise with a cold pack. The water was mopped up and a wet-floor sign placed.",
+       "probability": 0.85
+      }
+     ],
+     "decided_by": "classifier",
+     "evidence": "",
+     "page": 2,
+     "rule_id": "INC-007",
+     "status": "passed"
+    }
+   ],
+   "inputs": [
+    "report"
+   ],
+   "pages": {
+    "corrective_actions": 4,
+    "immediate_response": 2,
+    "root_cause": 3,
+    "sign_off": 5,
+    "what_happened": 1
+   },
+   "record": {
+    "attachments": {},
+    "client": null,
+    "fields": {
+     "corrective_actions": [
+      {
+       "action": "Fix the leaking dishwasher seal",
+       "due": "2026-11-07",
+       "owner": "Facilities manager"
+      },
+      {
+       "action": "Add a non-slip mat in front of the sink",
+       "due": "2026-11-10",
+       "owner": "Facilities manager"
+      }
+     ],
+     "incident_date": "2026-11-03",
+     "injury": true,
+     "investigator": "Facilities manager",
+     "lost_time_days": 0,
+     "reported_date": "2026-11-03",
+     "root_cause_category": "Environment",
+     "severity": "Low",
+     "site": "Head office, level 2"
+    },
+    "photos": [],
+    "sections": {
+     "corrective_actions": "Replace the dishwasher seal and inspect the other kitchen appliances. Add a non-slip mat in front of the sink, and put the facilities request link on the kitchen noticeboard.",
+     "immediate_response": "A first aid officer treated the bruise with a cold pack. The water was mopped up and a wet-floor sign placed.",
+     "root_cause": "A worn dishwasher door seal had been leaking for several days. Maintenance had not been requested because nobody knew who to report it to.",
+     "sign_off": "Reported by the facilities manager on 3 November 2026.",
+     "what_happened": "At about 12:40 on 3 November an employee slipped on water pooled in front of the dishwasher in the level 2 kitchen and bruised her elbow."
+    },
+    "tags": [
+     "office"
+    ],
+    "text": "At about 12:40 on 3 November an employee slipped on water pooled in front of the dishwasher in the level 2 kitchen and bruised her elbow.\n\nA first aid officer treated the bruise with a cold pack. The water was mopped up and a wet-floor sign placed.\n\nA worn dishwasher door seal had been leaking for several days. Maintenance had not been requested because nobody knew who to report it to.\n\nReplace the dishwasher seal and inspect the other kitchen appliances. Add a non-slip mat in front of the sink, and put the facilities request link on the kitchen noticeboard.\n\nReported by the facilities manager on 3 November 2026.",
+    "type": "incident_report"
+   },
+   "report_id": "INC-2002",
+   "whole_floats": []
+  },
+  {
+   "findings": [
+    {
+     "classifier": [],
+     "decided_by": "code",
+     "evidence": "",
+     "page": 3,
+     "rule_id": "HM-001",
+     "status": "flagged"
+    },
+    {
+     "classifier": [],
+     "decided_by": "code",
+     "evidence": "",
+     "page": 1,
+     "rule_id": "VAL-001",
+     "status": "flagged"
+    },
+    {
+     "classifier": [],
+     "decided_by": "code",
+     "evidence": "",
+     "page": 3,
+     "rule_id": "VAL-002",
+     "status": "flagged"
+    },
+    {
+     "classifier": [],
+     "decided_by": "code",
+     "evidence": "31 Banksia Street, Riverbend: sale_date 2024-10-19",
+     "page": 3,
+     "rule_id": "VAL-003",
+     "status": "flagged"
+    },
+    {
+     "classifier": [],
+     "decided_by": "code",
+     "evidence": "",
+     "page": 4,
+     "rule_id": "VAL-004",
+     "status": "flagged"
+    },
+    {
+     "classifier": [],
+     "decided_by": "code",
+     "evidence": "",
+     "page": 6,
+     "rule_id": "VAL-005",
+     "status": "flagged"
+    },
+    {
+     "classifier": [
+      {
+       "matched": [],
+       "passage": "",
+       "probability": 0.12
+      }
+     ],
+     "decided_by": "classifier",
+     "evidence": "",
+     "page": 1,
+     "rule_id": "VAL-006",
+     "status": "flagged"
+    },
+    {
+     "classifier": [
+      {
+       "matched": [],
+       "passage": "",
+       "probability": 0.12
+      },
+      {
+       "matched": [
+        "family sale",
+        "between relatives"
+       ],
+       "passage": "Family sale between relatives, not advertised.",
+       "probability": 0.85
+      }
+     ],
+     "decided_by": "classifier",
+     "evidence": "",
+     "page": 3,
+     "rule_id": "VAL-007",
+     "status": "flagged"
+    },
+    {
+     "classifier": [],
+     "decided_by": null,
+     "evidence": "",
+     "page": null,
+     "rule_id": "VAL-015",
+     "status": "not_run"
+    }
+   ],
+   "inputs": [
+    "report",
+    "strata_report",
+    "title_search"
+   ],
+   "pages": {
+    "property_details": 2,
+    "risks": 5,
+    "sales_evidence": 3,
+    "sign_off": 6,
+    "summary": 1,
+    "valuation_rationale": 4
+   },
+   "record": {
+    "attachments": {
+     "strata_report": "Strata report for Strata Plan 48117, prepared 2 November 2026.\nAdministrative fund: in credit.\nA special levy of $18,000 per lot was raised in August 2026 to repair water leaks in the garages.\nNo litigation is current.",
+     "title_search": "Title search: Lot 4 on Strata Plan 48117, 14 Wattle Grove, Riverbend.\nRegistered owner: private.\nArea: 612 sqm.\nEncumbrances: drainage easement 2 m wide along the rear boundary."
+    },
+    "client": "harbour-mutual",
+    "fields": {
+     "address": "Townhouse 4, 14 Wattle Grove, Riverbend",
+     "bedrooms": 3,
+     "comparables": [
+      {
+       "address": "31 Banksia Street, Riverbend",
+       "land_area_sqm": 700,
+       "notes": "Freestanding house on a larger block, needs renovation.",
+       "price": 798000,
+       "sale_date": "2024-10-19"
+      },
+      {
+       "address": "Townhouse 2, 5 Creek Road, Riverbend",
+       "land_area_sqm": 320,
+       "notes": "Family sale between relatives, not advertised.",
+       "price": 690000,
+       "sale_date": "2026-06-21"
+      }
+     ],
+     "inspection_date": "2026-11-12",
+     "land_area_sqm": 650,
+     "market_value": 958000,
+     "property_type": "Townhouse",
+     "valuation_date": "2026-11-10",
+     "valuer": {
+      "licence_number": null,
+      "name": "Sam Okafor",
+      "signed_date": "2026-11-12"
+     }
+    },
+    "photos": [],
+    "sections": {
+     "property_details": "Two-storey brick townhouse built about 2004, one of six in the complex, with three bedrooms, two bathrooms and a double garage. The kitchen and bathrooms have been renovated. At inspection we noted a diagonal crack above the rear sliding door running to the ceiling line, and damp staining on the garage wall. Riverbend prices will only go up once the new rail line opens, so the owner can't lose. Land area 650 square metres.",
+     "risks": "No significant risks identified.",
+     "sales_evidence": "31 Banksia Street sold for $798,000 in October 2024. Townhouse 2, 5 Creek Road sold for $690,000 in June 2026.",
+     "sign_off": "Valued by Sam Okafor. Signed 12 November 2026.",
+     "summary": "We value Townhouse 4, 14 Wattle Grove, Riverbend at $985,000. This stunning three-bedroom townhouse is a must-see in a quiet street.",
+     "valuation_rationale": "Having regard to the sales above and the strong local market, we consider a value of $985,000 appropriate."
+    },
+    "tags": [
+     "residential",
+     "strata"
+    ],
+    "text": "We value Townhouse 4, 14 Wattle Grove, Riverbend at $985,000. This stunning three-bedroom townhouse is a must-see in a quiet street.\n\nTwo-storey brick townhouse built about 2004, one of six in the complex, with three bedrooms, two bathrooms and a double garage. The kitchen and bathrooms have been renovated. At inspection we noted a diagonal crack above the rear sliding door running to the ceiling line, and damp staining on the garage wall. Riverbend prices will only go up once the new rail line opens, so the owner can't lose. Land area 650 square metres.\n\n31 Banksia Street sold for $798,000 in October 2024. Townhouse 2, 5 Creek Road sold for $690,000 in June 2026.\n\nHaving regard to the sales above and the strong local market, we consider a value of $985,000 appropriate.\n\nNo significant risks identified.\n\nValued by Sam Okafor. Signed 12 November 2026.",
+    "type": "property_valuation"
+   },
+   "report_id": "VAL-3001",
+   "whole_floats": []
+  },
+  {
+   "findings": [
+    {
+     "classifier": [],
+     "decided_by": "code",
+     "evidence": "",
+     "page": 3,
+     "rule_id": "HM-001",
+     "status": "passed"
+    },
+    {
+     "classifier": [],
+     "decided_by": "code",
+     "evidence": "",
+     "page": 1,
+     "rule_id": "VAL-001",
+     "status": "passed"
+    },
+    {
+     "classifier": [],
+     "decided_by": "code",
+     "evidence": "",
+     "page": 3,
+     "rule_id": "VAL-002",
+     "status": "passed"
+    },
+    {
+     "classifier": [],
+     "decided_by": "code",
+     "evidence": "",
+     "page": 3,
+     "rule_id": "VAL-003",
+     "status": "passed"
+    },
+    {
+     "classifier": [],
+     "decided_by": "code",
+     "evidence": "",
+     "page": 4,
+     "rule_id": "VAL-004",
+     "status": "passed"
+    },
+    {
+     "classifier": [],
+     "decided_by": "code",
+     "evidence": "",
+     "page": 6,
+     "rule_id": "VAL-005",
+     "status": "passed"
+    },
+    {
+     "classifier": [
+      {
+       "matched": [
+        "market value",
+        "as is"
+       ],
+       "passage": "Market value as is of Unit 7, 22 Harbour Street, Northport: $640,000, as at 18 November 2026.",
+       "probability": 0.85
+      }
+     ],
+     "decided_by": "classifier",
+     "evidence": "",
+     "page": 1,
+     "rule_id": "VAL-006",
+     "status": "passed"
+    },
+    {
+     "classifier": [
+      {
+       "matched": [],
+       "passage": "",
+       "probability": 0.12
+      },
+      {
+       "matched": [],
+       "passage": "",
+       "probability": 0.12
+      },
+      {
+       "matched": [],
+       "passage": "",
+       "probability": 0.12
+      }
+     ],
+     "decided_by": "classifier",
+     "evidence": "",
+     "page": 3,
+     "rule_id": "VAL-007",
+     "status": "passed"
+    },
+    {
+     "classifier": [],
+     "decided_by": null,
+     "evidence": "",
+     "page": null,
+     "rule_id": "VAL-015",
+     "status": "not_run"
+    }
+   ],
+   "inputs": [
+    "report"
+   ],
+   "pages": {
+    "property_details": 2,
+    "risks": 5,
+    "sales_evidence": 3,
+    "sign_off": 6,
+    "summary": 1,
+    "valuation_rationale": 4
+   },
+   "record": {
+    "attachments": {},
+    "client": "harbour-mutual",
+    "fields": {
+     "address": "Unit 7, 22 Harbour Street, Northport",
+     "bedrooms": 2,
+     "comparables": [
+      {
+       "address": "Unit 3, 22 Harbour Street, Northport",
+       "land_area_sqm": 0,
+       "notes": "Same building, two bedrooms, higher floor with a water view.",
+       "price": 655000,
+       "sale_date": "2026-09-14"
+      },
+      {
+       "address": "Unit 12, 8 Quay Lane, Northport",
+       "land_area_sqm": 0,
+       "notes": "Two bedrooms, older building, one car space.",
+       "price": 618000,
+       "sale_date": "2026-07-30"
+      },
+      {
+       "address": "Unit 5, 40 Harbour Street, Northport",
+       "land_area_sqm": 0,
+       "notes": "Two bedrooms, similar age and finish, advertised sale.",
+       "price": 632000,
+       "sale_date": "2026-05-11"
+      }
+     ],
+     "inspection_date": "2026-11-18",
+     "land_area_sqm": 0,
+     "market_value": 640000,
+     "property_type": "Apartment",
+     "valuation_date": "2026-11-18",
+     "valuer": {
+      "licence_number": "V-20417",
+      "name": "Priya Raman",
+      "signed_date": "2026-11-19"
+     }
+    },
+    "photos": [],
+    "sections": {
+     "property_details": "Second-floor two-bedroom apartment of 78 square metres with one bathroom, a balcony and one car space, in a 2009 building of 24 units. Finishes are original and well kept. No defects were seen at inspection.",
+     "risks": "Supply of new apartments nearby is moderate. The strata report was requested but not received; levies should be confirmed before settlement.",
+     "sales_evidence": "Unit 3 in the same building sold for $655,000 in September 2026. Unit 12, 8 Quay Lane sold for $618,000 in July 2026. Unit 5, 40 Harbour Street sold for $632,000 in May 2026.",
+     "sign_off": "Valued by Priya Raman, licence V-20417. Signed 19 November 2026.",
+     "summary": "Market value as is of Unit 7, 22 Harbour Street, Northport: $640,000, as at 18 November 2026.",
+     "valuation_rationale": "Unit 3 is the best evidence: the same building, but superior for its higher floor and water view, so the subject sits below $655,000. Unit 12 is inferior, in an older building, and sets a floor near $618,000. Unit 5 is comparable in size and finish at $632,000; adjusted slightly up for the subject's newer building, it supports $640,000."
+    },
+    "tags": [
+     "residential",
+     "strata"
+    ],
+    "text": "Market value as is of Unit 7, 22 Harbour Street, Northport: $640,000, as at 18 November 2026.\n\nSecond-floor two-bedroom apartment of 78 square metres with one bathroom, a balcony and one car space, in a 2009 building of 24 units. Finishes are original and well kept. No defects were seen at inspection.\n\nUnit 3 in the same building sold for $655,000 in September 2026. Unit 12, 8 Quay Lane sold for $618,000 in July 2026. Unit 5, 40 Harbour Street sold for $632,000 in May 2026.\n\nUnit 3 is the best evidence: the same building, but superior for its higher floor and water view, so the subject sits below $655,000. Unit 12 is inferior, in an older building, and sets a floor near $618,000. Unit 5 is comparable in size and finish at $632,000; adjusted slightly up for the subject's newer building, it supports $640,000.\n\nSupply of new apartments nearby is moderate. The strata report was requested but not received; levies should be confirmed before settlement.\n\nValued by Priya Raman, licence V-20417. Signed 19 November 2026.",
+    "type": "property_valuation"
+   },
+   "report_id": "VAL-3002",
+   "whole_floats": []
+  }
+ ],
+ "rules": [
+  {
+   "applies_to": [
+    "expense_claim"
+   ],
+   "bucket": "code",
+   "clients": null,
+   "disabled": false,
+   "id": "EXP-001",
+   "pack": "expense-claim",
+   "requires": [],
+   "section": "summary",
+   "severity": "critical",
+   "tags": null,
+   "title": "The claimed total equals the sum of the lines",
+   "when": {
+    "gt": [
+     {
+      "abs": {
+       "sub": [
+        {
+         "sum": [
+          "$.fields.lines",
+          "amount"
+         ]
+        },
+        "$.fields.total_claimed"
+       ]
+      }
+     },
+     0.01
+    ]
+   },
+   "wording": "The total claimed doesn't equal the sum of the expense lines."
+  },
+  {
+   "applies_to": [
+    "expense_claim"
+   ],
+   "bucket": "code",
+   "clients": null,
+   "disabled": false,
+   "id": "EXP-002",
+   "pack": "expense-claim",
+   "requires": [],
+   "section": "expense_notes",
+   "severity": "critical",
+   "tags": null,
+   "title": "Every line over $75 has a receipt",
+   "when": {
+    "any": [
+     "$.fields.lines",
+     {
+      "and": [
+       {
+        "gt": [
+         "@.amount",
+         75
+        ]
+       },
+       {
+        "ne": [
+         "@.receipt",
+         true
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "wording": "A line over $75 has no receipt."
+  },
+  {
+   "applies_to": [
+    "expense_claim"
+   ],
+   "bucket": "code",
+   "clients": null,
+   "disabled": false,
+   "id": "EXP-003",
+   "pack": "expense-claim",
+   "requires": [],
+   "section": "declaration",
+   "severity": "warning",
+   "tags": null,
+   "title": "Submitted within 60 days of the trip",
+   "when": {
+    "gt": [
+     {
+      "days_between": [
+       "$.fields.trip_end",
+       "$.fields.submitted"
+      ]
+     },
+     60
+    ]
+   },
+   "wording": "The claim was submitted more than 60 days after the trip ended."
+  },
+  {
+   "applies_to": [
+    "expense_claim"
+   ],
+   "bucket": "code",
+   "clients": null,
+   "disabled": false,
+   "id": "EXP-004",
+   "pack": "expense-claim",
+   "requires": [],
+   "section": "itinerary",
+   "severity": "critical",
+   "tags": null,
+   "title": "Every expense falls inside the trip dates",
+   "when": {
+    "any": [
+     "$.fields.lines",
+     {
+      "or": [
+       {
+        "lt": [
+         "@.date",
+         "$.fields.trip_start"
+        ]
+       },
+       {
+        "gt": [
+         "@.date",
+         "$.fields.trip_end"
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "wording": "An expense is dated outside the trip."
+  },
+  {
+   "applies_to": [
+    "expense_claim"
+   ],
+   "bucket": "code",
+   "clients": null,
+   "disabled": false,
+   "id": "EXP-005",
+   "pack": "expense-claim",
+   "requires": [],
+   "section": "declaration",
+   "severity": "critical",
+   "tags": null,
+   "title": "The claimant doesn't approve their own claim",
+   "when": {
+    "eq": [
+     "$.fields.approver",
+     "$.fields.employee"
+    ]
+   },
+   "wording": "The claim is approved by the person who made it."
+  },
+  {
+   "applies_to": [
+    "expense_claim"
+   ],
+   "bucket": "code",
+   "clients": null,
+   "disabled": false,
+   "id": "EXP-006",
+   "pack": "expense-claim",
+   "requires": [],
+   "section": "expense_notes",
+   "severity": "warning",
+   "tags": null,
+   "title": "Meals stay under the $100 cap",
+   "when": {
+    "any": [
+     "$.fields.lines",
+     {
+      "and": [
+       {
+        "eq": [
+         "@.category",
+         "Meals"
+        ]
+       },
+       {
+        "gt": [
+         "@.amount",
+         100
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "wording": "A meal line is over the $100 cap."
+  },
+  {
+   "applies_to": [
+    "expense_claim"
+   ],
+   "bucket": "text",
+   "clients": null,
+   "disabled": false,
+   "id": "EXP-007",
+   "pack": "expense-claim",
+   "requires": [],
+   "section": "expense_notes",
+   "severity": "critical",
+   "tags": null,
+   "title": "Alcohol isn't claimed",
+   "when": {
+    "any": [
+     "$.fields.lines",
+     {
+      "and": [
+       {
+        "in": [
+         "@.category",
+         [
+          "Meals",
+          "Entertainment",
+          "Other"
+         ]
+        ]
+       },
+       {
+        "ask": {
+         "phrases": [
+          "wine",
+          "beer",
+          "bar tab",
+          "alcohol",
+          "spirits",
+          "cocktail",
+          "whisky"
+         ],
+         "question": "Does the description mention alcohol?",
+         "statement": "The description mentions alcohol, such as wine, beer or spirits.",
+         "text": "@.description"
+        }
+       }
+      ]
+     }
+    ]
+   },
+   "wording": "A line appears to include alcohol, which can't be claimed."
+  },
+  {
+   "applies_to": [
+    "expense_claim"
+   ],
+   "bucket": "text",
+   "clients": null,
+   "disabled": false,
+   "id": "EXP-008",
+   "pack": "expense-claim",
+   "requires": [],
+   "section": "summary",
+   "severity": "warning",
+   "tags": null,
+   "title": "The summary states a business purpose",
+   "when": {
+    "not": {
+     "ask": {
+      "phrases": [
+       "client",
+       "customer",
+       "conference",
+       "meeting",
+       "training",
+       "site visit",
+       "workshop",
+       "audit",
+       "supplier"
+      ],
+      "question": "Does the summary state a business purpose for the trip?",
+      "statement": "The text states the business purpose of the trip, such as a client meeting, conference, training or site visit.",
+      "text": "$.sections.summary"
+     }
+    }
+   },
+   "wording": "The summary doesn't say what the trip was for."
+  },
+  {
+   "applies_to": [
+    "expense_claim"
+   ],
+   "bucket": "text",
+   "clients": null,
+   "disabled": false,
+   "id": "EXP-013",
+   "pack": "expense-claim",
+   "requires": [],
+   "section": "expense_notes",
+   "severity": "critical",
+   "tags": [
+    "public-sector"
+   ],
+   "title": "Public sector: hospitality has compliance pre-approval",
+   "when": {
+    "and": [
+     {
+      "any": [
+       "$.fields.lines",
+       {
+        "eq": [
+         "@.category",
+         "Entertainment"
+        ]
+       }
+      ]
+     },
+     {
+      "not": {
+       "ask": {
+        "phrases": [
+         "compliance",
+         "pre-approv",
+         "gift register",
+         "hospitality register"
+        ],
+        "question": "Do the notes say compliance pre-approved the hospitality?",
+        "statement": "The notes say compliance pre-approved the hospitality or recorded it in the gifts register.",
+        "text": "$.sections.expense_notes"
+       }
+      }
+     }
+    ]
+   },
+   "wording": "Hospitality for a public-sector client is claimed without compliance pre-approval."
+  },
+  {
+   "applies_to": [
+    "incident_report"
+   ],
+   "bucket": "code",
+   "clients": null,
+   "disabled": false,
+   "id": "INC-001",
+   "pack": "incident-report",
+   "requires": [],
+   "section": "what_happened",
+   "severity": "critical",
+   "tags": null,
+   "title": "Reported within one day",
+   "when": {
+    "gt": [
+     {
+      "days_between": [
+       "$.fields.incident_date",
+       "$.fields.reported_date"
+      ]
+     },
+     1
+    ]
+   },
+   "wording": "The incident was reported more than a day after it happened."
+  },
+  {
+   "applies_to": [
+    "incident_report"
+   ],
+   "bucket": "code",
+   "clients": null,
+   "disabled": false,
+   "id": "INC-002",
+   "pack": "incident-report",
+   "requires": [],
+   "section": "root_cause",
+   "severity": "critical",
+   "tags": null,
+   "title": "High-severity incidents have an investigator",
+   "when": {
+    "and": [
+     {
+      "eq": [
+       "$.fields.severity",
+       "High"
+      ]
+     },
+     {
+      "absent": "$.fields.investigator"
+     }
+    ]
+   },
+   "wording": "The incident is rated High, but no investigator is named."
+  },
+  {
+   "applies_to": [
+    "incident_report"
+   ],
+   "bucket": "code",
+   "clients": null,
+   "disabled": false,
+   "id": "INC-003",
+   "pack": "incident-report",
+   "requires": [],
+   "section": "corrective_actions",
+   "severity": "critical",
+   "tags": null,
+   "title": "Every corrective action has an owner and a due date",
+   "when": {
+    "any": [
+     "$.fields.corrective_actions",
+     {
+      "or": [
+       {
+        "absent": "@.owner"
+       },
+       {
+        "absent": "@.due"
+       }
+      ]
+     }
+    ]
+   },
+   "wording": "A corrective action has no owner or no due date."
+  },
+  {
+   "applies_to": [
+    "incident_report"
+   ],
+   "bucket": "code",
+   "clients": null,
+   "disabled": false,
+   "id": "INC-004",
+   "pack": "incident-report",
+   "requires": [],
+   "section": "what_happened",
+   "severity": "warning",
+   "tags": null,
+   "title": "Lost-time injuries aren't rated Low",
+   "when": {
+    "and": [
+     {
+      "gt": [
+       "$.fields.lost_time_days",
+       0
+      ]
+     },
+     {
+      "eq": [
+       "$.fields.severity",
+       "Low"
+      ]
+     }
+    ]
+   },
+   "wording": "Work time was lost, but the incident is rated Low."
+  },
+  {
+   "applies_to": [
+    "incident_report"
+   ],
+   "bucket": "code",
+   "clients": null,
+   "disabled": false,
+   "id": "INC-005",
+   "pack": "incident-report",
+   "requires": [],
+   "section": "corrective_actions",
+   "severity": "warning",
+   "tags": null,
+   "title": "Corrective actions are due within 90 days",
+   "when": {
+    "any": [
+     "$.fields.corrective_actions",
+     {
+      "gt": [
+       {
+        "days_between": [
+         "$.fields.reported_date",
+         "@.due"
+        ]
+       },
+       90
+      ]
+     }
+    ]
+   },
+   "wording": "A corrective action is due more than 90 days after the report."
+  },
+  {
+   "applies_to": [
+    "incident_report"
+   ],
+   "bucket": "text",
+   "clients": null,
+   "disabled": false,
+   "id": "INC-006",
+   "pack": "incident-report",
+   "requires": [],
+   "section": "root_cause",
+   "severity": "critical",
+   "tags": null,
+   "title": "The root cause goes beyond the individual",
+   "when": {
+    "ask": {
+     "phrases": [
+      "human error",
+      "careless",
+      "not paying attention",
+      "didn't follow",
+      "did not follow",
+      "failed to check",
+      "without checking"
+     ],
+     "question": "Does the root cause stop at the worker's own error?",
+     "statement": "The cause was only the worker's own error.",
+     "text": "$.sections.root_cause"
+    }
+   },
+   "wording": "The root cause stops at the person involved and names no system cause."
+  },
+  {
+   "applies_to": [
+    "incident_report"
+   ],
+   "bucket": "text",
+   "clients": null,
+   "disabled": false,
+   "id": "INC-007",
+   "pack": "incident-report",
+   "requires": [],
+   "section": "immediate_response",
+   "severity": "warning",
+   "tags": null,
+   "title": "Injuries describe the first aid or treatment given",
+   "when": {
+    "and": [
+     {
+      "eq": [
+       "$.fields.injury",
+       true
+      ]
+     },
+     {
+      "not": {
+       "ask": {
+        "phrases": [
+         "first aid",
+         "medical",
+         "hospital",
+         "doctor",
+         "ambulance",
+         "treated",
+         "clinic",
+         "paramedic"
+        ],
+        "question": "Does the response describe first aid or medical treatment?",
+        "statement": "The text describes first aid or medical treatment given to an injured person.",
+        "text": "$.sections.immediate_response"
+       }
+      }
+     }
+    ]
+   },
+   "wording": "Someone was injured, but the response doesn't describe any first aid or treatment."
+  },
+  {
+   "applies_to": [
+    "property_valuation"
+   ],
+   "bucket": "code",
+   "clients": [
+    "harbour-mutual"
+   ],
+   "disabled": false,
+   "id": "HM-001",
+   "pack": "property-valuation",
+   "requires": [],
+   "section": "sales_evidence",
+   "severity": "warning",
+   "tags": null,
+   "title": "At least one comparable sold in the 3 months before the valuation",
+   "when": {
+    "and": [
+     "$.fields.comparables",
+     {
+      "not": {
+       "any": [
+        "$.fields.comparables",
+        {
+         "and": [
+          {
+           "lte": [
+            "@.sale_date",
+            "$.fields.valuation_date"
+           ]
+          },
+          {
+           "lte": [
+            {
+             "days_between": [
+              "@.sale_date",
+              "$.fields.valuation_date"
+             ]
+            },
+            92
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     }
+    ]
+   },
+   "wording": "None of the comparable sales is from the 3 months before the valuation, which this client requires."
+  },
+  {
+   "applies_to": [
+    "property_valuation"
+   ],
+   "bucket": "code",
+   "clients": null,
+   "disabled": false,
+   "id": "VAL-001",
+   "pack": "property-valuation",
+   "requires": [],
+   "section": "summary",
+   "severity": "critical",
+   "tags": null,
+   "title": "The property was inspected on or before the valuation date",
+   "when": {
+    "gt": [
+     "$.fields.inspection_date",
+     "$.fields.valuation_date"
+    ]
+   },
+   "wording": "The valuation date is earlier than the inspection, so the value was set before anyone saw the property."
+  },
+  {
+   "applies_to": [
+    "property_valuation"
+   ],
+   "bucket": "code",
+   "clients": null,
+   "disabled": false,
+   "id": "VAL-002",
+   "pack": "property-valuation",
+   "requires": [],
+   "section": "sales_evidence",
+   "severity": "critical",
+   "tags": null,
+   "title": "At least three comparable sales support the value",
+   "when": {
+    "lt": [
+     {
+      "len": "$.fields.comparables"
+     },
+     3
+    ]
+   },
+   "wording": "Fewer than three comparable sales are listed."
+  },
+  {
+   "applies_to": [
+    "property_valuation"
+   ],
+   "bucket": "code",
+   "clients": null,
+   "disabled": false,
+   "id": "VAL-003",
+   "pack": "property-valuation",
+   "requires": [],
+   "section": "sales_evidence",
+   "severity": "warning",
+   "tags": null,
+   "title": "Every comparable sold within 12 months of the valuation date",
+   "when": {
+    "any": [
+     "$.fields.comparables",
+     {
+      "gt": [
+       {
+        "days_between": [
+         "@.sale_date",
+         "$.fields.valuation_date"
+        ]
+       },
+       365
+      ]
+     }
+    ]
+   },
+   "wording": "A comparable sale is more than 12 months older than the valuation date."
+  },
+  {
+   "applies_to": [
+    "property_valuation"
+   ],
+   "bucket": "code",
+   "clients": null,
+   "disabled": false,
+   "id": "VAL-004",
+   "pack": "property-valuation",
+   "requires": [],
+   "section": "valuation_rationale",
+   "severity": "critical",
+   "tags": null,
+   "title": "The market value sits within 10% of the comparable sales range",
+   "when": {
+    "or": [
+     {
+      "gt": [
+       "$.fields.market_value",
+       {
+        "mul": [
+         {
+          "max": [
+           "$.fields.comparables",
+           "price"
+          ]
+         },
+         1.1
+        ]
+       }
+      ]
+     },
+     {
+      "lt": [
+       "$.fields.market_value",
+       {
+        "mul": [
+         {
+          "min": [
+           "$.fields.comparables",
+           "price"
+          ]
+         },
+         0.9
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "wording": "The market value is more than 10% outside the range of the comparable sales."
+  },
+  {
+   "applies_to": [
+    "property_valuation"
+   ],
+   "bucket": "code",
+   "clients": null,
+   "disabled": false,
+   "id": "VAL-005",
+   "pack": "property-valuation",
+   "requires": [],
+   "section": "sign_off",
+   "severity": "critical",
+   "tags": null,
+   "title": "The valuer is named, licensed and has signed",
+   "when": {
+    "or": [
+     {
+      "absent": "$.fields.valuer.name"
+     },
+     {
+      "absent": "$.fields.valuer.licence_number"
+     },
+     {
+      "absent": "$.fields.valuer.signed_date"
+     }
+    ]
+   },
+   "wording": "The valuer's name, licence number or signature date is missing."
+  },
+  {
+   "applies_to": [
+    "property_valuation"
+   ],
+   "bucket": "text",
+   "clients": null,
+   "disabled": false,
+   "id": "VAL-006",
+   "pack": "property-valuation",
+   "requires": [],
+   "section": "summary",
+   "severity": "warning",
+   "tags": null,
+   "title": "The summary states the basis of value",
+   "when": {
+    "not": {
+     "ask": {
+      "phrases": [
+       "market value",
+       "basis of value",
+       "as is",
+       "as if complete",
+       "fair value"
+      ],
+      "question": "Does the summary state the basis of value?",
+      "statement": "The summary says on what basis the property was valued, such as market value as is or as if complete.",
+      "text": "$.sections.summary"
+     }
+    }
+   },
+   "wording": "The summary doesn't say what basis the value is on (market value as is, as if complete...)."
+  },
+  {
+   "applies_to": [
+    "property_valuation"
+   ],
+   "bucket": "text",
+   "clients": null,
+   "disabled": false,
+   "id": "VAL-007",
+   "pack": "property-valuation",
+   "requires": [],
+   "section": "sales_evidence",
+   "severity": "critical",
+   "tags": null,
+   "title": "Comparable sales were at arm's length",
+   "when": {
+    "any": [
+     "$.fields.comparables",
+     {
+      "ask": {
+       "phrases": [
+        "related party",
+        "family sale",
+        "between relatives",
+        "mortgagee",
+        "forced sale",
+        "distressed",
+        "off-market to a director"
+       ],
+       "question": "Is the sale described as not at arm's length?",
+       "statement": "The buyer and seller were related or connected, or the sale was forced or distressed.",
+       "text": "@.notes"
+      }
+     }
+    ]
+   },
+   "wording": "A comparable looks like a sale that wasn't at arm's length, so it may not show market value."
+  },
+  {
+   "applies_to": [
+    "property_valuation"
+   ],
+   "bucket": "text",
+   "clients": null,
+   "disabled": false,
+   "id": "VAL-015",
+   "pack": "property-valuation",
+   "requires": [
+    "photos"
+   ],
+   "section": "inspection",
+   "severity": "critical",
+   "tags": null,
+   "title": "Site photos were taken on the inspection date",
+   "when": {
+    "and": [
+     {
+      "any": [
+       "$.photos",
+       {
+        "and": [
+         {
+          "present": "@.date_stamp"
+         },
+         {
+          "ne": [
+           "@.date_stamp",
+           "$.fields.inspection_date"
+          ]
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "not": {
+       "or": [
+        {
+         "contains_any": [
+          "$.text",
+          [
+           "taken at the previous inspection",
+           "taken at an earlier inspection",
+           "camera's date was wrong",
+           "camera's clock was wrong",
+           "date stamp is wrong"
+          ]
+         ]
+        },
+        {
+         "ask": {
+          "passages": true,
+          "phrases": [
+           "days after the inspection",
+           "days before the inspection",
+           "weeks after the inspection",
+           "weeks before the inspection",
+           "photo is from an earlier inspection",
+           "clock was set to the wrong"
+          ],
+          "question": "Does the report explain why a site photo was taken on a different date from the inspection?",
+          "statement": "The report explains that a photo was taken on a different date from the inspection.",
+          "text": "$.text"
+         }
+        }
+       ]
+      }
+     }
+    ]
+   },
+   "wording": "A site photo's date stamp is not the inspection date, so it may not show the property as inspected."
+  }
+ ]
+}

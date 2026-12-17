@@ -79,6 +79,18 @@ class Report(BaseModel):
     photos: list[Photo] = Field(default_factory=list)
     files: list[FileRef] = Field(default_factory=list)
 
+    @staticmethod
+    def whole_floats(value: Any, path: tuple = ()) -> list[list]:
+        """The path to every float in ``value`` that is a whole number: JSON writes 10.0, but JavaScript
+        reads 10, and the browser's copy of the code checks needs to know it was a float."""
+        if isinstance(value, float) and value.is_integer():
+            return [list(path)]
+        if isinstance(value, dict):
+            return [p for k, v in value.items() for p in Report.whole_floats(v, (*path, k))]
+        if isinstance(value, list):
+            return [p for i, v in enumerate(value) for p in Report.whole_floats(v, (*path, i))]
+        return []
+
     def available_inputs(self) -> set[str]:
         inputs = {"report", *(name for name, text in self.attachments.items() if text.strip())}
         # Photos count as an input once a date stamp has been read from one: without OCR they can't be checked.

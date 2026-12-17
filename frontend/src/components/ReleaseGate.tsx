@@ -56,12 +56,16 @@ export function ReleaseGate({ gate, reviewer, onReviewer, onRelease, onOverrideA
   }
 
   async function overrideAll() {
-    if (onOverrideAll && (await act(() => onOverrideAll(reason.trim(), shown ?? open)))) closeAll();
+    if (!onOverrideAll) return;
+    if (await act(() => onOverrideAll(reason.trim(), shown ?? open))) closeAll();
+    // Refused (most often the open findings changed): back to the button, reason kept, to look at the new list.
+    else setShown(null);
   }
 
   function closeAll() {
     setShown(null);
     setReason("");
+    setError(null);
   }
 
   return (

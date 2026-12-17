@@ -210,3 +210,23 @@ test("override all sends the findings the form showed, even if more open while i
   await userEvent.click(screen.getByRole("button", { name: "Override all 2" }));
   expect(onOverrideAll).toHaveBeenCalledWith("Both confirmed with the client today.", ["EXP-001", "EXP-004"]);
 });
+
+test("a refused override all goes back to the button with the reason kept, so the new list can be looked at", async () => {
+  const onOverrideAll = jest.fn().mockRejectedValueOnce(new Error("The open findings changed since you looked."));
+  const props = { reviewer: "Sam Reviewer", onReviewer: jest.fn(), onRelease: jest.fn(), onOverrideAll };
+  const third = { rule_id: "EXP-011", title: "t", message: "m", status: "flagged" as const, override: null };
+  const { rerender } = render(
+    <ReleaseGate gate={{ ...two, open: 3, blockers: [...two.blockers, third] }} {...props} />,
+  );
+  await userEvent.click(screen.getByRole("button", { name: "Override all (3)" }));
+  await userEvent.type(screen.getByLabelText(/Why is it safe/), "All confirmed with the client today.");
+  rerender(<ReleaseGate gate={two} {...props} />); // EXP-011 overridden on its own meanwhile
+  await userEvent.click(screen.getByRole("button", { name: "Override all 3" }));
+  expect(screen.getByRole("alert")).toHaveTextContent("changed since you looked");
+  expect(screen.queryByRole("form", { name: "Override all" })).not.toBeInTheDocument();
+  await userEvent.click(screen.getByRole("button", { name: "Override all (2)" }));
+  expect(screen.getByRole("form", { name: "Override all" })).toHaveTextContent("EXP-001, EXP-004");
+  expect(screen.getByLabelText(/Why is it safe/)).toHaveValue("All confirmed with the client today.");
+  await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
+  expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+});

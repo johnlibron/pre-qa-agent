@@ -198,3 +198,40 @@ def test_in_a_mixed_batch_each_verdict_is_labelled_by_the_model_that_gave_it(sam
     findings = engine.judge_batch(samples["VAL-3001"], rules, judge).findings
     labels = {f.rule_id: f.decided_by.startswith("offline") for f in findings}
     assert sorted(labels.values()) == [False, True], labels
+
+
+def test_a_reused_answer_names_the_model_that_is_down_now(settings, monkeypatch):
+    class Other(Spent):
+        name = "gemini:other"
+
+        def judge(self, report, rules):
+            raise JudgeUnavailable("Can't reach the Gemini API (ConnectError).")
+
+    fallback, main, other = Local(), Spent(), Other()
+    judges = {"ollama:local": fallback, "gemini:other": other}
+    monkeypatch.setattr("app.service.make_judge", lambda s, spec=None: judges.get(spec, main))
+    s = settings.model_copy(update={"preqa_fallback_model": "ollama:local", "preqa_models": "gemini:other"})
+    with TestClient(create_app(s, main)) as client:
+        client.post("/review", json={"report_id": "VAL-3001"})  # cached while gemini:spent was down
+        client.post("/review", json={"report_id": "EXP-1002", "model": "gemini:other"})  # now it rests
+        review = client.post("/review", json={"report_id": "VAL-3001", "model": "gemini:other"}).json()
+        assert "gemini:other" in review["fallback"] and "ConnectError" in review["fallback"]
+
+
+def test_a_mixed_batch_is_not_cached(settings, monkeypatch):
+    class SkipsOne(OfflineJudge):
+        name = "gemini:partial"
+
+        def judge(self, report, rules):
+            if len(rules) == 1:
+                raise JudgeUnavailable("Gemini's daily quota is spent.")
+            result = super().judge(report, rules)
+            return JudgeResult(result.judgements[:1], result.usage, "gemini-partial")
+
+    with app_with(settings, monkeypatch, SkipsOne()) as client:
+        client.app.state.service.judge.rest_seconds = 0  # each batch tries the main model first
+        plan = client.post("/evaluations/plan", json={"report_id": "VAL-3001"}).json()
+        batch = {"report_id": "VAL-3001", "rule_ids": next(b for b in plan["batches"] if len(b) > 1)}
+        client.post("/evaluations", json=batch)
+        client.app.state.service.judge.until = float("inf")  # resting: the fallback's entries are looked up too
+        assert not client.post("/evaluations", json=batch).json()["cached"]

@@ -7,7 +7,7 @@ import io
 import threading
 from contextlib import asynccontextmanager
 from datetime import datetime
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 
 from fastapi import FastAPI, File, Form, HTTPException, Query, Request, Response, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
@@ -61,6 +61,12 @@ class ReportDetail(BaseModel):
     pages: list[ReportPage]
     inputs: list[str]
     files: list[FileInfo]
+    record: dict[str, Any] = Field(
+        default_factory=dict, description="The report as the code checks read it, for the browser to run them offline."
+    )
+    whole_floats: list[list[str | int]] = Field(
+        default_factory=list, description="The path in `record` to each float that is a whole number (10.0)."
+    )
 
 
 class RuleOut(BaseModel):
@@ -547,8 +553,18 @@ def create_app(config: Settings = settings, judge: JudgementModel | None = None)
         source = dict((r.id, s) for r, s in service.list_reports())[report_id]
         pages = [ReportPage(number=n, id=s.id, title=s.title, body=s.body) for n, s in enumerate(report.sections, 1)]
         files = service.list_files(report)
-        inputs = sorted(service.prepared(report).available_inputs())
-        return ReportDetail(report=report, source=source, pages=pages, inputs=inputs, files=files)
+        prepared = service.prepared(report)
+        inputs = sorted(prepared.available_inputs())
+        record = prepared.data()
+        return ReportDetail(
+            report=report,
+            source=source,
+            pages=pages,
+            inputs=inputs,
+            files=files,
+            record=record,
+            whole_floats=Report.whole_floats(record),
+        )
 
     @app.put("/reports/{report_id}", tags=["reports"])
     def put_report(report_id: str, report: Report) -> ReportDetail:

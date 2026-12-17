@@ -230,3 +230,30 @@ test("a refused override all goes back to the button with the reason kept, so th
   await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
   expect(screen.queryByRole("alert")).not.toBeInTheDocument();
 });
+
+test("without a name the gate says why Release and Override all wait", () => {
+  const props = { onReviewer: jest.fn(), onRelease: jest.fn(), onOverrideAll: jest.fn() };
+  const { rerender } = render(<ReleaseGate gate={two} reviewer="" {...props} />);
+  expect(screen.getByTestId("name-hint")).toHaveTextContent("Type your name first");
+  rerender(<ReleaseGate gate={two} reviewer="Sam Reviewer" {...props} />);
+  expect(screen.queryByTestId("name-hint")).not.toBeInTheDocument();
+});
+
+test("a critical check that could not run is named as such in the gate, not as a finding", () => {
+  const props = { reviewer: "Sam Reviewer", onReviewer: jest.fn(), onRelease: jest.fn() };
+  const { rerender } = render(<ReleaseGate gate={{ ...two, open: 1, blockers: two.blockers.slice(1) }} {...props} />);
+  expect(
+    screen.getByText("Blocked: 1 critical check couldn't run. See the card for why, or override."),
+  ).toBeInTheDocument();
+  rerender(<ReleaseGate gate={two} {...props} />);
+  expect(
+    screen.getByText("Blocked: 1 critical finding and 1 critical check that couldn't run, to fix or override."),
+  ).toBeInTheDocument();
+});
+
+test("the headline for a check that couldn't run doesn't promise an attachment will fix it", () => {
+  const props = { reviewer: "Sam Reviewer", onReviewer: jest.fn(), onRelease: jest.fn() };
+  render(<ReleaseGate gate={{ ...two, open: 1, blockers: two.blockers.slice(1) }} {...props} />);
+  expect(screen.getByTestId("release-gate")).not.toHaveTextContent("Add what it needs");
+  expect(screen.getByTestId("release-gate")).toHaveTextContent("See the card for why");
+});

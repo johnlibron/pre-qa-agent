@@ -108,6 +108,11 @@ export function ReleaseGate({ gate, reviewer, onReviewer, onRelease, onOverrideA
           )}
         </div>
       )}
+      {(gate.state === "blocked" || gate.state === "ready") && !named && (
+        <p className="mt-1 text-xs" data-testid="name-hint">
+          Type your name first: releases and overrides are signed with it.
+        </p>
+      )}
       {offerAll && shown && (
         <form
           aria-label="Override all"
@@ -153,7 +158,7 @@ export function ReleaseGate({ gate, reviewer, onReviewer, onRelease, onOverrideA
       )}
       {gate.state === "blocked" && (
         <p className="mt-2 text-xs">
-          Fix the report and analyse again, or override each finding below with a reason
+          To release: fix the report and press Analyse again, or override each critical finding below with a reason
           {offerAll ? " (or all of them at once)" : ""}.
         </p>
       )}

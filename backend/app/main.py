@@ -250,6 +250,13 @@ def committed(session, conflict: str) -> None:
         raise HTTPException(409, conflict) from None
 
 
+class OverrideAllIn(BaseModel):
+    """Release despite every blocking finding still open: who decides, and why it's safe for all of them."""
+
+    by: Name
+    reason: Annotated[str, StringConstraints(strip_whitespace=True, max_length=1000)]
+
+
 class OverrideIn(BaseModel):
     """Release despite one blocking finding: who decides, and why it's safe."""
 
@@ -992,6 +999,14 @@ def create_app(config: Settings = settings, judge: JudgementModel | None = None)
             raise HTTPException(404, f"No run {run_id}")
         return run
 
+    def may_override(run: Run, reason: str) -> None:
+        if not service.switch_on("release_override", run_type(run)):
+            raise HTTPException(403, "Overriding critical findings is switched off: fix the report instead.")
+        if len(reason) < config.override_min_reason:
+            raise HTTPException(
+                422, f"Say why it's safe to release anyway, in at least {config.override_min_reason} characters."
+            )
+
     def refuse_if_closed(session, run: Run) -> None:
         if run.release is not None:
             raise HTTPException(409, f"Run {run.id} was released by {run.release.by}; its gate is closed.")
@@ -1012,16 +1027,31 @@ def create_app(config: Settings = settings, judge: JudgementModel | None = None)
             refuse_if_closed(session, run)
             if body.rule_id not in {f["rule_id"] for f in gate.blockers(run.findings, config.gate_blocks_not_run)}:
                 raise HTTPException(422, f"{body.rule_id} isn't blocking this run, so there's nothing to override.")
-            if not service.switch_on("release_override", run_type(run)):
-                raise HTTPException(403, "Overriding critical findings is switched off: fix the report instead.")
-            if len(body.reason) < config.override_min_reason:
-                raise HTTPException(
-                    422, f"Say why it's safe to release anyway, in at least {config.override_min_reason} characters."
-                )
+            may_override(run, body.reason)
             if any(o.rule_id == body.rule_id for o in run.overrides):
                 raise HTTPException(409, f"{body.rule_id} is already overridden on this run.")
             session.add(Override(run_id=run.id, rule_id=body.rule_id, by=body.by, reason=body.reason))
             committed(session, f"{body.rule_id} is already overridden on this run.")
+            session.refresh(run)
+            return gate_out(session, run)
+
+    @app.post("/runs/{run_id}/overrides/all", tags=["gate"], status_code=201)
+    def override_all(run_id: str, body: OverrideAllIn) -> GateOut:
+        """Override every blocking finding still open, with one name and reason. Each is recorded as its own
+        override, the same as overriding them one by one, so any of them can be withdrawn alone."""
+        with sessions.begin() as session:
+            run = run_or_404(session, run_id)
+            refuse_if_closed(session, run)
+            may_override(run, body.reason)
+            done = {o.rule_id for o in run.overrides}
+            open_ids = [f["rule_id"] for f in gate.blockers(run.findings, config.gate_blocks_not_run)
+                        if f["rule_id"] not in done]  # fmt: skip
+            if not open_ids:
+                raise HTTPException(
+                    422, "Every blocking finding is already overridden, so there's nothing to override."
+                )
+            session.add_all(Override(run_id=run.id, rule_id=r, by=body.by, reason=body.reason) for r in open_ids)
+            committed(session, "Someone overrode one of these at the same moment: look again and retry.")
             session.refresh(run)
             return gate_out(session, run)
 

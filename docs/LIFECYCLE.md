@@ -652,11 +652,14 @@ Warnings never block. A critical check that couldn't run (a required attachment 
 
 **Override** is a reviewer's decision to release despite one blocking finding. It needs the reviewer's name and a reason of at least `OVERRIDE_MIN_REASON` characters (20 by default), and is stored with the run: who, why and when. An override can be withdrawn while the gate is open. The reviewer's name is remembered in the browser.
 
+**Override all** appears in the gate when two or more blocking findings are still open. It lists the findings it covers and takes one name and one reason for all of them. Each is saved as its own override, exactly as if they had been overridden one by one, so the record and the CSV look the same, and any one can still be withdrawn on its own. Findings already overridden keep their own reason. Overriding one at a time makes the reviewer look at each critical finding; Override all trades that for speed, so it follows the same `release_override` switch.
+
 The quick checks return `checked`: hashes of the report as the checks read it (the text read from its files and its photos included) and of the rules for its type. The browser sends it back with `POST /runs`, so a run records what it was worked out from, not what the report looks like when the last LLM batch comes back.
 
 The API checks these itself, so a page left open on an old run can't get around them:
 
 * `POST /runs/{id}/overrides` takes only a finding that blocks this run (422 otherwise), once per finding (409), with a long enough reason (422).
+* `POST /runs/{id}/overrides/all` overrides every blocking finding not yet overridden, all or none, with the same reason rules; 422 when nothing is left to override.
 * `POST /runs/{id}/release` refuses (409) while any blocking finding is open, when a newer run of the report exists, or when the report, its files or its rules changed since the run's `checked`. A run is stale while the report, its files or its rules differ from what it checked: an edit, an upload or a deleted file makes it stale, and undoing that change makes it current again.
 * A released or stale run takes no more overrides, withdrawals or releases (409). Two requests racing to override the same finding or to release the same run get one 201 and one 409.
 * Names are trimmed first, so a blank name is refused (422).
@@ -674,7 +677,7 @@ The **Switches** page turns parts of the app on or off without a deploy. There i
 | Switch | When it's off for a report |
 |---|---|
 | `pre_qa` | The panel says Pre-QA is switched off and Analyse is disabled. The API refuses quick, plan, evaluate, review, inline review and save-run with 403. **Try it** on the Rules page still works. |
-| `release_override` | Critical findings can't be overridden (`POST /runs/{id}/overrides` answers 403); the report must be fixed and analysed again. Existing overrides stay. |
+| `release_override` | Critical findings can't be overridden (`POST /runs/{id}/overrides` and `/overrides/all` answer 403); the report must be fixed and analysed again. Existing overrides stay. |
 | `validation_override` | A report that breaks its schema can't be analysed until it's fixed. Its default is `VALIDATION_OVERRIDE`. |
 | `model_choice` | Only the default model; a request that names another answers 403. Compiling a rule with another model needs the switch on for every type the rule applies to. |
 

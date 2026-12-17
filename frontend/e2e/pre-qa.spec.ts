@@ -248,6 +248,29 @@ test("critical findings block the release until each is overridden with a reason
   );
 });
 
+test("override all clears the open critical findings at once, keeping one done on its own", async ({ page }) => {
+  await openReport(page, "Forklift collision in Warehouse 3");
+  await analyse(page);
+  const panel = page.getByRole("complementary", { name: "Pre-QA review" });
+  const gate = panel.getByRole("region", { name: "Release gate" });
+  await gate.getByRole("textbox", { name: "Your name" }).fill("Sam Reviewer");
+  const first = panel.getByTestId("finding-INC-001");
+  await first.getByRole("button", { name: "Override" }).click();
+  await first.getByRole("textbox", { name: /safe to release anyway/ }).fill("Checked INC-001 with the site manager.");
+  await first.getByRole("button", { name: "Save override" }).click();
+
+  await gate.getByRole("button", { name: "Override all (3)" }).click();
+  const form = gate.getByRole("form", { name: "Override all" });
+  await expect(form).toContainText("INC-003, INC-006, INC-008");
+  await form
+    .getByRole("textbox", { name: /safe to release with all/ })
+    .fill("Reviewed with the site manager; all on file.");
+  await form.getByRole("button", { name: "Override all 3" }).click();
+  await expect(gate).toHaveAttribute("data-state", "ready");
+  await expect(panel.getByTestId("override-INC-001")).toContainText("Checked INC-001");
+  await expect(panel.getByTestId("override-INC-008")).toContainText("all on file");
+});
+
 test("switches: Pre-QA rolled out to expense claims first, and overrides turned off", async ({ page }) => {
   async function setSwitch(name: string, scope: "Off" | "Every report" | "Only these report types", types: string[] = []) {
     await page.goto("/switches");

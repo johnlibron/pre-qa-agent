@@ -446,6 +446,8 @@ export const api = {
   gate: (runId: string) => request(`/runs/${encodeURIComponent(runId)}/gate`, GateSchema),
   override: (runId: string, body: { rule_id: string; by: string; reason: string }) =>
     request(`/runs/${encodeURIComponent(runId)}/overrides`, GateSchema, post(body)),
+  overrideAll: (runId: string, body: { by: string; reason: string }) =>
+    request(`/runs/${encodeURIComponent(runId)}/overrides/all`, GateSchema, post(body)),
   withdrawOverride: (runId: string, ruleId: string) =>
     request(`/runs/${encodeURIComponent(runId)}/overrides/${encodeURIComponent(ruleId)}`, GateSchema, {
       method: "DELETE",

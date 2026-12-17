@@ -201,3 +201,39 @@ def test_checked_must_be_two_hashes(client):
     bad = client.post("/runs", json={"report_id": "EXP-1001", "model": "offline", "findings": review["findings"],
                                      "checked": {"report": "x" * 5000, "rules": ""}})  # fmt: skip
     assert bad.status_code == 422
+
+
+def override_all(client, run_id: str, reason: str = REASON, by: str = "Sam Reviewer"):
+    return client.post(f"/runs/{run_id}/overrides/all", json={"by": by, "reason": reason})
+
+
+def test_override_all_overrides_every_open_blocker_with_one_reason(client):
+    run = save_run(client, "INC-2001")
+    assert (
+        override(client, run["id"], "INC-001", reason="Checked INC-001 on its own with the site lead.").status_code
+        == 201
+    )
+    assert override_all(client, run["id"], reason="fine").status_code == 422  # too short
+    assert override_all(client, run["id"], by="").status_code == 422  # no name
+    assert client.get(f"/runs/{run['id']}/gate").json()["open"] == 3  # nothing written by a refused call
+
+    done = override_all(client, run["id"])
+    assert done.status_code == 201
+    gate_now = done.json()
+    assert gate_now["state"] == "ready" and gate_now["open"] == 0
+    reasons = {b["rule_id"]: b["override"]["reason"] for b in gate_now["blockers"]}
+    assert reasons["INC-001"].startswith("Checked INC-001")  # an earlier override is kept as it was
+    assert {reasons[r] for r in ("INC-003", "INC-006", "INC-008")} == {REASON}
+    assert {b["override"]["by"] for b in gate_now["blockers"]} == {"Sam Reviewer"}
+
+    again = override_all(client, run["id"])
+    assert again.status_code == 422 and "nothing" in again.json()["detail"]
+    withdrawn = client.delete(f"/runs/{run['id']}/overrides/INC-006")
+    assert withdrawn.status_code == 200 and withdrawn.json()["open"] == 1  # each is still its own override
+
+
+def test_override_all_follows_the_release_override_switch(client):
+    run = save_run(client, "INC-2001")
+    client.put("/switches/release_override", json={"on": False, "report_types": None, "by": "Sam Reviewer"})
+    assert override_all(client, run["id"]).status_code == 403
+    assert client.get(f"/runs/{run['id']}/gate").json()["open"] == 4

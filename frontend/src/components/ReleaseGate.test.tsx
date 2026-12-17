@@ -140,3 +140,43 @@ test("an overridden finding is greyed out with an Overridden badge", () => {
   expect(screen.getByTestId("finding-EXP-001")).not.toHaveAttribute("data-overridden");
   expect(screen.getByTestId("finding-EXP-001")).not.toHaveClass("bg-slate-50");
 });
+
+const two = gate({
+  open: 2,
+  blockers: [
+    { rule_id: "EXP-001", title: "t", message: "m", status: "flagged", override: null },
+    { rule_id: "EXP-004", title: "t", message: "m", status: "not_run", override: null },
+  ],
+});
+
+test("override all lists what it covers and saves one reason for every open finding", async () => {
+  const onOverrideAll = jest.fn().mockResolvedValue(undefined);
+  render(
+    <ReleaseGate
+      gate={two}
+      reviewer="Sam Reviewer"
+      onReviewer={jest.fn()}
+      onRelease={jest.fn()}
+      onOverrideAll={onOverrideAll}
+    />,
+  );
+  await userEvent.click(screen.getByRole("button", { name: "Override all (2)" }));
+  const form = screen.getByRole("form", { name: "Override all" });
+  expect(form).toHaveTextContent("EXP-001, EXP-004");
+  const save = screen.getByRole("button", { name: "Override all 2" });
+  await userEvent.type(screen.getByLabelText(/Why is it safe/), "short");
+  expect(save).toBeDisabled();
+  await userEvent.type(screen.getByLabelText(/Why is it safe/), " — both confirmed with the client today.");
+  await userEvent.click(save);
+  expect(onOverrideAll).toHaveBeenCalledWith("short — both confirmed with the client today.");
+});
+
+test("override all is offered only with two or more open findings, a name, and overrides allowed", () => {
+  const props = { reviewer: "Sam Reviewer", onReviewer: jest.fn(), onRelease: jest.fn(), onOverrideAll: jest.fn() };
+  const { rerender } = render(<ReleaseGate gate={gate()} {...props} />);
+  expect(screen.queryByRole("button", { name: /Override all/ })).not.toBeInTheDocument();
+  rerender(<ReleaseGate gate={{ ...two, can_override: false }} {...props} />);
+  expect(screen.queryByRole("button", { name: /Override all/ })).not.toBeInTheDocument();
+  rerender(<ReleaseGate gate={two} {...props} reviewer="" />);
+  expect(screen.getByRole("button", { name: "Override all (2)" })).toBeDisabled();
+});

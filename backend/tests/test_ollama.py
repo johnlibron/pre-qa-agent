@@ -59,7 +59,7 @@ def test_a_rule_the_model_skips_is_asked_again_and_a_garbled_reply_counts_as_non
         return httpx.Response(200, json={"message": {"content": next(replies)}})
 
     judge = OllamaJudge("m", client=httpx.Client(transport=httpx.MockTransport(handler)))
-    findings, _, model = engine.judge_batch(samples["VAL-3001"], [RULES["VAL-013"]], judge)
+    findings, _, model, *_ = engine.judge_batch(samples["VAL-3001"], [RULES["VAL-013"]], judge)
     assert findings[0].status == "flagged" and findings[0].decided_by == "model"
     assert findings[0].evidence == "a must-see" and findings[0].page == 1
     assert model == "ollama:m"
@@ -146,7 +146,7 @@ def test_a_retry_the_judge_cannot_answer_is_not_run_and_keeps_the_first_call_tok
 
     judge = FirstOnly()
     rules = [RULES["VAL-012"], RULES["VAL-013"], RULES["VAL-009"]]
-    findings, usage, _ = engine.judge_batch(samples["VAL-3001"], rules, judge)
+    findings, usage, *_ = engine.judge_batch(samples["VAL-3001"], rules, judge)
     assert [f.status for f in findings] == ["not_run"] * 3 and all("daily quota" in f.reason for f in findings)
     assert usage.input_tokens == 1000
     assert judge.calls == 2  # one failed retry is enough: the rest aren't asked

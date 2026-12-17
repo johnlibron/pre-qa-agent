@@ -110,6 +110,8 @@ test("a valuation that fails every check, with LLM rules marked as settled offli
   await expect(panel.getByTestId("finding-VAL-007")).toContainText("Code + classifier");
   await expect(panel.getByTestId("finding-VAL-012")).toContainText("985,000.00, but the data on file says 958,000.00");
   await expect(panel.getByTestId("finding-VAL-009")).toContainText("LLM rule · offline");
+  await expect(page.getByTestId("report-client")).toHaveText("· for harbour-mutual");
+  await expect(panel.getByTestId("finding-HM-001")).toHaveAttribute("data-status", "flagged");
   await expect(panel.getByTestId("finding-VAL-009")).not.toContainText("LLM judgement");
 });
 
@@ -123,12 +125,13 @@ test("a report's scans and photos are listed with what was read, and an uploaded
 
   await openReport(page, "Valuation: Unit 7, 22 Harbour Street, Northport");
   const sound = page.getByRole("region", { name: "Attachments and photos" });
+  await expect(sound.getByTestId("needed-inputs")).toContainText("Strata report");
+  await sound.getByLabel("What is it?").selectOption("strata_report");
   await sound.getByLabel("Choose a file").setInputFiles({
     name: "strata.txt",
     mimeType: "text/plain",
     buffer: Buffer.from("Strata report. A special levy of $9,000 per lot was raised in 2026 for roof works."),
   });
-  await sound.getByLabel("Attachment name").fill("strata_report");
   await sound.getByRole("button", { name: "Upload and read" }).click();
   await expect(sound.getByRole("link", { name: "strata.txt" })).toBeVisible();
 
@@ -244,4 +247,134 @@ test("critical findings block the release until each is overridden with a reason
   await expect(page.getByRole("row", { name: /Forklift collision/ })).toContainText(
     "Released by Sam Reviewer · 4 overrides",
   );
+});
+
+test("override all clears the open critical findings at once, keeping one done on its own", async ({ page }) => {
+  await openReport(page, "Client visit to Chicago");
+  await analyse(page);
+  const panel = page.getByRole("complementary", { name: "Pre-QA review" });
+  const gate = panel.getByRole("region", { name: "Release gate" });
+  await expect(gate).toHaveAttribute("data-state", "blocked");
+  await gate.getByRole("textbox", { name: "Your name" }).fill("Sam Reviewer");
+  const first = panel.locator("[data-testid^='finding-']", { has: page.getByRole("button", { name: "Override" }) }).first();
+  const firstId = (await first.getAttribute("data-testid"))!.replace("finding-", "");
+  await first.getByRole("button", { name: "Override" }).click();
+  await first.getByRole("textbox", { name: /safe to release anyway/ }).fill("Checked this one with the approver.");
+  await first.getByRole("button", { name: "Save override" }).click();
+  await expect(first.getByTestId(`override-${firstId}`)).toBeVisible();
+
+  await gate.getByRole("button", { name: /^Override all \(\d+\)$/ }).click();
+  const form = gate.getByRole("form", { name: "Override all" });
+  await expect(form).not.toContainText(firstId);
+  await form
+    .getByRole("textbox", { name: /safe to release with all/ })
+    .fill("Reviewed with the approver; all on file.");
+  await form.getByRole("button", { name: /^Override all \d+$/ }).click();
+  await expect(gate).toHaveAttribute("data-state", "ready");
+  await expect(panel.getByTestId(`override-${firstId}`)).toContainText("Checked this one");
+  await expect(panel.locator("[data-testid^='override-']").last()).toContainText("all on file");
+});
+
+test("switches: Pre-QA rolled out to expense claims first, and overrides turned off", async ({ page }) => {
+  async function setSwitch(name: string, scope: "Off" | "Every report" | "Only these report types", types: string[] = []) {
+    await page.goto("/switches");
+    await page.getByRole("textbox", { name: "Your name" }).fill("Sam Admin");
+    const row = page.getByTestId(`switch-${name}`);
+    await row.getByRole("radio", { name: scope }).check();
+    for (const t of types) await row.getByRole("checkbox", { name: t }).check();
+    await row.getByRole("button", { name: "Save" }).click();
+    await expect(page.getByTestId(`switch-${name}`)).toContainText("changed by Sam Admin");
+  }
+
+  await setSwitch("pre_qa", "Only these report types", ["Expense claim"]);
+  await openReport(page, "Forklift collision in Warehouse 3");
+  const panel = page.getByRole("complementary", { name: "Pre-QA review" });
+  await expect(panel.getByTestId("pre-qa-off")).toBeVisible();
+  await expect(panel.getByRole("button", { name: "Analyse" })).toBeDisabled();
+  await openReport(page, "Client visit to Chicago");
+  await expect(panel.getByRole("button", { name: /Analyse/ })).toBeEnabled();
+
+  await setSwitch("pre_qa", "Every report");
+  await setSwitch("release_override", "Off");
+  await openReport(page, "Valuation: Townhouse 4, 14 Wattle Grove, Riverbend");
+  await analyse(page);
+  await expect(panel.getByRole("region", { name: "Release gate" })).toHaveAttribute("data-state", "blocked");
+  await expect(panel.getByTestId("finding-VAL-001").getByRole("button", { name: "Override" })).toHaveCount(0);
+
+  await setSwitch("release_override", "Every report");
+  await openReport(page, "Valuation: Townhouse 4, 14 Wattle Grove, Riverbend");
+  await analyse(page);
+  await expect(panel.getByTestId("finding-VAL-001").getByRole("button", { name: "Override" })).toBeVisible();
+});
+
+test("Fix this edits a finding's page and analyses the report again", async ({ page }) => {
+  await openReport(page, "Conference trip to Denver");
+  await analyse(page);
+  const panel = page.getByRole("complementary", { name: "Pre-QA review" });
+  const card = panel.locator("[data-testid^='finding-'][data-status='flagged']").first();
+  const testId = (await card.getAttribute("data-testid"))!;
+  await card.getByRole("button", { name: "Fix this" }).click();
+  const dialog = page.getByRole("dialog", { name: /^Fix / });
+  await expect(dialog.getByTestId("fix-problem")).toBeVisible();
+  const text = dialog.getByRole("textbox", { name: /^Text of / });
+  await text.fill(`${await text.inputValue()} Checked by the approver.`);
+  const reanalysed = page.waitForRequest((r) => r.url().endsWith("/evaluations/quick") && r.method() === "POST");
+  await dialog.getByRole("button", { name: "Save and analyse again" }).click();
+  await reanalysed; // a new analysis, not the "Done" left from the first one
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByTestId("analysis-status")).toHaveText("Done");
+  await expect(page.getByRole("region", { name: "Report" })).toContainText("Checked by the approver.");
+  // the note agrees with the card: listed as fixed if it passes now, counted as still flagged if not
+  const changes = panel.getByTestId("changes");
+  await expect(changes).toContainText("Since the last check");
+  const ruleId = testId.replace("finding-", "");
+  const fixedLine = changes.locator("p", { hasText: "Fixed:" });
+  const status = await panel.getByTestId(testId).getAttribute("data-status");
+  if (status === "passed") await expect(fixedLine).toContainText(ruleId);
+  else await expect(fixedLine).not.toContainText(ruleId);
+  if (status === "flagged") await expect(changes).toContainText(/Still flagged: [1-9]/);
+  if (status === "not_run") await expect(changes.locator("p", { hasText: "Couldn't check again" })).toContainText(ruleId);
+});
+
+test("a batch the model doesn't answer can be retried on its own", async ({ page }) => {
+  let batches = 0;
+  await page.route("**/evaluations", async (route) => {
+    batches += 1;
+    if (batches === 2) {
+      await route.fulfill({ status: 503, contentType: "application/json", body: '{"detail":"The model\'s quota is spent."}' });
+    } else {
+      await route.continue();
+    }
+  });
+  await openReport(page, "Client visit to Chicago");
+  await analyse(page);
+  const panel = page.getByRole("complementary", { name: "Pre-QA review" });
+  const note = panel.getByTestId("retry-rest");
+  await expect(note).toContainText("could not be checked");
+  await expect(note).toContainText("The model's quota is spent.");
+
+  const retried = page.waitForRequest((r) => r.url().endsWith("/evaluations") && r.method() === "POST");
+  await note.getByRole("button", { name: "Retry the rest" }).click();
+  await retried;
+  await expect(page.getByTestId("analysis-status")).toHaveText("Done");
+  await expect(note).toHaveCount(0);
+  await expect(panel.getByTestId("finding-EXP-009")).not.toHaveAttribute("data-status", "not_run");
+});
+
+test("when the API can't be reached, the code checks run in the browser and give the server's answers", async ({ page }) => {
+  await openReport(page, "Client visit to Chicago");
+  await analyse(page);
+  const panel = page.getByRole("complementary", { name: "Pre-QA review" });
+  const codeRules = ["EXP-001", "EXP-002", "EXP-003", "EXP-004", "EXP-005", "EXP-006"];
+  const online: string[] = [];
+  for (const id of codeRules) online.push((await panel.getByTestId(`finding-${id}`).getAttribute("data-status"))!);
+
+  await page.route("**/evaluations/**", (route) => route.abort("internetdisconnected"));
+  await page.getByRole("button", { name: /^Analyse/ }).click();
+  await expect(page.getByTestId("analysis-status")).toHaveText("Checked in this browser");
+  await expect(panel.getByTestId("offline-note")).toContainText("ran in this browser");
+  for (const [i, id] of codeRules.entries()) {
+    await expect(panel.getByTestId(`finding-${id}`)).toHaveAttribute("data-status", online[i]);
+  }
+  await expect(panel.getByTestId("finding-EXP-009")).toHaveCount(0); // a model check needs the API
 });

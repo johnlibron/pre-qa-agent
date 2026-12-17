@@ -268,3 +268,15 @@ def test_the_plan_marks_its_could_not_run_cards_as_unanswered(client):
     assert plan["waiting"] and all(f["unanswered"] for f in plan["waiting"])
     quick = client.post("/evaluations/quick", json={"report_id": "EXP-1002"}).json()
     assert not any(f["unanswered"] for f in quick["findings"])
+
+
+def test_a_run_whose_unchecked_rule_the_model_did_not_answer_is_not_a_duplicate(settings):
+    with TestClient(create_app(settings.model_copy(update={"gate_blocks_not_run": False}), OfflineJudge())) as client:
+        first = save_run(client, "VAL-3002")
+        assert client.get(f"/runs/{first['id']}/gate").json()["state"] == "ready"
+        findings = client.post("/review", json={"report_id": "VAL-3002"}).json()["findings"]
+        marked = [{**f, "unanswered": f["status"] == "not_run" and f["severity"] == "critical"} for f in findings]
+        assert any(f["unanswered"] for f in marked)
+        again = client.post("/runs", json={"report_id": "VAL-3002", "model": "offline", "findings": marked}).json()
+        assert again["duplicate"] is False and again["id"] != first["id"]
+        assert client.get(f"/runs/{again['id']}/gate").json()["state"] == "blocked"

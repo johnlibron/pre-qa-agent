@@ -128,7 +128,8 @@ export async function retryFailed(
   onUpdate: (state: AnalysisState) => void,
   { parallel = 3, now = () => Date.now() }: Clock = {},
 ): Promise<AnalysisState> {
-  const started = now() - previous.durationMs;
+  const retryStarted = now();
+  const started = retryStarted - previous.durationMs;
   const retrying = new Set(previous.failed.flat());
   let state: AnalysisState = {
     ...previous,
@@ -144,9 +145,20 @@ export async function retryFailed(
     state = { ...state, ...patch, durationMs: now() - started };
     onUpdate(state);
   };
+  // the retry got nowhere: back to the saved run and Retry the rest, with what went wrong
+  const restore = (patch: Partial<AnalysisState>) => {
+    state = { ...previous, ...patch };
+    onUpdate(state);
+    return state;
+  };
   emit({});
   try {
-    const spent = { input: previous.inputTokens, output: previous.outputTokens, cost: previous.costUsd };
+    const spent = {
+      input: previous.inputTokens,
+      output: previous.outputTokens,
+      cost: previous.costUsd,
+      since: retryStarted,
+    };
     const after = await judgeAndSave(api, reportId, previous.failed, () => state, emit, {
       parallel,
       now,
@@ -154,19 +166,14 @@ export async function retryFailed(
       spent,
     });
     if (after.phase !== "error" || after.failed.length !== previous.failed.length) return after;
-    // the model still doesn't answer: keep the saved run and Retry the rest, with the new reason
     const reasons = new Map(after.findings.map((f) => [f.rule_id, f.reason]));
-    emit({
-      ...previous,
+    return restore({
       findings: previous.findings.map((f) =>
         retrying.has(f.rule_id) ? { ...f, reason: reasons.get(f.rule_id) ?? f.reason } : f,
       ),
-      durationMs: previous.durationMs,
     });
-    return state;
   } catch (error) {
-    emit({ phase: "error", error: error instanceof Error ? error.message : "The analysis failed." });
-    return state;
+    return restore({ error: error instanceof Error ? error.message : "The run couldn't be saved." });
   }
 }
 
@@ -180,13 +187,13 @@ async function judgeAndSave(
     parallel,
     now,
     started,
-    spent = { input: 0, output: 0, cost: 0 },
+    spent = { input: 0, output: 0, cost: 0, since: started },
   }: {
     parallel: number;
     now: () => number;
     started: number;
     /** What an earlier run already saved, so a retried run records only its own spend. */
-    spent?: { input: number; output: number; cost: number };
+    spent?: { input: number; output: number; cost: number; since: number };
   },
 ): Promise<AnalysisState> {
   const { validationOverride, model } = current().options;
@@ -240,7 +247,7 @@ async function judgeAndSave(
     input_tokens: state.inputTokens - spent.input,
     output_tokens: state.outputTokens - spent.output,
     cost_usd: state.costUsd - spent.cost,
-    duration_ms: now() - started,
+    duration_ms: now() - spent.since,
     validation_override: validationOverride,
   });
   emit({ phase: "done", run });

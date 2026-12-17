@@ -133,7 +133,9 @@ class Review(BaseModel):
 
 
 def result_hash(findings: list[engine.Finding]) -> str:
-    key = sorted((f.rule_id, f.status) for f in findings)
+    # an unanswered card blocks where a plain could-not-run may not, so it is a different result;
+    # only flagged ones carry the mark, so hashes of runs saved before it stay the same
+    key = sorted((f.rule_id, f.status, True) if f.unanswered else (f.rule_id, f.status) for f in findings)
     return hashlib.sha256(json.dumps(key).encode()).hexdigest()
 
 

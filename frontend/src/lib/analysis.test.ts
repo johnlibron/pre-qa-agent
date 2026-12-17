@@ -199,3 +199,32 @@ test("a retry the model doesn't answer either keeps the saved run and the button
   expect(final.findings.find((f) => f.rule_id === "EXP-010")?.status).toBe("not_run");
   expect(api.saveRun).toHaveBeenCalledTimes(1);
 });
+
+test("a retry whose save fails keeps the saved run, and a restored run keeps its own time", async () => {
+  const { api } = flakyApi([["EXP-009"], ["EXP-010"]], ["EXP-010"]);
+  let clock = 0;
+  const now = () => (clock += 1000);
+  const first = await runAnalysis(api, "EXP-1002", () => {}, { now });
+  api.saveRun.mockRejectedValueOnce(new Error("The Pre-QA API isn't reachable."));
+  api.evaluate.mockImplementation(async (_id: string, ids: string[]) =>
+    batch(ids.map((id) => finding({ rule_id: id, bucket: "llm", status: "passed" }))),
+  );
+  const failedSave = await retryFailed(api, "EXP-1002", first, () => {}, { now });
+  expect(failedSave.run).toEqual(first.run);
+  expect(failedSave.failed).toEqual([["EXP-010"]]);
+  expect(failedSave.error).toBe("The Pre-QA API isn't reachable.");
+  expect(failedSave.durationMs).toBe(first.durationMs);
+});
+
+test("a retried run saves its own time, as it saves its own spend", async () => {
+  const { api } = flakyApi([["EXP-009"], ["EXP-010"]], ["EXP-010"]);
+  let clock = 0;
+  const now = () => (clock += 1000);
+  const first = await runAnalysis(api, "EXP-1002", () => {}, { now });
+  api.evaluate.mockImplementation(async (_id: string, ids: string[]) =>
+    batch(ids.map((id) => finding({ rule_id: id, bucket: "llm", status: "passed" }))),
+  );
+  clock += 60_000; // the reviewer waits a minute before retrying
+  await retryFailed(api, "EXP-1002", first, () => {}, { now });
+  expect(api.saveRun.mock.calls[1][0].duration_ms).toBeLessThan(10_000);
+});

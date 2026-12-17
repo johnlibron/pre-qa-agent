@@ -360,7 +360,7 @@ test("when the API can't be reached, the code checks run in the browser and give
 
   await page.route("**/evaluations/**", (route) => route.abort("internetdisconnected"));
   await page.getByRole("button", { name: /^Analyse/ }).click();
-  await expect(page.getByTestId("analysis-status")).toHaveText("Offline");
+  await expect(page.getByTestId("analysis-status")).toHaveText("Checked in this browser");
   await expect(panel.getByTestId("offline-note")).toContainText("ran in this browser");
   for (const [i, id] of codeRules.entries()) {
     await expect(panel.getByTestId(`finding-${id}`)).toHaveAttribute("data-status", online[i]);

@@ -249,9 +249,13 @@ test("a second retry the model doesn't answer drops the first retry's save error
 test("when the API can't be reached, the code checks run on this device and nothing is saved", async () => {
   const { api } = fakeApi([["EXP-009"]]);
   api.quick.mockRejectedValue(new ApiError("The Pre-QA API isn't reachable at http://localhost:8200.", 0));
-  const offline = jest.fn(() => [finding({ rule_id: "EXP-001" }), finding({ rule_id: "EXP-002", status: "passed" })]);
+  const offline = jest.fn(() => ({
+    findings: [finding({ rule_id: "EXP-001" }), finding({ rule_id: "EXP-002", status: "passed" })],
+    rulesFrom: "2026-12-17T10:00:00.000Z",
+  }));
   const final = await runAnalysis(api, "EXP-1002", () => {}, { offline });
   expect(final.phase).toBe("offline");
+  expect(final.rulesFrom).toBe("2026-12-17T10:00:00.000Z");
   expect(final.findings.map((f) => f.rule_id)).toEqual(["EXP-001", "EXP-002"]);
   expect(final.error).toBeNull();
   expect(api.evaluate).not.toHaveBeenCalled();
@@ -261,11 +265,33 @@ test("when the API can't be reached, the code checks run on this device and noth
 test("an API that answers with an error, or no rules kept on the device, still stops with the message", async () => {
   const { api } = fakeApi([["EXP-009"]]);
   api.quick.mockRejectedValue(new ApiError("Pre-QA is switched off for this report type.", 403));
-  const offline = jest.fn(() => [finding()]);
+  const offline = jest.fn(() => ({ findings: [finding()], rulesFrom: "" }));
   expect((await runAnalysis(api, "EXP-1002", () => {}, { offline })).phase).toBe("error");
   expect(offline).not.toHaveBeenCalled();
   api.quick.mockRejectedValue(new ApiError("The Pre-QA API isn't reachable at http://localhost:8200.", 0));
   const none = await runAnalysis(api, "EXP-1002", () => {}, { offline: () => null });
   expect(none.phase).toBe("error");
   expect(none.error).toContain("isn't reachable");
+});
+
+test("a network drop at save time keeps the model's answers and says so, rather than checking in the browser", async () => {
+  const { api } = fakeApi([["EXP-009"]]);
+  api.saveRun.mockRejectedValue(new ApiError("The Pre-QA API isn't reachable at http://localhost:8200.", 0));
+  const offline = jest.fn(() => ({ findings: [finding()], rulesFrom: "" }));
+  const final = await runAnalysis(api, "EXP-1002", () => {}, { offline });
+  expect(offline).not.toHaveBeenCalled();
+  expect(final.phase).toBe("error");
+  expect(final.findings.map((f) => f.rule_id)).toContain("EXP-009");
+});
+
+test("if the browser's checks fail, the API's error shows instead of a stuck panel", async () => {
+  const { api } = fakeApi([["EXP-009"]]);
+  api.quick.mockRejectedValue(new ApiError("The Pre-QA API isn't reachable at http://localhost:8200.", 0));
+  const final = await runAnalysis(api, "EXP-1002", () => {}, {
+    offline: () => {
+      throw new Error("kept rules damaged");
+    },
+  });
+  expect(final.phase).toBe("error");
+  expect(final.error).toContain("isn't reachable");
 });

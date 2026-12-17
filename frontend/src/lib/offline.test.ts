@@ -1,6 +1,6 @@
 import parity from "@/test/offline-parity.json";
 import type { ReportDetail, Rule } from "./api";
-import { evaluate } from "./expr";
+import { clip, evaluate, ExpressionError, passages } from "./expr";
 import { keptRules, keepRules, offlineChecks } from "./offline";
 
 const rules = parity.rules as unknown as Rule[];
@@ -19,6 +19,18 @@ describe("the browser's code checks give the server's answers", () => {
       answer = "error";
     }
     expect(answer).toEqual(c.answer);
+  });
+
+  test.each(parity.refused.map((c, i) => [i, c] as const))(
+    "refused case %i: the browser won't risk an answer the server might not give",
+    (_i, c) => {
+      expect(() => evaluate(c.expression, c.record, c.item)).toThrow(ExpressionError);
+    },
+  );
+
+  test.each(parity.passages.map((c, i) => [i, c] as const))("passages and clip, case %i", (_i, c) => {
+    expect(passages(c.text, c.limit)).toEqual(c.pieces);
+    expect(clip(c.text, c.limit)).toEqual(c.clip);
   });
 
   test.each(parity.reports.map((c) => [c.report_id, c] as const))("report %s", (_id, c) => {
@@ -57,4 +69,13 @@ test("the rules are kept on the device, live code and text rules only", () => {
   const kept = keptRules()!;
   expect(kept.rules.map((r) => r.id)).toEqual(rules.map((r) => r.id));
   expect(kept.savedAt).toBe("2026-12-17T10:00:00.000Z");
+});
+
+test("rules kept in a shape this version can't read are ignored", () => {
+  localStorage.setItem("preqa.offline-rules", "{}");
+  expect(keptRules()).toBeNull();
+  localStorage.setItem("preqa.offline-rules", '{"savedAt": "x", "rules": [{"id": 1}]}');
+  expect(keptRules()).toBeNull();
+  localStorage.setItem("preqa.offline-rules", "not json");
+  expect(keptRules()).toBeNull();
 });

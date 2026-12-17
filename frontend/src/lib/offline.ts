@@ -4,12 +4,31 @@
  * the record the report detail carries and the rules kept on this device the last time they loaded.
  * Text rules use the phrase matcher; the server may use its machine-learning classifier instead.
  */
-import type { Finding, ReportDetail, Rule } from "./api";
-import { type Answer, askPhrases, evaluate, pyStr, resolve, truthy } from "./expr";
+import { z } from "zod";
+import { type Finding, type ReportDetail, type Rule, RuleSchema } from "./api";
+import { type Answer, askPhrases, clip, evaluate, has, own, pyStr, resolve, truthy } from "./expr";
+
+/** What the browser needs of a rule to run it. */
+const OfflineRuleSchema = RuleSchema.pick({
+  id: true,
+  title: true,
+  bucket: true,
+  severity: true,
+  pack: true,
+  section: true,
+  applies_to: true,
+  tags: true,
+  clients: true,
+  requires: true,
+  disabled: true,
+  wording: true,
+  when: true,
+});
+export type OfflineRule = z.infer<typeof OfflineRuleSchema>;
 
 type Record_ = Record<string, unknown>;
 
-function applies(rule: Rule, record: Record_): boolean {
+function applies(rule: OfflineRule, record: Record_): boolean {
   if (rule.disabled || !rule.applies_to.includes(record.type as string)) return false;
   if (rule.clients && !rule.clients.includes(record.client as string)) return false;
   const tags = (record.tags as string[]) ?? [];
@@ -52,26 +71,22 @@ function matchingItems(when: unknown, record: Record_): string {
     }
     if (typeof item !== "object" || item === null || Array.isArray(item)) continue;
     const it = item as Record_;
-    const key = LABEL_KEYS.find((k) => truthy(it[k]));
-    const label = key ? pyStr(it[key]) : "";
+    const key = LABEL_KEYS.find((k) => has(it, k) && truthy(own(it, k)));
+    const label = key ? pyStr(own(it, key), true) : "";
     const read = fields
-      .filter((f) => f in it)
-      .map((f) => `${f} ${pyStr(it[f])}`)
+      .filter((f) => has(it, f))
+      .map((f) => `${f} ${pyStr(own(it, f), true)}`)
       .join(", ");
     lines.push(label ? `${label}: ${read}` : read);
   }
   return Array.from(lines.join("; ")).slice(0, 500).join("");
 }
 
-function clip(text: string, limit = 500): string {
-  return text.length <= limit ? text : text.slice(0, limit - 1).trimEnd() + "…";
-}
-
 /** Every code and text rule that applies to the report, decided in the browser. */
-export function offlineChecks(rules: Rule[], detail: ReportDetail): Finding[] {
+export function offlineChecks(rules: OfflineRule[], detail: ReportDetail): Finding[] {
   const record = detail.record as Record_;
   const pageOf = new Map(detail.pages.map((p) => [p.id, p.number]));
-  const card = (rule: Rule, status: Finding["status"], extra: Partial<Finding> = {}): Finding => ({
+  const card = (rule: OfflineRule, status: Finding["status"], extra: Partial<Finding> = {}): Finding => ({
     rule_id: rule.id,
     title: rule.title,
     bucket: rule.bucket,
@@ -125,12 +140,16 @@ export function offlineChecks(rules: Rule[], detail: ReportDetail): Finding[] {
 
 const KEY = "preqa.offline-rules";
 
-export type KeptRules = { savedAt: string; rules: Rule[] };
+const KeptRulesSchema = z.object({ savedAt: z.string(), rules: z.array(OfflineRuleSchema) });
+export type KeptRules = z.infer<typeof KeptRulesSchema>;
 
 /** Keep the live code and text rules on this device, for the checks to run when the API can't be reached. */
 export function keepRules(rules: Rule[], at = new Date()): void {
   try {
-    const kept: KeptRules = { savedAt: at.toISOString(), rules: rules.filter((r) => r.bucket !== "llm") };
+    const kept: KeptRules = {
+      savedAt: at.toISOString(),
+      rules: rules.filter((r) => r.bucket !== "llm").map((r) => OfflineRuleSchema.parse(r)),
+    };
     localStorage.setItem(KEY, JSON.stringify(kept));
   } catch {
     // storage full or blocked: the checks just can't run offline
@@ -140,7 +159,8 @@ export function keepRules(rules: Rule[], at = new Date()): void {
 export function keptRules(): KeptRules | null {
   try {
     const raw = localStorage.getItem(KEY);
-    return raw ? (JSON.parse(raw) as KeptRules) : null;
+    const parsed = raw ? KeptRulesSchema.safeParse(JSON.parse(raw)) : null;
+    return parsed?.success ? parsed.data : null; // kept by an older version, or damaged: as if none were kept
   } catch {
     return null;
   }

@@ -156,7 +156,8 @@ test("when the API can't be reached, the code checks run in the browser with the
   await waitFor(() => expect(localStorage.getItem("preqa.offline-rules")).toContain("EXP-001"));
   await userEvent.click(await screen.findByRole("button", { name: /^Analyse/ }));
   const note = await screen.findByTestId("offline-note");
-  expect(note).toHaveTextContent("1 code check ran in this browser");
+  expect(note).toHaveTextContent("1 check ran in this browser");
+  expect(screen.getByTestId("analysis-status")).toHaveTextContent("Checked in this browser");
   expect(note).toHaveTextContent("Nothing was saved");
   expect(screen.getByText("The claim doesn't state its total.")).toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "Fix this" })).not.toBeInTheDocument();

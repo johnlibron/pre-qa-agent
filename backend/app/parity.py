@@ -14,6 +14,7 @@ import json
 from typing import Any
 
 from app import classifier, engine, expr
+from app.engine import _clip
 from app.reports import load_samples
 from app.rules import Bucket, load_rules
 
@@ -63,6 +64,63 @@ EXPRESSIONS: list[tuple[Any, Any, Any]] = [
     ({"any": ["$.a", {"eq": ["@", "b"]}]}, {"a": "abc"}, None),
     ({"eq": ["@.x", 2]}, {}, {"x": 2}),
     ({"ask": {"text": "$.a", "question": "q", "phrases": ["p"]}}, {"a": "p"}, None),
+    ({"regex": ["$.a", "end\\Z"]}, {"a": "the end"}, None),
+    ({"regex": ["$.a", "\\Aabc"]}, {"a": "abc"}, None),
+    ({"regex": ["$.a", "x$"]}, {"a": "x\n"}, None),
+    ({"regex": ["$.a", "[$]"]}, {"a": "cost $5"}, None),
+    ({"regex": ["$.a", "a{,2}"]}, {"a": "aa"}, None),
+    ({"regex": ["$.a", "(\\s)"]}, {"a": "a\x1cb"}, None),
+    ({"regex": ["$.a", "([^\\s]+)"]}, {"a": "\x1cab"}, None),
+    ({"regex": ["$.a", "(?P<n>ab)"]}, {"a": "xab"}, None),
+    ({"regex": ["$.a", "(?P<n>a)(?P=n)"]}, {"a": "baa"}, None),
+    ({"regex": ["$.a", "(?i)ABC"]}, {"a": "abc"}, None),
+    ({"regex": ["$.a", "(?s)a.b"]}, {"a": "a\nb"}, None),
+    ({"regex": ["$.a", "a.b"]}, {"a": "a\nb"}, None),
+    ({"regex": ["$.a", "(\\w+)"]}, {"a": "total 12"}, None),
+    ({"regex": ["$.a", "x(?=y)"]}, {"a": "xy"}, None),
+    ({"sum": ["$.a", "n"]}, {"a": [{"n": 10.0}, {"n": 10.37}, {"n": 10.37}]}, None),
+    ({"eq": [{"sum": ["$.a", "n"]}, 1.0]}, {"a": [{"n": 0.1}] * 10}, None),
+    ({"absent": "$.fields.constructor"}, {"fields": {}}, None),
+    ({"present": "$.a.toString"}, {"a": {}}, None),
+    ({"sum": ["$.a", "valueOf"]}, {"a": [{}, {}]}, None),
+    ({"contains_any": ["$.a", ["['x', None, True]"]]}, {"a": ["x", None, True]}, None),
+    ({"regex": ["$.a", "('b': 1.5)"]}, {"a": {"b": 1.5}}, None),
+    ({"contains_any": ["$.a", ["1e-05"]]}, {"a": 0.00001}, None),
+    ({"contains_any": ["$.a", ["10.5"]]}, {"a": 10.5}, None),
+    ({"contains_any": ["$.a", ['"it\'s"']]}, {"a": ["it's"]}, None),
+    ({"days_between": ["$.a", "$.b"]}, {"a": "202603-01", "b": "2026-03-01"}, None),
+    ({"days_between": ["$.a", "$.b"]}, {"a": "20260301", "b": "2026-03-31"}, None),
+    ({"days_between": ["$.a", "$.b"]}, {"a": "0099-01-01", "b": "0099-01-31"}, None),
+    ({"days_between": ["$.a", "$.b"]}, {"a": "2026-W10-1", "b": "2026-03-01"}, None),
+    ({"days_between": ["$.a", "$.b"]}, {"a": "2026W107", "b": "2026-03-01"}, None),
+    ({"days_between": ["$.a", "$.b"]}, {"a": "2026-02-30", "b": "2026-03-01"}, None),
+    ({"days_between": ["$.a", "$.b"]}, {"a": "2026-W10", "b": "2026-03-01"}, None),
+    ({"days_between": ["$.a", "$.b"]}, {"a": "2026-W53-1", "b": "2026-12-01"}, None),
+    ({"days_between": ["$.a", "$.b"]}, {"a": "2025-W53-1", "b": "2025-12-01"}, None),
+    ({"days_between": ["$.a", "$.b"]}, {"a": "2026-W10-8", "b": "2026-03-01"}, None),
+    ({"gt": ["$.a", "$.b"]}, {"a": "\U0001f600", "b": "\uffff"}, None),
+    ({"len": "$.a"}, {"a": "a\U0001f600"}, None),
+]
+
+# Cases where the browser refuses (the check can't run there) rather than risk a different answer.
+REFUSED: list[tuple[Any, Any, Any]] = [
+    ({"regex": ["$.a", "(\\w+)"]}, {"a": "café"}, None),
+    ({"regex": ["$.a", "(\\d+)"]}, {"a": "٣٤"}, None),
+    ({"regex": ["$.a", "\\bcafé\\b"]}, {"a": "cafés"}, None),
+    ({"regex": ["$.a", "(.)"]}, {"a": "\U0001f600"}, None),
+    ({"regex": ["$.a", "(?x)a b"]}, {"a": "ab"}, None),
+    ({"regex": ["$.a", "a++b"]}, {"a": "aab"}, None),
+    ({"regex": ["$.a", "(?i:a)b"]}, {"a": "Ab"}, None),
+    ({"contains_any": ["$.a", ["10"]]}, {"a": 10}, None),
+]
+
+# Texts the classifier splits into passages, and clips for a finding.
+TEXTS = [
+    ("one\n\n  two  \nthree", 1200),
+    ("First sentence here. Second one! Third? Fourth.", 20),
+    ("\U0001f600" * 12 + ". " + "b" * 15, 10),
+    ("a\x1cb", 1200),
+    ("x" * 30, 12),
 ]
 
 
@@ -125,6 +183,10 @@ def build() -> dict:
             for r in load_rules()
             if r.bucket != Bucket.LLM
         ],  # fmt: skip
+        "refused": [{"expression": e, "record": r, "item": i} for e, r, i in REFUSED],
+        "passages": [
+            {"text": t, "limit": n, "pieces": classifier.passages(t, n), "clip": _clip(t, n)} for t, n in TEXTS
+        ],
         "reports": [_case(report) for report in load_samples().values()],
     }
 

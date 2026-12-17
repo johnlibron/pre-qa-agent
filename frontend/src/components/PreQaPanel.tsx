@@ -124,7 +124,7 @@ export function PreQaPanel({ reportId, onSelect, onEditReport }: Props) {
     const kept = keptRules();
     const report = queryClient.getQueryData<ReportDetail>(["report", reportId]);
     if (!kept || !report || !Object.keys(report.record).length) return null;
-    return offlineChecks(kept.rules, report);
+    return { findings: offlineChecks(kept.rules, report), rulesFrom: kept.savedAt };
   }
 
   async function analyse(validationOverride?: ValidationOverride) {
@@ -363,7 +363,7 @@ function Status({ state }: { state: AnalysisState }) {
     judging: `LLM batches: ${state.batchesDone} of ${state.batchesTotal}`,
     saving: "Saving the run…",
     done: "Done",
-    offline: "Offline",
+    offline: "Checked in this browser",
     error: "Stopped",
     idle: "",
   }[state.phase];
@@ -391,13 +391,13 @@ function Status({ state }: { state: AnalysisState }) {
 
 function OfflineNote({ state }: { state: AnalysisState }) {
   const ran = state.findings.filter((f) => f.decided_by).length;
-  const savedAt = keptRules()?.savedAt;
   return (
     <p data-testid="offline-note" role="status" className="rounded bg-amber-50 px-2 py-1 text-amber-900">
-      The Pre-QA API couldn&apos;t be reached, so {ran} code check{ran === 1 ? "" : "s"} ran in this browser, with the
-      rules as they were {savedAt ? `on ${new Date(savedAt).toLocaleString()}` : "when they last loaded"}. Nothing was
-      saved, and the checks the model reads need the API, as does the release gate. Press <strong>Analyse again</strong>{" "}
-      once it&apos;s back.
+      The Pre-QA API couldn&apos;t be reached, so {ran} check{ran === 1 ? "" : "s"} ran in this browser: the code rules,
+      and the text rules with the phrase matcher, as the rules were on{" "}
+      {state.rulesFrom ? new Date(state.rulesFrom).toLocaleString() : "their last load"}. Nothing was saved, and the
+      checks the model reads need the API, as does the release gate. Press <strong>Analyse again</strong> once it&apos;s
+      back.
     </p>
   );
 }

@@ -24,7 +24,12 @@ export type AnalysisState = {
   waiting: Finding[];
   checked: Checked | null;
   options: AnalysisOptions;
+  /** For a result checked in the browser: when the rules it used were kept. */
+  rulesFrom: string | null;
 };
+
+/** The code and text checks run in the browser, and when the rules they used were kept. */
+export type OfflineResult = { findings: Finding[]; rulesFrom: string };
 
 export type AnalysisOptions = { validationOverride?: ValidationOverride; model?: string };
 
@@ -47,6 +52,7 @@ export const IDLE: AnalysisState = {
   waiting: [],
   checked: null,
   options: {},
+  rulesFrom: null,
 };
 
 const STATUS_ORDER = { flagged: 0, not_run: 1, passed: 2 } as const;
@@ -99,7 +105,7 @@ export async function runAnalysis(
     validationOverride,
     model,
     offline,
-  }: Clock & AnalysisOptions & { offline?: () => Finding[] | null } = {},
+  }: Clock & AnalysisOptions & { offline?: () => OfflineResult | null } = {},
 ): Promise<AnalysisState> {
   const started = now();
   const options = { validationOverride, model };
@@ -122,10 +128,16 @@ export async function runAnalysis(
     });
     return await judgeAndSave(api, reportId, plan.batches, () => state, emit, { parallel, now, started });
   } catch (error) {
-    const unreachable = error instanceof ApiError && error.status === 0;
-    const found = unreachable && offline ? offline() : null;
-    if (found) {
-      emit({ ...IDLE, phase: "offline", findings: sortFindings(found), options });
+    // only when nothing came back: a drop after the model answered keeps its findings and shows the error
+    const unreachable = error instanceof ApiError && error.status === 0 && state.phase === "quick";
+    let local: OfflineResult | null = null;
+    try {
+      local = unreachable && offline ? offline() : null;
+    } catch {
+      local = null; // the browser couldn't run them either: show the API's error
+    }
+    if (local) {
+      emit({ ...IDLE, phase: "offline", findings: sortFindings(local.findings), rulesFrom: local.rulesFrom, options });
       return state;
     }
     emit({ phase: "error", error: error instanceof Error ? error.message : "The analysis failed." });

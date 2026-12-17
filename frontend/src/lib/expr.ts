@@ -1,8 +1,11 @@
 /**
  * The browser's copy of the rule expression language (backend/app/expr.py), for running the code
  * checks when the API can't be reached. It follows Python's rules where they differ from JavaScript's:
- * what counts as true, 1 == true, and comparing a number with a string being an error (the check then
- * can't run). `offline-parity.json`, written by the server, pins every case to the server's answer.
+ * what counts as true, 1 == true, str() of a list, float sums, date formats, regular expressions, and
+ * comparing a number with a string being an error (the check then can't run). Where the browser can't
+ * be sure of Python's answer (a whole number that may have been 10.0, \w on non-ASCII text, a pattern
+ * feature JavaScript lacks) it refuses with an ExpressionError, so the rule can't run here rather than
+ * answer differently. `offline-parity.json`, written by the server, holds the cases both sides are tested on.
  */
 
 export class ExpressionError extends Error {}
@@ -14,6 +17,22 @@ const isDict = (v: unknown): v is Dict => typeof v === "object" && v !== null &&
 const isNum = (v: unknown): v is number | boolean => typeof v === "number" || typeof v === "boolean";
 const num = (v: number | boolean) => Number(v);
 
+const MISSING = Symbol("missing");
+/** A dict's own value for a key, never one inherited from JavaScript's Object (constructor, toString…). */
+export function own(o: Dict, key: string): unknown {
+  return Object.prototype.hasOwnProperty.call(o, key) ? Object.getOwnPropertyDescriptor(o, key)!.value : MISSING;
+}
+export const has = (o: Dict, key: string) => own(o, key) !== MISSING;
+
+/** The characters Python's \s and str.strip() treat as space. */
+const PY_SPACE = "\\t\\n\\v\\f\\r\\x1c-\\x20\\x85\\xa0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000";
+const EDGE_SPACE = new RegExp(`^[${PY_SPACE}]+|[${PY_SPACE}]+$`, "g");
+const END_SPACE = new RegExp(`[${PY_SPACE}]+$`);
+export const pyStrip = (s: string) => s.replace(EDGE_SPACE, "");
+const pyRstrip = (s: string) => s.replace(END_SPACE, "");
+
+const refuse = (what: string) => new ExpressionError(`the browser can't check ${what} the way the server does`);
+
 /** Python's truth: None, 0, "", [] and {} are false. */
 export function truthy(v: unknown): boolean {
   if (v === null || v === undefined) return false;
@@ -24,13 +43,58 @@ export function truthy(v: unknown): boolean {
   return true;
 }
 
-/** Python's str() for the values a report holds. */
-export function pyStr(v: unknown): string {
+function pyFloat(n: number, wholeAsInt: boolean): string {
+  if (Number.isInteger(n)) {
+    // JSON turns 10.0 into 10, so Python's "10" and "10.0" can't be told apart here
+    if (wholeAsInt) return Math.abs(n) < 2 ** 53 ? String(n) : BigInt(n).toString();
+    throw refuse("a whole number as text");
+  }
+  const [mantissa, exp] = n.toExponential().split("e");
+  const e = Number(exp);
+  if (e >= -4 && e < 16) return String(n);
+  return `${mantissa}e${e < 0 ? "-" : "+"}${String(Math.abs(e)).padStart(2, "0")}`;
+}
+
+function pyQuote(s: string): string {
+  const q = s.includes("'") && !s.includes('"') ? '"' : "'";
+  let out = "";
+  for (const ch of s) {
+    const c = ch.codePointAt(0)!;
+    if (ch === "\\" || ch === q) out += `\\${ch}`;
+    else if (ch === "\n") out += "\\n";
+    else if (ch === "\r") out += "\\r";
+    else if (ch === "\t") out += "\\t";
+    else if (c < 0x20 || (c >= 0x7f && c < 0xa0)) out += `\\x${c.toString(16).padStart(2, "0")}`;
+    else out += ch;
+  }
+  return q + out + q;
+}
+
+/**
+ * Python's str() for the values a report holds. A whole number is refused, since JSON loses whether it
+ * was 10 or 10.0, unless `wholeAsInt` (the server's evidence prints whole numbers without the ".0").
+ */
+export function pyStr(v: unknown, wholeAsInt = false): string {
+  const repr = (x: unknown): string => (typeof x === "string" ? pyQuote(x) : pyStr(x, wholeAsInt));
   if (v === null || v === undefined) return "None";
   if (typeof v === "boolean") return v ? "True" : "False";
   if (typeof v === "string") return v;
-  if (typeof v === "number") return String(v);
-  return JSON.stringify(v);
+  if (typeof v === "number") return pyFloat(v, wholeAsInt);
+  if (Array.isArray(v)) return `[${v.map(repr).join(", ")}]`;
+  return `{${Object.entries(v as Dict)
+    .map(([k, x]) => `${repr(k)}: ${repr(x)}`)
+    .join(", ")}}`;
+}
+
+/** Compare strings by code point, as Python does (JavaScript compares UTF-16 units). */
+function compareText(a: string, b: string): number {
+  const A = Array.from(a);
+  const B = Array.from(b);
+  for (let i = 0; i < Math.min(A.length, B.length); i++) {
+    const d = A[i].codePointAt(0)! - B[i].codePointAt(0)!;
+    if (d) return d;
+  }
+  return A.length - B.length;
 }
 
 /** Python's ==: numbers and booleans compare as numbers; lists and dicts compare their contents. */
@@ -41,14 +105,14 @@ export function pyEq(a: unknown, b: unknown): boolean {
   if (Array.isArray(a) && Array.isArray(b)) return a.length === b.length && a.every((x, i) => pyEq(x, b[i]));
   if (isDict(a) && isDict(b)) {
     const keys = Object.keys(a);
-    return keys.length === Object.keys(b).length && keys.every((k) => k in b && pyEq(a[k], b[k]));
+    return keys.length === Object.keys(b).length && keys.every((k) => has(b, k) && pyEq(a[k], own(b, k)));
   }
   return a === b;
 }
 
 function compare(a: unknown, b: unknown): number {
   if (isNum(a) && isNum(b)) return num(a) - num(b);
-  if (typeof a === "string" && typeof b === "string") return a < b ? -1 : a > b ? 1 : 0;
+  if (typeof a === "string" && typeof b === "string") return compareText(a, b);
   throw new TypeError(`'<' not supported between ${typeof a} and ${typeof b}`);
 }
 
@@ -60,14 +124,12 @@ function iterate(v: unknown): unknown[] {
   throw new TypeError(`${typeof v} is not iterable`);
 }
 
-const MISSING = Symbol("missing");
-
 export function resolve(path: string, job: unknown, item: unknown = null): unknown {
   if (path === "@") return item;
   let value: unknown = path.startsWith("$.") ? job : item;
   for (const part of path.slice(2).split(".")) {
     let next: unknown = MISSING;
-    if (isDict(value)) next = part in value ? value[part] : MISSING;
+    if (isDict(value)) next = own(value, part);
     else if (Array.isArray(value) && /^\d+$/.test(part)) {
       const index = Number(part);
       next = index < value.length ? value[index] : MISSING;
@@ -90,16 +152,50 @@ const isPresent = (v: unknown) =>
         ? Object.keys(v).length > 0
         : true;
 
+const DAY = 86_400_000;
+
+function utc(y: number, m: number, d: number): number | null {
+  const date = new Date(0);
+  date.setUTCFullYear(y, m - 1, d); // unlike Date.UTC, keeps years 1 to 99
+  return date.getUTCFullYear() === y && date.getUTCMonth() === m - 1 && date.getUTCDate() === d ? date.getTime() : null;
+}
+
+const isLeap = (y: number) => (y % 4 === 0 && y % 100 !== 0) || y % 400 === 0;
+
+/** date.fromisoformat: YYYY-MM-DD, YYYYMMDD, and ISO weeks YYYY-Www[-D] or YYYYWww[D]. */
 function asDate(v: unknown): number {
   const text = pyStr(v);
-  const found = /^(\d{4})-?(\d{2})-?(\d{2})$/.exec(text);
-  if (found) {
-    const [y, m, d] = found.slice(1).map(Number);
-    const time = Date.UTC(y, m - 1, d);
-    const back = new Date(time);
-    if (back.getUTCFullYear() === y && back.getUTCMonth() === m - 1 && back.getUTCDate() === d) return time;
+  const day = /^(\d{4})-(\d{2})-(\d{2})$/.exec(text) ?? /^(\d{4})(\d{2})(\d{2})$/.exec(text);
+  const week = /^(\d{4})-W(\d{2})(?:-(\d))?$/.exec(text) ?? /^(\d{4})W(\d{2})(\d)?$/.exec(text);
+  let time: number | null = null;
+  if (day) {
+    const [y, m, d] = day.slice(1).map(Number);
+    if (y >= 1) time = utc(y, m, d);
+  } else if (week) {
+    const [y, w] = [Number(week[1]), Number(week[2])];
+    const d = week[3] === undefined ? 1 : Number(week[3]);
+    const jan1 = y >= 1 ? new Date(utc(y, 1, 1)!).getUTCDay() : 0; // 0 is Sunday
+    const longYear = jan1 === 4 || (jan1 === 3 && isLeap(y));
+    if (y >= 1 && w >= 1 && (w < 53 || (w === 53 && longYear)) && d >= 1 && d <= 7) {
+      const jan4 = utc(y, 1, 4)!;
+      const monday = jan4 - ((new Date(jan4).getUTCDay() + 6) % 7) * DAY;
+      time = monday + ((w - 1) * 7 + d - 1) * DAY;
+    }
   }
-  throw new ExpressionError(`Invalid isoformat string: '${text}'`);
+  if (time === null) throw new ExpressionError(`Invalid isoformat string: '${text}'`);
+  return time;
+}
+
+/** Python's float sum since 3.12: Neumaier's compensated summation, so 0.1 ten times is 1.0. */
+function pySum(values: number[]): number {
+  let total = 0;
+  let c = 0;
+  for (const x of values) {
+    const t = total + x;
+    c += Math.abs(total) >= Math.abs(x) ? total - t + x : x - t + total;
+    total = t;
+  }
+  return c && Number.isFinite(c) ? total + c : total;
 }
 
 // The server works out add, sub and mul together, so only numbers get through: "x" + "y" fails on the "-".
@@ -108,11 +204,86 @@ function arithmetic(op: string, a: unknown, b: unknown): number {
   return op === "add" ? num(a) + num(b) : op === "sub" ? num(a) - num(b) : num(a) * num(b);
 }
 
-function pyRegex(pattern: string): RegExp {
+/**
+ * Python's re.search(pattern, text, IGNORECASE) as a JavaScript RegExp. The safe differences are
+ * translated (\A, \Z, $ before a final newline, ., \s, {,n}, (?P<n>…), (?P=n), leading (?i) and (?s));
+ * \w, \d and \b on non-ASCII text, text outside the basic plane, and pattern features JavaScript
+ * lacks are refused.
+ */
+function pyRegex(pattern: string, text: string): RegExp {
+  let flags = "i";
+  let i = 0;
+  const lead = /^\(\?([a-zA-Z]+)\)/.exec(pattern);
+  if (lead) {
+    for (const f of lead[1]) {
+      if (f === "s") flags += "s";
+      else if (f !== "i" && f !== "u") throw refuse(`the pattern flag (?${f})`);
+    }
+    i = lead[0].length;
+  }
+  if (/[\ud800-\udfff]/.test(text)) throw refuse("a pattern on text with emoji or other astral characters");
+  const ascii = /^[\x00-\x7f]*$/.test(text);
+  let out = "";
+  let inClass = false;
+  while (i < pattern.length) {
+    const ch = pattern[i];
+    if (ch === "\\") {
+      const next = pattern[i + 1] ?? "";
+      i += 2;
+      if ("wWdDbB".includes(next) && !ascii) throw refuse(`\\${next} on non-ASCII text`);
+      if (next === "s") out += inClass ? PY_SPACE : `[${PY_SPACE}]`;
+      else if (next === "S" && !inClass) out += `[^${PY_SPACE}]`;
+      else if (next === "S") throw refuse("\\S inside a set");
+      else if (next === "A" && !inClass) out += "^";
+      else if (next === "Z" && !inClass) out += "$";
+      else out += `\\${next}`;
+      continue;
+    }
+    if (inClass) {
+      if (ch === "]") inClass = false;
+      out += ch;
+      i++;
+      continue;
+    }
+    if (ch === "[") {
+      inClass = true;
+      out += ch;
+      i++;
+      if (pattern[i] === "^") out += pattern[i++];
+      if (pattern[i] === "]") {
+        out += "\\]"; // a ] first in a set is a plain character in Python
+        i++;
+      }
+      continue;
+    }
+    const rest = pattern.slice(i);
+    const upTo = /^\{,(\d+)\}/.exec(rest);
+    const backref = /^\(\?P=(\w+)\)/.exec(rest);
+    if (ch === "$") out += "(?=\\n?$)";
+    else if (ch === "." && !flags.includes("s")) out += "[^\\n]";
+    else if (upTo) {
+      out += `{0,${upTo[1]}}`;
+      i += upTo[0].length;
+      continue;
+    } else if (backref) {
+      out += `\\k<${backref[1]}>`;
+      i += backref[0].length;
+      continue;
+    } else if (rest.startsWith("(?P<")) {
+      out += "(?<";
+      i += 4;
+      continue;
+    } else if (rest.startsWith("(?")) {
+      if (!/^\(\?(?:[:=!]|<[=!])/.test(rest)) throw refuse(`the group ${rest.slice(0, 4)}…`);
+      out += ch;
+    } else if ("+*?}".includes(ch) && pattern[i + 1] === "+") throw refuse("a possessive quantifier");
+    else out += ch;
+    i++;
+  }
   try {
-    return new RegExp(pattern, "i");
+    return new RegExp(out, flags);
   } catch (error) {
-    throw new ExpressionError(`bad pattern: ${(error as Error).message}`);
+    throw refuse(`the pattern ${pattern} (${(error as Error).message})`);
   }
 }
 
@@ -184,13 +355,11 @@ export function evaluate(
       const field = args[1] as string;
       const values = iterate(truthy(list) ? list : [])
         .filter(isDict)
-        .map((x) => (field in x ? x[field] : null))
-        .filter((v) => v !== null && v !== undefined);
+        .map((x) => own(x, field))
+        .filter((v) => v !== MISSING && v !== null && v !== undefined);
       if (op === "sum") {
-        return values.reduce((total: number, v) => {
-          if (!isNum(v)) throw new TypeError("unsupported operand type for sum");
-          return total + num(v);
-        }, 0);
+        if (!values.every(isNum)) throw new TypeError("unsupported operand type for sum");
+        return pySum(values.map(num));
       }
       if (!values.length) return null;
       return values.reduce((best, v) => {
@@ -205,7 +374,8 @@ export function evaluate(
     }
     case "regex": {
       const value = ev(args[0]);
-      const found = pyRegex(args[1] as string).exec(pyStr(truthy(value) ? value : ""));
+      const text = pyStr(truthy(value) ? value : "");
+      const found = pyRegex(args[1] as string, text).exec(text);
       if (!found) return null;
       return found.length > 1 ? (found[1] ?? null) : found[0];
     }
@@ -213,7 +383,7 @@ export function evaluate(
       const first = ev(args[0]);
       const second = ev(args[1]);
       if (!truthy(first) || !truthy(second)) return null;
-      return Math.abs(Math.round((asDate(second) - asDate(first)) / 86_400_000));
+      return Math.abs(Math.round((asDate(second) - asDate(first)) / DAY));
     }
     case "any":
     case "all": {
@@ -236,23 +406,29 @@ export type Answer = { question: string; probability: number; matched: string[];
 
 const PASSAGE_CHARS = 1200;
 
-/** The text in pieces of at most `limit` characters, as the server's classifier splits it. */
+const SENTENCE_END = new RegExp(`(?<=[.!?])[${PY_SPACE}]+`);
+
+/** The text in pieces of at most `limit` characters (code points, as Python counts), as the server splits it. */
 export function passages(text: string, limit = PASSAGE_CHARS): string[] {
   const pieces: string[] = [];
-  for (const paragraph of text.split("\n").map((p) => p.trim())) {
-    if (paragraph.length <= limit) {
+  for (const paragraph of text.split("\n").map(pyStrip)) {
+    if (Array.from(paragraph).length <= limit) {
       if (paragraph) pieces.push(paragraph);
       continue;
     }
     let run = "";
-    for (const sentence of paragraph.split(/(?<=[.!?])\s+/)) {
-      for (let i = 0; i < sentence.length; i += limit) {
-        const cut = sentence.slice(i, i + limit);
-        if (run && run.length + 1 + cut.length > limit) {
+    let runLength = 0;
+    for (const sentence of paragraph.split(SENTENCE_END)) {
+      const chars = Array.from(sentence);
+      for (let i = 0; i < chars.length; i += limit) {
+        const cut = chars.slice(i, i + limit);
+        if (run && runLength + 1 + cut.length > limit) {
           pieces.push(run);
           run = "";
+          runLength = 0;
         }
-        run = run ? `${run} ${cut}` : cut;
+        run = run ? `${run} ${cut.join("")}` : cut.join("");
+        runLength += (runLength ? 1 : 0) + cut.length;
       }
     }
     pieces.push(run);
@@ -260,12 +436,18 @@ export function passages(text: string, limit = PASSAGE_CHARS): string[] {
   return pieces;
 }
 
+/** A passage cut to `limit` code points for a finding, as the server's _clip does. */
+export function clip(text: string, limit = 500): string {
+  const chars = Array.from(text);
+  return chars.length <= limit ? text : pyRstrip(chars.slice(0, limit - 1).join("")) + "…";
+}
+
 /** The server's phrase matcher: each listed phrase found in the text raises the probability of "yes". */
 export function askPhrases(text: string, spec: Record<string, unknown>): Answer {
-  const phrases = ((spec.phrases as unknown[]) ?? []).map(pyStr);
+  const phrases = ((spec.phrases as unknown[]) ?? []).map((p) => pyStr(p));
   const haystack = text.toLowerCase();
   const matched = phrases.filter((p) => haystack.includes(p.toLowerCase()));
-  const probability = !haystack.trim() ? 0.02 : !matched.length ? 0.12 : Math.min(0.97, 0.55 + 0.15 * matched.length);
+  const probability = !pyStrip(haystack) ? 0.02 : !matched.length ? 0.12 : Math.min(0.97, 0.55 + 0.15 * matched.length);
   const passage =
     passages(text).find((p) => matched.length && p.toLowerCase().includes(matched[0].toLowerCase())) ?? "";
   return {

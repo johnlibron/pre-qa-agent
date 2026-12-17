@@ -663,6 +663,692 @@
    "record": {
     "a": "p"
    }
+  },
+  {
+   "answer": "end",
+   "expression": {
+    "regex": [
+     "$.a",
+     "end\\Z"
+    ]
+   },
+   "item": null,
+   "record": {
+    "a": "the end"
+   }
+  },
+  {
+   "answer": "abc",
+   "expression": {
+    "regex": [
+     "$.a",
+     "\\Aabc"
+    ]
+   },
+   "item": null,
+   "record": {
+    "a": "abc"
+   }
+  },
+  {
+   "answer": "x",
+   "expression": {
+    "regex": [
+     "$.a",
+     "x$"
+    ]
+   },
+   "item": null,
+   "record": {
+    "a": "x\n"
+   }
+  },
+  {
+   "answer": "$",
+   "expression": {
+    "regex": [
+     "$.a",
+     "[$]"
+    ]
+   },
+   "item": null,
+   "record": {
+    "a": "cost $5"
+   }
+  },
+  {
+   "answer": "aa",
+   "expression": {
+    "regex": [
+     "$.a",
+     "a{,2}"
+    ]
+   },
+   "item": null,
+   "record": {
+    "a": "aa"
+   }
+  },
+  {
+   "answer": "\u001c",
+   "expression": {
+    "regex": [
+     "$.a",
+     "(\\s)"
+    ]
+   },
+   "item": null,
+   "record": {
+    "a": "a\u001cb"
+   }
+  },
+  {
+   "answer": "ab",
+   "expression": {
+    "regex": [
+     "$.a",
+     "([^\\s]+)"
+    ]
+   },
+   "item": null,
+   "record": {
+    "a": "\u001cab"
+   }
+  },
+  {
+   "answer": "ab",
+   "expression": {
+    "regex": [
+     "$.a",
+     "(?P<n>ab)"
+    ]
+   },
+   "item": null,
+   "record": {
+    "a": "xab"
+   }
+  },
+  {
+   "answer": "a",
+   "expression": {
+    "regex": [
+     "$.a",
+     "(?P<n>a)(?P=n)"
+    ]
+   },
+   "item": null,
+   "record": {
+    "a": "baa"
+   }
+  },
+  {
+   "answer": "abc",
+   "expression": {
+    "regex": [
+     "$.a",
+     "(?i)ABC"
+    ]
+   },
+   "item": null,
+   "record": {
+    "a": "abc"
+   }
+  },
+  {
+   "answer": "a\nb",
+   "expression": {
+    "regex": [
+     "$.a",
+     "(?s)a.b"
+    ]
+   },
+   "item": null,
+   "record": {
+    "a": "a\nb"
+   }
+  },
+  {
+   "answer": null,
+   "expression": {
+    "regex": [
+     "$.a",
+     "a.b"
+    ]
+   },
+   "item": null,
+   "record": {
+    "a": "a\nb"
+   }
+  },
+  {
+   "answer": "total",
+   "expression": {
+    "regex": [
+     "$.a",
+     "(\\w+)"
+    ]
+   },
+   "item": null,
+   "record": {
+    "a": "total 12"
+   }
+  },
+  {
+   "answer": "x",
+   "expression": {
+    "regex": [
+     "$.a",
+     "x(?=y)"
+    ]
+   },
+   "item": null,
+   "record": {
+    "a": "xy"
+   }
+  },
+  {
+   "answer": 30.74,
+   "expression": {
+    "sum": [
+     "$.a",
+     "n"
+    ]
+   },
+   "item": null,
+   "record": {
+    "a": [
+     {
+      "n": 10.0
+     },
+     {
+      "n": 10.37
+     },
+     {
+      "n": 10.37
+     }
+    ]
+   }
+  },
+  {
+   "answer": true,
+   "expression": {
+    "eq": [
+     {
+      "sum": [
+       "$.a",
+       "n"
+      ]
+     },
+     1.0
+    ]
+   },
+   "item": null,
+   "record": {
+    "a": [
+     {
+      "n": 0.1
+     },
+     {
+      "n": 0.1
+     },
+     {
+      "n": 0.1
+     },
+     {
+      "n": 0.1
+     },
+     {
+      "n": 0.1
+     },
+     {
+      "n": 0.1
+     },
+     {
+      "n": 0.1
+     },
+     {
+      "n": 0.1
+     },
+     {
+      "n": 0.1
+     },
+     {
+      "n": 0.1
+     }
+    ]
+   }
+  },
+  {
+   "answer": true,
+   "expression": {
+    "absent": "$.fields.constructor"
+   },
+   "item": null,
+   "record": {
+    "fields": {}
+   }
+  },
+  {
+   "answer": false,
+   "expression": {
+    "present": "$.a.toString"
+   },
+   "item": null,
+   "record": {
+    "a": {}
+   }
+  },
+  {
+   "answer": 0,
+   "expression": {
+    "sum": [
+     "$.a",
+     "valueOf"
+    ]
+   },
+   "item": null,
+   "record": {
+    "a": [
+     {},
+     {}
+    ]
+   }
+  },
+  {
+   "answer": true,
+   "expression": {
+    "contains_any": [
+     "$.a",
+     [
+      "['x', None, True]"
+     ]
+    ]
+   },
+   "item": null,
+   "record": {
+    "a": [
+     "x",
+     null,
+     true
+    ]
+   }
+  },
+  {
+   "answer": "'b': 1.5",
+   "expression": {
+    "regex": [
+     "$.a",
+     "('b': 1.5)"
+    ]
+   },
+   "item": null,
+   "record": {
+    "a": {
+     "b": 1.5
+    }
+   }
+  },
+  {
+   "answer": true,
+   "expression": {
+    "contains_any": [
+     "$.a",
+     [
+      "1e-05"
+     ]
+    ]
+   },
+   "item": null,
+   "record": {
+    "a": 1e-05
+   }
+  },
+  {
+   "answer": true,
+   "expression": {
+    "contains_any": [
+     "$.a",
+     [
+      "10.5"
+     ]
+    ]
+   },
+   "item": null,
+   "record": {
+    "a": 10.5
+   }
+  },
+  {
+   "answer": true,
+   "expression": {
+    "contains_any": [
+     "$.a",
+     [
+      "\"it's\""
+     ]
+    ]
+   },
+   "item": null,
+   "record": {
+    "a": [
+     "it's"
+    ]
+   }
+  },
+  {
+   "answer": "error",
+   "expression": {
+    "days_between": [
+     "$.a",
+     "$.b"
+    ]
+   },
+   "item": null,
+   "record": {
+    "a": "202603-01",
+    "b": "2026-03-01"
+   }
+  },
+  {
+   "answer": 30,
+   "expression": {
+    "days_between": [
+     "$.a",
+     "$.b"
+    ]
+   },
+   "item": null,
+   "record": {
+    "a": "20260301",
+    "b": "2026-03-31"
+   }
+  },
+  {
+   "answer": 30,
+   "expression": {
+    "days_between": [
+     "$.a",
+     "$.b"
+    ]
+   },
+   "item": null,
+   "record": {
+    "a": "0099-01-01",
+    "b": "0099-01-31"
+   }
+  },
+  {
+   "answer": 1,
+   "expression": {
+    "days_between": [
+     "$.a",
+     "$.b"
+    ]
+   },
+   "item": null,
+   "record": {
+    "a": "2026-W10-1",
+    "b": "2026-03-01"
+   }
+  },
+  {
+   "answer": 7,
+   "expression": {
+    "days_between": [
+     "$.a",
+     "$.b"
+    ]
+   },
+   "item": null,
+   "record": {
+    "a": "2026W107",
+    "b": "2026-03-01"
+   }
+  },
+  {
+   "answer": "error",
+   "expression": {
+    "days_between": [
+     "$.a",
+     "$.b"
+    ]
+   },
+   "item": null,
+   "record": {
+    "a": "2026-02-30",
+    "b": "2026-03-01"
+   }
+  },
+  {
+   "answer": 1,
+   "expression": {
+    "days_between": [
+     "$.a",
+     "$.b"
+    ]
+   },
+   "item": null,
+   "record": {
+    "a": "2026-W10",
+    "b": "2026-03-01"
+   }
+  },
+  {
+   "answer": 27,
+   "expression": {
+    "days_between": [
+     "$.a",
+     "$.b"
+    ]
+   },
+   "item": null,
+   "record": {
+    "a": "2026-W53-1",
+    "b": "2026-12-01"
+   }
+  },
+  {
+   "answer": "error",
+   "expression": {
+    "days_between": [
+     "$.a",
+     "$.b"
+    ]
+   },
+   "item": null,
+   "record": {
+    "a": "2025-W53-1",
+    "b": "2025-12-01"
+   }
+  },
+  {
+   "answer": "error",
+   "expression": {
+    "days_between": [
+     "$.a",
+     "$.b"
+    ]
+   },
+   "item": null,
+   "record": {
+    "a": "2026-W10-8",
+    "b": "2026-03-01"
+   }
+  },
+  {
+   "answer": true,
+   "expression": {
+    "gt": [
+     "$.a",
+     "$.b"
+    ]
+   },
+   "item": null,
+   "record": {
+    "a": "\ud83d\ude00",
+    "b": "\uffff"
+   }
+  },
+  {
+   "answer": 2,
+   "expression": {
+    "len": "$.a"
+   },
+   "item": null,
+   "record": {
+    "a": "a\ud83d\ude00"
+   }
+  }
+ ],
+ "passages": [
+  {
+   "clip": "one\n\n  two  \nthree",
+   "limit": 1200,
+   "pieces": [
+    "one",
+    "two",
+    "three"
+   ],
+   "text": "one\n\n  two  \nthree"
+  },
+  {
+   "clip": "First sentence here\u2026",
+   "limit": 20,
+   "pieces": [
+    "First sentence here.",
+    "Second one! Third?",
+    "Fourth."
+   ],
+   "text": "First sentence here. Second one! Third? Fourth."
+  },
+  {
+   "clip": "\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\u2026",
+   "limit": 10,
+   "pieces": [
+    "\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00",
+    "\ud83d\ude00\ud83d\ude00.",
+    "bbbbbbbbbb",
+    "bbbbb"
+   ],
+   "text": "\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00. bbbbbbbbbbbbbbb"
+  },
+  {
+   "clip": "a\u001cb",
+   "limit": 1200,
+   "pieces": [
+    "a\u001cb"
+   ],
+   "text": "a\u001cb"
+  },
+  {
+   "clip": "xxxxxxxxxxx\u2026",
+   "limit": 12,
+   "pieces": [
+    "xxxxxxxxxxxx",
+    "xxxxxxxxxxxx",
+    "xxxxxx"
+   ],
+   "text": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+  }
+ ],
+ "refused": [
+  {
+   "expression": {
+    "regex": [
+     "$.a",
+     "(\\w+)"
+    ]
+   },
+   "item": null,
+   "record": {
+    "a": "caf\u00e9"
+   }
+  },
+  {
+   "expression": {
+    "regex": [
+     "$.a",
+     "(\\d+)"
+    ]
+   },
+   "item": null,
+   "record": {
+    "a": "\u0663\u0664"
+   }
+  },
+  {
+   "expression": {
+    "regex": [
+     "$.a",
+     "\\bcaf\u00e9\\b"
+    ]
+   },
+   "item": null,
+   "record": {
+    "a": "caf\u00e9s"
+   }
+  },
+  {
+   "expression": {
+    "regex": [
+     "$.a",
+     "(.)"
+    ]
+   },
+   "item": null,
+   "record": {
+    "a": "\ud83d\ude00"
+   }
+  },
+  {
+   "expression": {
+    "regex": [
+     "$.a",
+     "(?x)a b"
+    ]
+   },
+   "item": null,
+   "record": {
+    "a": "ab"
+   }
+  },
+  {
+   "expression": {
+    "regex": [
+     "$.a",
+     "a++b"
+    ]
+   },
+   "item": null,
+   "record": {
+    "a": "aab"
+   }
+  },
+  {
+   "expression": {
+    "regex": [
+     "$.a",
+     "(?i:a)b"
+    ]
+   },
+   "item": null,
+   "record": {
+    "a": "Ab"
+   }
+  },
+  {
+   "expression": {
+    "contains_any": [
+     "$.a",
+     [
+      "10"
+     ]
+    ]
+   },
+   "item": null,
+   "record": {
+    "a": 10
+   }
   }
  ],
  "reports": [

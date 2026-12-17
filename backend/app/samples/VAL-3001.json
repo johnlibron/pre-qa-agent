@@ -6,6 +6,7 @@
     "residential",
     "strata"
   ],
+  "client": "harbour-mutual",
   "note": "A report that fails every check in the pack, so you can see each kind of rule fire. Code catches the dates, the thin and stale sales evidence, the value outside the sales range and the missing licence. The classifier catches the family sale and the missing basis of value. The model reads the summary figure, the title area, the rationale, the defect, the selling language, the easement and the strata levy. Its title search is a scanned image and its strata report a PDF whose second page is a scan, both read by OCR; the garage photo's date stamp is from a previous year.",
   "fields": {
     "address": "Townhouse 4, 14 Wattle Grove, Riverbend",

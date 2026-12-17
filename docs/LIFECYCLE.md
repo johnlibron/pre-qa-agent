@@ -26,10 +26,12 @@ This document follows one report, **VAL-3001**, a property valuation that fails 
 15. [Step 8, save the run](#15-step-8-save-the-run)
 16. [Step 9, the reviewer](#16-step-9-the-reviewer)
     - [The release gate](#the-release-gate)
+    - [Feature switches](#feature-switches)
 17. [Fix and check again](#17-fix-and-check-again)
 18. [The lifecycle of a rule](#18-the-lifecycle-of-a-rule)
     - [Model rule tests](#model-rule-tests)
 19. [Offline stand-in, a local model, Gemini or Claude](#19-offline-stand-in-a-local-model-gemini-or-claude)
+    - [Choosing the model per request](#choosing-the-model-per-request)
 20. [Cost and time](#20-cost-and-time)
 21. [Everything VAL-3001 trips, in one table](#21-everything-val-3001-trips-in-one-table)
 
@@ -37,7 +39,7 @@ This document follows one report, **VAL-3001**, a property valuation that fails 
 
 ```mermaid
 flowchart LR
-    R[Report JSON<br/>fields · sections · attachments] --> S{Select rules<br/>type · tags · attachments}
+    R[Report JSON<br/>fields · sections · attachments] --> S{Select rules<br/>type · client · tags · attachments}
     RF[Rule files<br/>Markdown + frontmatter] --> S
     S -- missing attachment --> NR[Could not run<br/>with the reason]
     S --> C[Code rules<br/>expression over the data]
@@ -84,6 +86,7 @@ A report has three parts, and each kind of rule reads a different part. Attachme
   "title": "Valuation: Townhouse 4, 14 Wattle Grove, Riverbend",
   "type": "property_valuation",
   "tags": ["residential", "strata"],
+  "client": "harbour-mutual",
   "fields": {
     "land_area_sqm": 650,
     "inspection_date": "2026-11-12",
@@ -122,7 +125,8 @@ A report has three parts, and each kind of rule reads a different part. Attachme
 Code sees the report through one dictionary, so rules can use paths like `$.fields.market_value` or `$.sections.summary`:
 
 ```python
-{"type": ..., "tags": [...], "fields": {...}, "sections": {"summary": "…", "risks": "…"}, "attachments": {...},
+{"type": ..., "tags": [...], "client": "…", "fields": {...}, "sections": {"summary": "…", "risks": "…"},
+ "text": "every section's text, in order", "attachments": {...},
  "photos": [{"id": "sample-4", "caption": "Garage wall, damp staining", "date_stamp": "2025-03-04", "stamp_text": "2025/03/04 14:07"}]}
 ```
 
@@ -169,7 +173,7 @@ wording: The valuation date is earlier than the inspection, so the value was set
 | `bucket` | who decides it: `code`, `text` (code plus the classifier) or `llm` |
 | `severity` | `critical` or `warning`; sets the card's colour and the command line's exit code |
 | `section` | the page the card points at when there's no quote to locate |
-| `applies_to`, `tags` | which reports the rule runs on |
+| `applies_to`, `clients`, `tags` | which reports the rule runs on |
 | `requires` | attachments it needs; missing means "could not run" |
 | `when` | for `code` and `text` rules: flag when this expression is true |
 | `value_check` | for `llm` rules: a figure the model reads and code compares |
@@ -195,7 +199,7 @@ The property valuation pack has fifteen rules across all three buckets:
 | VAL-012 | LLM + value check | the value in the summary matches the value on file |
 | VAL-013 | LLM | no selling language or price forecasts |
 | VAL-014 | LLM | easements and other encumbrances are addressed |
-| VAL-015 | code (needs photos) | every site photo's date stamp, read by OCR, is the inspection date |
+| VAL-015 | code + classifier (needs photos) | every site photo's date stamp, read by OCR, is the inspection date, unless the report explains why |
 
 ## 5. Start-up: loading and validating rules
 
@@ -239,7 +243,19 @@ sequenceDiagram
 * The quick checks and the plan go in parallel. Neither calls a model, so code and classifier cards appear in milliseconds.
 * **The first batch goes alone.** With Claude, that request writes the report into the prompt cache. The remaining batches then go up to three at a time and read the report from the cache at a twentieth of the input price.
 * Cards are sorted after every batch: flagged before could-not-run before passed, critical before warning, then by id.
-* The same pipeline runs server-side for `POST /review` and the command line (`make review REPORT=VAL-3001`), with the batches judged on a thread pool.
+* **A batch the model doesn't answer doesn't sink the run.** The plan carries a could-not-run card for each LLM rule (`waiting`). When a batch fails (a spent quota, a timeout), its rules show those cards with the reason, the other batches carry on, and the run is saved with them. Those cards are marked `unanswered`, so a critical one holds the release even when `GATE_BLOCKS_NOT_RUN` is off. **Retry the rest** re-sends only the failed batches and saves the completed run, recording only the retry's own time, tokens and cost. If the model still doesn't answer, or the save fails, the saved run and the button stay. A run with an unanswered card is never taken for a duplicate of one without. If no batch is answered on the first press, nothing is saved and the panel shows the reason.
+* **When the API can't be reached, the code checks still run.** The panel keeps the live rules on the device each time they load (`localStorage`). The report detail carries `record`, the report exactly as the code checks read it, and `whole_floats`, the path to each float that is a whole number (JSON writes `10.0`, but JavaScript reads `10`).
+  - If Analyse can't reach the API before anything comes back (a network error, not an error the API answers with), the browser runs the code and text rules itself (`frontend/src/lib/expr.ts`, `offline.ts`). The status reads **Checked in this browser**, and a note says what ran and when the rules were kept. Nothing is saved, and the model checks, the gate and Fix this wait for the API.
+  - A drop after the model has answered, at save time for example, keeps its findings and shows the error.
+  - The text rules use the phrase matcher, so on a server running the machine-learning classifier their answers can differ.
+  - Where the browser can't be sure of Python's answer, the rule shows as could-not-run rather than answering differently. That covers:
+    - `\w`, `\d` or `\b` on non-ASCII text, and dotted İ or dotless ı;
+    - backreferences, lookbehinds that aren't a fixed width, and escapes or features JavaScript reads differently;
+    - an int past 2^53, which JSON has already rounded;
+    - a whole number used as text, or in a sum, when the report didn't say whether it was a float.
+  - With no rules kept (or a damaged copy), or a report the page never loaded, the panel shows the API's error as before.
+  - `python -m app.parity` writes `frontend/src/test/offline-parity.json`. It holds every sample report's code findings, the server's answer for each operator and edge, the cases the browser must refuse, and passage and clip cases. A backend test fails when the file no longer matches the server, and the frontend tests hold the browser's copy to it.
+* The same pipeline runs server-side for `POST /review` and the command line (`make review REPORT=VAL-3001`), with the batches judged on a thread pool. There a batch the model doesn't answer still fails the whole review.
 
 ### The validation gate
 
@@ -268,12 +284,13 @@ While the report breaks its schema, the panel lists each problem with its path (
 
 `engine.select()` decides which rules run, in code and never by the model:
 
-1. **Type**: the report's `type` must be in the rule's `applies_to`. VAL-3001 is `property_valuation`, so 15 rules apply and the 25 expense and incident rules don't.
-2. **Tags**: a rule with `tags` runs only on reports carrying one of them. VAL-011 has `tags: [strata]`, and VAL-3001 is tagged `strata`, so it runs.
-3. **Switched off**: `disabled: true` rules never run.
-4. **Attachments**: a rule whose `requires` names an attachment the report lacks becomes a **could not run** finding with the reason, never a silent pass.
+1. **Type**: the report's `type` must be in the rule's `applies_to`. VAL-3001 is `property_valuation`, so 16 rules apply and the 25 expense and incident rules don't.
+2. **Client**: a rule with `clients` runs only on reports for one of them, so one client's stricter requirements don't reach anyone else's reports. HM-001 asks for a comparable sold in the 3 months before the valuation, for `harbour-mutual` only (a made-up lender); both sample valuations name it in `client`, so it runs. Every other rule leaves `clients` out and runs for every client, and a report with no `client` gets only those.
+3. **Tags**: a rule with `tags` runs only on reports carrying one of them. VAL-011 has `tags: [strata]`, and VAL-3001 is tagged `strata`, so it runs.
+4. **Switched off**: `disabled: true` rules never run.
+5. **Attachments**: a rule whose `requires` names an attachment the report lacks becomes a **could not run** finding with the reason, never a silent pass.
 
-VAL-3001 carries both attachments, so all 14 run. The sound sample VAL-3002 has no attachments, so three rules are listed as could not run:
+VAL-3001 carries both attachments, so all 16 run. The sound sample VAL-3002 has no attachments, so three rules are listed as could not run:
 
 ```text
 skip critical VAL-008 p.2  The land area matches the title search
@@ -348,6 +365,26 @@ Every answer is kept on the finding, so a reviewer can see how it was decided:
 The first sale's notes ("Freestanding house on a larger block, needs renovation.") don't entail the statement (8%, no). The second ("Family sale between relatives, not advertised.") does (76%, yes), so the rule **flags**. The card shows each answer and the engine that gave it. The exact percentages vary slightly between machines.
 
 **VAL-006** wraps its question in `not`: it flags when the summary does *not* state a basis of value. "We value … at $985,000" names no basis, so it flags.
+
+**VAL-015 is cleared by a written explanation.** Code finds a photo whose date stamp isn't the inspection date; then the rule looks for an explanation anywhere in the report, `$.text`:
+
+```yaml
+when:
+  and:
+    - any: [$.photos, {and: [{present: "@.date_stamp"}, {ne: ["@.date_stamp", $.fields.inspection_date]}]}]
+    - not:
+        or:
+          - contains_any: [$.text, [taken at the previous inspection, camera's clock, date stamp is wrong, …]]
+          - ask:
+              text: $.text
+              passages: true
+              question: Does the report explain why a site photo was taken on a different date from the inspection?
+              statement: The report explains that a photo was taken on a different date from the inspection.
+```
+
+`and` and `or` stop at the first answer, so the classifier is asked only when a photo is from another day and no stock phrase explains it. `passages: true` reads the text a paragraph at a time and takes the best paragraph, because the answer is one sentence that could be anywhere. When it says yes, the card quotes that paragraph under "How it was decided"; a stock phrase clears the rule without asking, so that card quotes nothing. With the NLI model, "the rear photo was taken two days after the inspection, once the weather cleared" (0.99) and "the camera's clock was set to the wrong year, so the date stamps are a year out" (0.98) each clear it. Sentences that only reassure, such as "every photo was taken on the inspection date", score 0.00 and still flag, as does a report that says nothing about the dates. The model is sensitive to wording: "the garage photo is from the March 2025 inspection, because the garage was locked on the day" scores 0.00 and flags. The classifier errs towards flagging, so an explanation it doesn't recognise leaves the card for the reviewer.
+
+Only asks with `passages: true` are read a paragraph at a time. Every other ask reads its text whole, because its question is about all of it: "does the root cause stop at the worker's own error?" can't be answered from one paragraph.
 
 **The classifier is a real ML model.** `app/classifier.py` runs zero-shot natural language inference: [`cross-encoder/nli-deberta-v3-base`](https://huggingface.co/cross-encoder/nli-deberta-v3-base) (Apache-2.0), as a quantized ONNX export, on the CPU with `onnxruntime` and `tokenizers`. The text is the premise and the ask's `statement` the hypothesis. The probability is the entailment share of the softmax over contradiction, entailment and neutral. A call takes about 20 ms. `python -m app.download_model` (or `make classifier-model`) fetches a pinned revision and checks each file's SHA-256; the Docker image does this at build time.
 
@@ -623,15 +660,18 @@ A report is released on one saved run, and only when nothing critical stands in 
 | **Released** | released on this run | nothing: the run's gate is closed for good |
 | **Stale** | a newer run of the report exists, or the report, its files or the rules for its type changed after the run began | analyse again |
 
-Warnings never block. A critical check that couldn't run (a required attachment is missing, so the rule wasn't checked) blocks too, unless `GATE_BLOCKS_NOT_RUN=false`.
+Warnings never block. A critical check that couldn't run (a required attachment is missing, so the rule wasn't checked) blocks too, unless `GATE_BLOCKS_NOT_RUN=false`. A critical rule the model was asked about but didn't answer always blocks, whatever the setting.
 
 **Override** is a reviewer's decision to release despite one blocking finding. It needs the reviewer's name and a reason of at least `OVERRIDE_MIN_REASON` characters (20 by default), and is stored with the run: who, why and when. An override can be withdrawn while the gate is open. The reviewer's name is remembered in the browser.
+
+**Override all** appears in the gate when two or more blocking findings are still open. It lists the findings it covers and takes one name and one reason for all of them. Each is saved as its own override, exactly as if they had been overridden one by one, so the record and the CSV look the same, and any one can still be withdrawn on its own. Findings already overridden keep their own reason. Overriding one at a time makes the reviewer look at each critical finding; Override all trades that for speed, so it follows the same `release_override` switch. The form keeps the list it showed when it opened, and the request names exactly those findings; it is refused if what is open has changed since (someone overrode or withdrew one, here or in another tab), so no finding is ever overridden under a name that never saw it. After a refusal the form closes with the reason kept, so the reviewer opens it again on the current list.
 
 The quick checks return `checked`: hashes of the report as the checks read it (the text read from its files and its photos included) and of the rules for its type. The browser sends it back with `POST /runs`, so a run records what it was worked out from, not what the report looks like when the last LLM batch comes back.
 
 The API checks these itself, so a page left open on an old run can't get around them:
 
 * `POST /runs/{id}/overrides` takes only a finding that blocks this run (422 otherwise), once per finding (409), with a long enough reason (422).
+* `POST /runs/{id}/overrides/all` overrides every blocking finding not yet overridden, all or none, with the same reason rules. Its body carries `rule_ids`, the open findings the reviewer was shown: 409 when they no longer match what is open, 422 when nothing is left to override.
 * `POST /runs/{id}/release` refuses (409) while any blocking finding is open, when a newer run of the report exists, or when the report, its files or its rules changed since the run's `checked`. A run is stale while the report, its files or its rules differ from what it checked: an edit, an upload or a deleted file makes it stale, and undoing that change makes it current again.
 * A released or stale run takes no more overrides, withdrawals or releases (409). Two requests racing to override the same finding or to release the same run get one 201 and one 409.
 * Names are trimmed first, so a blank name is refused (422).
@@ -641,6 +681,19 @@ What the gate doesn't do: the findings of a run come from the browser, and the a
 Overrides belong to the run. Analysing again after a fix starts from that run's findings. If the result is identical, the same run comes back, with its overrides, and now records what this analysis checked. A released run is never reused for a report that changed since: that analysis is a new run.
 
 `GET /runs/{id}/gate` returns the state, each blocker with its override, the count still open and the release. The Runs page shows who released each run and how many overrides it carries, and the CSV export has a column for each.
+
+### Feature switches
+
+The **Switches** page turns parts of the app on or off without a deploy. There is no sign-in, so "who sees it" is "which reports": each switch is off, on for every report, or on only for the report types it lists. That lets a change start with one kind of report. A switch nobody has changed follows the settings. Every change records who made it and when (`GET /switches`, `PUT /switches/{name}` with `on`, `report_types` and `by`). A report type the app doesn't know is refused (422), so a typo can't switch a feature off for every report; a type already on the switch may stay after its last report goes.
+
+| Switch | When it's off for a report |
+|---|---|
+| `pre_qa` | The panel says Pre-QA is switched off and Analyse is disabled. The API refuses quick, plan, evaluate, review, inline review and save-run with 403. **Try it** on the Rules page still works. |
+| `release_override` | Critical findings can't be overridden (`POST /runs/{id}/overrides` and `/overrides/all` answer 403); the report must be fixed and analysed again. Existing overrides stay. |
+| `validation_override` | A report that breaks its schema can't be analysed until it's fixed. Its default is `VALIDATION_OVERRIDE`. |
+| `model_choice` | Only the default model; a request that names another answers 403. Compiling a rule with another model needs the switch on for every type the rule applies to. |
+
+`GET /reports/{id}/features` tells the panel which of these apply to the report it shows.
 
 ## 17. Fix and check again
 
@@ -662,7 +715,7 @@ flowchart LR
     MARK -->|wrong too often| W
 ```
 
-1. **Write.** On the Rules page, **New rule** opens a form. Choose who decides it (code, code + classifier or LLM), then fill in an id, a title, a severity, the card text, the report types and optionally a pack, tags, required attachments and a section. Code and classifier rules need a **When to flag** expression, and each bucket starts with a template that already runs. LLM rules may add a value check and an offline approximation. **Copy to a new rule** starts the form from any bundled rule.
+1. **Write.** On the Rules page, **New rule** opens a form. Choose who decides it (code, code + classifier or LLM), then fill in an id, a title, a severity, the card text, the report types and optionally a pack, clients, tags, required attachments and a section. Code and classifier rules need a **When to flag** expression, and each bucket starts with a template that already runs. LLM rules may add a value check and an offline approximation. **Copy to a new rule** starts the form from any bundled rule.
 2. **Try.** **Try it** runs the draft against a report of your choice, exactly as Analyse would (an LLM rule calls the judge), and shows the card it would produce. Nothing is saved.
 3. **Save.** **Save rule** validates the draft with the same checks as start-up (section 5). If it fails, you get the reason, for example `unknown operator 'bogus'`, and nothing is written. If it passes, it's written as Markdown to the working copy, `RULE_DRAFTS_DIR/<pack>/<ID>-<slug>.md`, as a draft. Analyse doesn't use it yet. The Rules page marks it *added, not released* (or *changed* or *deleted*), and lists it under **Releases**.
 4. **Release.** **Publish release** runs the gate (below) on the working copy. If every check passes, the working copy becomes the live rules in `CUSTOM_RULES_DIR`, and the release is recorded with who published it, a note and a snapshot of every custom rule file. If any check fails, nothing changes, and the page lists each failing check with its reasons. **Check** runs the gate without publishing, and **Discard changes** throws the drafts away.
@@ -684,7 +737,7 @@ The gate runs on the working copy against the live rules:
 | Code and classifier rules catch no fewer | a live code or classifier rule that is still in the working copy, and still switched on, stops flagging a report it flagged before. That includes one turned into an LLM rule, which code no longer runs. Every report the app holds is checked. A rule you deleted or switched off is listed as a note, not a failure, because that is the change you asked for. New catches are listed too |
 | Model rule tests pass (offline) | an LLM rule's offline stand-in drops more than 10 points under its baseline (see *Model rule tests* below). Test cases live with the bundled rules, and a release can't change those, so this check guards the bundled LLM rules against changes elsewhere (the engine, the expression language). Rules you add have no test cases yet, so it can't fail for them: each one is listed as a note, and the release doesn't test it |
 
-The model rule tests run with the offline stand-in, so the gate is free and takes seconds. A model's own accuracy is still measured with `python -m app.evals --judge <model>`.
+The model rule tests run with the offline stand-in, so the gate is free and takes seconds. A model's own accuracy is still measured with `python -m app.evals --judge <model>`, and every night against Gemini (see *Model rule tests* below).
 
 **Roll back.** Any earlier release can be made live again from the history (`POST /releases/{id}/rollback`). It is recorded as a new release, so the history is never rewritten. A roll back needs no unreleased drafts, and it is refused if the old rules no longer load with today's bundled rules. It doesn't run the catch check: going back is the fix for a bad release.
 
@@ -767,7 +820,9 @@ make evals JUDGE=gemini:gemini-3.5-flash-lite RUNS=3     # each case three times
 cd backend && .venv/bin/python -m app.evals --judge offline --update-baseline
 ```
 
-The runner calls the judge directly, without the result cache, and prints each rule's pass rate with the cases it got wrong. A model judge fails a rule under 80%, or more than 10 points under the rule's baseline for that judge in `app/evals/baseline.json`. The offline stand-in is only an approximation, so it's held to its own baseline and nothing else; CI runs it on every pull request and every push to main, so a rule change that breaks an offline approximation fails the build. `--update-baseline` records the current rates once you're happy with them. The command exits 1 when any rule fails, or when the judge becomes unavailable part-way (a spent quota, a timeout): it then prints the scores so far and doesn't update the baseline. With `--rules`, `--update-baseline` updates only those rules' baselines.
+The runner calls the judge directly, without the result cache, and prints each rule's pass rate with the cases it got wrong. A model judge fails a rule under 80%, or more than 10 points under the rule's baseline for that judge in `app/evals/baseline.json`. The offline stand-in is only an approximation, so it's held to its own baseline and nothing else; CI runs it on every pull request and every push to main, so a rule change that breaks an offline approximation fails the build. `--update-baseline` records the current rates once you're happy with them. The command exits 1 when any rule fails, or when the judge becomes unavailable part-way (a spent quota, a timeout): it then prints the scores so far and doesn't update the baseline. With `--rules`, `--update-baseline` updates only those rules' baselines. `--pace SECONDS` waits that long between model calls, retries included, to stay under a free tier's per-minute limit.
+
+**Every night against Gemini.** The *Nightly Gemini* workflow (`.github/workflows/nightly-gemini.yml`) runs every rule's cases once against `gemini:gemini-3.5-flash-lite` at 17:00 UTC, with `--pace 5`. That's about 12 requests a minute, and a run takes about 5 minutes. It needs a `GEMINI_API_KEY` repository secret (Settings → Secrets and variables → Actions); without one it fails at its first step and says so. The results are in the run's summary. It fails when a rule is under 80%, or more than 10 points under its baseline for `gemini:gemini-3.5-flash-lite` in `baseline.json` (every rule at 100%, recorded on 17 Dec 2026), or when the quota stops the run part-way. A run on another model, started by hand, has no baseline, so only the 80% floor applies to it. It can also be started by hand from the Actions tab, with a choice of model and rules. GitHub offers it (scheduled or by hand) only once the workflow is on the default branch, and it runs only in this repository, not in forks.
 
 ## 19. Offline stand-in, a local model, Gemini or Claude
 
@@ -780,7 +835,7 @@ The runner calls the judge directly, without the result cache, and prints each r
 | `decided_by` | `offline`, `offline+code` | `model`, `model+code` | `model`, `model+code` | `model`, `model+code` |
 | Speed | instant | 151 s for a batch of three rules on a 12-core CPU with no GPU; seconds with a GPU | seconds per batch | seconds per batch |
 | Cost | $0 | $0: it runs on your machine, and nothing leaves it | $0 on the free tier (rate limited; Google may use the prompts) | per token (section 20) |
-| Model rule tests (38 cases, one run each) | its own baseline | 7 of 15 rules pass, 29 min | 14 of 15 rules pass (37 of 38 cases), 4.6 min, `gemini-3.5-flash-lite` | not measured |
+| Model rule tests (38 cases, one run each) | its own baseline | 7 of 15 rules pass, 29 min | 15 of 15 rules pass (38 of 38 cases), 5.7 min, `gemini-3.5-flash-lite` | not measured |
 | The answer is held to the schema by | – | Ollama's `format` | `responseJsonSchema` | structured output |
 
 The stand-in exists so the whole pipeline (batches, retries, value checks, caching, saving, marks) runs on any machine and in CI without a key. **It isn't a model.** VAL-010's offline approximation looks for words like *crack* and *damp* near *"no significant risks"*. Claude reads the report and would also notice a defect described in other words. The header shows which judge is active, and the How it works page warns when no model is configured.
@@ -810,6 +865,43 @@ COMPOSE_PROFILES=ollama          # so `make up` starts the ollama service too
 **Gemini.** `gemini:<model>` calls the Gemini API's `generateContent` with the key in an `x-goog-api-key` header, the system prompt as `systemInstruction`, the two blocks as parts, temperature 0 and `responseJsonSchema` set to the answer schema (with every `$ref` expanded). A busy model (503), a rate limit (429) or a server error is tried twice more, after 5 s and 20 s (or Google's Retry-After, up to a minute). If it still fails, a rate limit answers 503 with "wait a minute and Analyse again" and a busy model suggests another one. A spent daily quota (the free tier allows as few as 20 requests a day per model) isn't retried: the 503 says when it resets and suggests another model; a bad key answers 503 with Google's message; a blocked prompt counts as a declined batch. The free tier costs nothing, so runs show $0. If your project is billed, set `GEMINI_PRICE_IN` and `GEMINI_PRICE_OUT` (US$ per million tokens) so the cost shown is right.
 
 A 7B model is a weaker reader than Claude: it misses more and invents more. The guardrails matter more with it. Quotes that aren't really in the report are dropped, value checks let code settle figures, and every flag stays advisory. If Ollama is down, Analyse answers 503 with the reason, for example "Can't reach Ollama at http://ollama:11434".
+
+### Choosing the model per request
+
+`PREQA_MODEL` is the default. `PREQA_MODELS` lists the other models a request may choose, comma-separated:
+
+```bash
+PREQA_MODEL=gemini:gemini-3.5-flash-lite
+PREQA_MODELS=offline,ollama:qwen3:4b,claude-haiku-5-5
+```
+
+Each is set up at start-up the same way as `PREQA_MODEL`, so a model with no price row stops start-up, and one whose key is missing (a Gemini model without `GEMINI_API_KEY`, Claude without `ANTHROPIC_API_KEY` or `ant auth login`) is still listed but answers 503 when it's used. The default model, `PREQA_MODEL`, still needs its key to start. `GET /info` lists them as `models`, default first. With more than one, the panel shows a **Model** picker next to Analyse; the choice is remembered in the browser.
+
+A request names its model with `model`: `POST /evaluations/plan`, `/evaluations`, `/review`, `/rules/try` and `/rules/compile` in the body, `POST /review/inline` as a query parameter. Leave it out for the default. A model that isn't offered answers 422 and lists the ones that are. Each model has its own result-cache entries (the model's name is part of the key), and the panel saves the run under the model it chose. The Rules page (**Try it**, **Compile**) uses the default model.
+
+### A fallback model
+
+`PREQA_FALLBACK_MODEL` names a model to answer when the chosen one can't be reached: its quota is spent, it is rate limited, the network is down, or its key is missing. A free Gemini key runs out of requests within the day, so a local Ollama model is the natural stand-in:
+
+```bash
+PREQA_MODEL=gemini:gemini-3.5-flash-lite
+PREQA_FALLBACK_MODEL=ollama:qwen2.5:7b
+COMPOSE_PROFILES=ollama          # start the ollama service with the stack; `make ollama` pulls the model
+```
+
+- It stands in for every model on offer except `offline` and itself.
+- When the chosen model can't be reached, that call goes to the fallback, and the chosen model then rests for `PREQA_FALLBACK_MINUTES` (10 by default), so later batches don't wait out its retries first. After the rest it is tried again.
+- A batch the fallback answered names it as its `model` and says why in `fallback`. The panel shows a notice, and the run is saved under the fallback's name. `POST /review` and the command line name it too, and a rule compiled by it gives it as the compile's `model`.
+- A missing key counts as unreachable. With a fallback set, `PREQA_MODEL` may lack its key: the fallback answers every call, with the reason. A fallback that lacks its own key doesn't stop start-up either; it answers 503 when it's needed.
+- While the chosen model rests, a batch the fallback has already answered comes from the cache. Asking for the fallback model by name gets the same cached answer, without the notice.
+- The fallback must be a different model from `PREQA_MODEL`; naming the same one stops start-up.
+- A batch both models answered parts of isn't cached, and each verdict says whether the offline stand-in gave it.
+- `offline` can be the fallback: no key and no download, but it only applies each rule's offline approximation, and it can't compile rules.
+- Its cost is priced as the fallback (Ollama is free), and its results are cached under the fallback's name, never under the chosen model's.
+- When the fallback can't be reached either, the request answers 503 and names both reasons.
+- `GET /info` gives it as `fallback_model`.
+
+The fallback is a weaker reader than Gemini or Claude (see above), and on a laptop CPU a batch takes minutes, not seconds. It keeps Analyse working; it doesn't make the answers as good.
 
 ## 20. Cost and time
 
@@ -852,6 +944,6 @@ $ echo $?
 | VAL-012 | critical | LLM + code | summary $985,000, data $958,000 | 1 |
 | VAL-013 | warning | LLM | "stunning", "must-see", "prices will only go up … can't lose" | 2 |
 | VAL-014 | warning | LLM | the drainage easement on the title isn't mentioned | 2 |
-| VAL-015 | critical | code (stamps read by OCR) | "Garage wall, damp staining: date_stamp 2025-03-04", inspected 2026-11-12 | 2 |
+| VAL-015 | critical | code + classifier (stamps read by OCR; nothing explains them) | "Garage wall, damp staining: date_stamp 2025-03-04", inspected 2026-11-12 | 2 |
 
 The sound sample, **VAL-3002**, passes all twelve rules that can run, including its two photos stamped on the inspection day. It lists the three that need attachments it doesn't have. Together the two samples show every path a rule can take: flagged, passed and could not run, through all three buckets.

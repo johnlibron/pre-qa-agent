@@ -13,11 +13,13 @@ literal. ``regex`` returns the first capture group (or the whole match), or null
     {"contains_any": [text, ["phrase", ...]]}  {"regex": [text, "pattern"]}
     {"days_between": [date_a, date_b]}
     {"any": [list_path, e]}  {"all": [list_path, e]}
-    {"ask": {"text": path, "question": "...", "statement": "...", "phrases": [...]}}
+    {"ask": {"text": path, "question": "...", "statement": "...", "phrases": [...], "passages": true}}
 
 ``ask`` hands a yes/no question about free text to the text classifier and is true when the
 classifier's answer is "yes" with probability of at least 0.5. The machine-learning classifier
-tests whether the text entails ``statement``; the phrase matcher uses ``phrases``.
+tests whether the text entails ``statement``; the phrase matcher uses ``phrases``. With
+``passages: true`` the text is read a paragraph at a time and the best paragraph answers: for a
+question whose answer is one sentence anywhere in a long text, such as ``$.text``.
 """
 
 from __future__ import annotations
@@ -90,7 +92,7 @@ def validate(expr: Any) -> None:
         if op == "ask":
             if not isinstance(arg, dict) or not {"text", "question", "phrases"} <= arg.keys():
                 raise ExpressionError("ask needs text, question and phrases (and ideally a statement)")
-            unknown = arg.keys() - {"text", "question", "phrases", "statement"}
+            unknown = arg.keys() - {"text", "question", "phrases", "statement", "passages"}
             if unknown:
                 raise ExpressionError(f"ask doesn't take {sorted(unknown)}")
             return

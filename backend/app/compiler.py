@@ -140,7 +140,10 @@ def paths_for(reports: list[Report], requires: list[str] | tuple[str, ...] = ())
         data = report.data()
         walk("$.type", data["type"])
         walk("$.fields", data["fields"])
-        shape.nodes.update({"$.sections", "$.attachments"})
+        shape.nodes.update({"$.sections", "$.attachments", "$.text"})
+        shape.examples.setdefault(
+            "$.text", '"every section\'s text, in order" (ask it with passages: true to read a paragraph at a time)'
+        )
         for section_id, body in data["sections"].items():
             shape.nodes.add(f"$.sections.{section_id}")
             shape.examples.setdefault(f"$.sections.{section_id}", json.dumps(body[:50] + "…"))
@@ -242,7 +245,7 @@ def examples(rules: list[Rule], limit: int = 3) -> str:
 
 
 def compile_rule(draft: Rule, judge: ModelJudge, reports: list[Report], bundled: list[Rule], text_classifier=None):
-    if not isinstance(judge, ModelJudge):
+    if judge.name == "offline" or not hasattr(judge, "structured"):
         raise JudgeUnavailable(
             "The rule compiler needs a model. Set PREQA_MODEL to ollama:<model>, gemini:<model> or a Claude model."
         )
@@ -256,11 +259,13 @@ def compile_rule(draft: Rule, judge: ModelJudge, reports: list[Report], bundled:
         f"{examples(same_type)}",
         f'Compile this rule.\n<rule title="{escape(draft.title)}">\n{escape(draft.body.strip(), quote=False)}\n</rule>',
     ]
-    usage, attempts, error = Usage(), 0, None
+    usage, attempts, error, answered_by = Usage(), 0, None, judge.name
     while attempts < 2:
         attempts += 1
         result = judge.structured(SYSTEM_PROMPT, blocks, CompilerAnswer)
         usage.add(result.usage)
+        if result.fallback:
+            answered_by = result.model
         answer = result.parsed
         if not isinstance(answer, CompilerAnswer):
             error = CompileError("the model's answer didn't fit the schema")
@@ -282,7 +287,7 @@ def compile_rule(draft: Rule, judge: ModelJudge, reports: list[Report], bundled:
         rule = draft.model_copy(update={"bucket": bucket, "when": when, "wording": answer.wording or draft.wording,
                                         "value_check": None, "offline": None, "disabled": False})  # fmt: skip
         for report in for_type:
-            if not rule.applies(report.type, report.tags):
+            if not rule.applies(report.type, report.tags, report.client):
                 trials.append(Trial(report_id=report.id, title=report.title, status="doesn't apply"))
                 continue
             runnable, not_run = engine.select([rule], report)
@@ -296,7 +301,7 @@ def compile_rule(draft: Rule, judge: ModelJudge, reports: list[Report], bundled:
         explanation=answer.explanation,
         compiled_from=draft.model_copy(update={"body": draft.body.strip()}).prose_hash,
         trials=trials,
-        model=judge.name,
+        model=answered_by,
         input_tokens=usage.input_tokens + usage.cache_read_tokens,
         output_tokens=usage.output_tokens,
         attempts=attempts,

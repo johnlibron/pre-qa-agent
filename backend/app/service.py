@@ -9,22 +9,42 @@ import tempfile
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
+from datetime import UTC, datetime
 from pathlib import Path
 
 from pydantic import BaseModel
 from sqlalchemy import select as sql_select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import sessionmaker
 
-from app import classifier, compiler, documents, engine, gate, releases, validation
+from app import classifier, compiler, documents, engine, gate, releases, switches, validation
 from app import judge as judges
 from app.config import Settings
-from app.db import CachedExtraction, CachedResult, RuleRelease, StoredFile, StoredReport
-from app.judge import PRICES, ClaudeJudge, GeminiJudge, JudgementModel, OfflineJudge, OllamaJudge, cost_usd
+from app.db import CachedExtraction, CachedResult, RuleRelease, StoredFile, StoredReport, SwitchState
+from app.judge import (
+    PRICES,
+    ClaudeJudge,
+    FallbackJudge,
+    GeminiJudge,
+    JudgementModel,
+    MissingKey,
+    OfflineJudge,
+    OllamaJudge,
+    UnavailableJudge,
+)
 from app.reports import Photo, Report, load_samples
 from app.rules import Bucket, Rule, RuleFileError, file_name, load_rules, parse_rule_file, to_markdown
 
 
-def make_judge(settings: Settings) -> JudgementModel:
+def model_choices(settings: Settings) -> list[str]:
+    """PREQA_MODEL first (the default), then each other model in PREQA_MODELS, once."""
+    extra = [m.strip() for m in settings.preqa_models.split(",") if m.strip()]
+    return list(dict.fromkeys([settings.preqa_model, *extra]))
+
+
+def make_judge(settings: Settings, spec: str | None = None) -> JudgementModel:
+    if spec is not None:
+        settings = settings.model_copy(update={"preqa_model": spec})
     if settings.preqa_model == "offline":
         return OfflineJudge(delay_seconds=settings.offline_delay_seconds)
     if settings.preqa_model.startswith("ollama:"):
@@ -48,6 +68,8 @@ class Plan(BaseModel):
     model: str
     batches: list[list[str]]
     llm_rules: int
+    # a could-not-run card per planned rule, for a batch the model doesn't answer
+    waiting: list[engine.Finding] = []
 
 
 class FileInfo(BaseModel):
@@ -89,6 +111,10 @@ class RuleConflict(ValueError):
     pass
 
 
+class UnknownModel(ValueError):
+    pass
+
+
 class RuleReadOnly(PermissionError):
     pass
 
@@ -98,6 +124,7 @@ class Review(BaseModel):
 
     report_id: str
     model: str
+    fallback: str | None = None  # why the fallback model answered some batches, when it did
     findings: list[engine.Finding]
     input_tokens: int = 0
     output_tokens: int = 0
@@ -106,7 +133,9 @@ class Review(BaseModel):
 
 
 def result_hash(findings: list[engine.Finding]) -> str:
-    key = sorted((f.rule_id, f.status) for f in findings)
+    # an unanswered card blocks where a plain could-not-run may not, so it is a different result;
+    # only flagged ones carry the mark, so hashes of runs saved before it stay the same
+    key = sorted((f.rule_id, f.status, True) if f.unanswered else (f.rule_id, f.status) for f in findings)
     return hashlib.sha256(json.dumps(key).encode()).hexdigest()
 
 
@@ -121,7 +150,20 @@ class PreQaService:
         self._load_rules()
         self.samples: dict[str, Report] = load_samples(settings.samples_dir)
         self.schemas = validation.load_schemas(settings.schemas_dir)
-        self.judge = judge or make_judge(settings)
+        try:
+            self.judge = judge or make_judge(settings)
+        except MissingKey as error:
+            if not settings.preqa_fallback_model.strip():
+                raise
+            self.judge = UnavailableJudge(settings.preqa_model, str(error))  # its fallback answers
+        self.judges: dict[str, JudgementModel] = {self.judge.name: self.judge}
+        for spec in model_choices(settings)[1:]:
+            try:
+                extra = make_judge(settings, spec)
+            except MissingKey as error:  # one optional model without its key mustn't stop the rest
+                extra = UnavailableJudge(spec, str(error))
+            self.judges.setdefault(extra.name, extra)
+        self.fallback = self._with_fallback(settings)
         self.classifier = classifier.make_classifier(settings.classifier, settings.classifier_model_dir)
         self._start_releases()
 
@@ -305,6 +347,77 @@ class PreQaService:
         self.rules: list[Rule] = load_rules(self.settings.rules_dir, self.settings.custom_rules_dir)
         self.rules_by_id = {r.id: r for r in self.rules}
 
+    # ---------- Feature switches ----------
+
+    def switches(self) -> list[switches.Switch]:
+        with self.sessions() as session:
+            stored = {row.name: row for row in session.scalars(sql_select(SwitchState))}
+        out = []
+        for d in switches.definitions(self.settings).values():
+            row = stored.get(d.name)
+            out.append(
+                switches.Switch(
+                    name=d.name, title=d.title, description=d.description, default=d.default,
+                    on=row.on if row else d.default, report_types=row.report_types if row else None,
+                    changed_by=row.changed_by if row else None, changed_at=row.changed_at if row else None,
+                )
+            )  # fmt: skip
+        return out
+
+    def switch_on(self, name: str, report_type: str | None = None) -> bool:
+        return switches.applies(next(s for s in self.switches() if s.name == name), report_type)
+
+    def report_types(self) -> set[str]:
+        """Every report type the app knows: those the rules apply to and those of the reports it holds."""
+        return {t for r in self.rules for t in r.applies_to} | {r.type for r, _ in self.list_reports()}
+
+    def set_switch(self, name: str, on: bool, report_types: list[str] | None, by: str) -> switches.Switch:
+        if name not in switches.definitions(self.settings):
+            raise KeyError(name)
+        stored = next(s for s in self.switches() if s.name == name).report_types or []
+        # A type already on the switch may stay after its last report goes; a new one must exist, as a
+        # typo would quietly switch the feature off for every report.
+        unknown = sorted(set(report_types or []) - self.report_types() - set(stored))
+        if unknown:
+            raise ValueError(
+                f"No reports of type {', '.join(unknown)}; choose from {', '.join(sorted(self.report_types()))}"
+            )
+        try:
+            with self.sessions.begin() as session:
+                session.merge(SwitchState(name=name, on=on, report_types=report_types, changed_by=by,
+                                          changed_at=datetime.now(UTC)))  # fmt: skip
+        except IntegrityError as error:  # two first-ever changes to the same switch at once
+            raise RuleConflict(
+                f"{name} was changed at the same moment by someone else: look again and retry"
+            ) from error
+        return next(s for s in self.switches() if s.name == name)
+
+    def _with_fallback(self, settings: Settings) -> JudgementModel | None:
+        """Wrap every model but the offline stand-in and the fallback itself with PREQA_FALLBACK_MODEL."""
+        spec = settings.preqa_fallback_model.strip()
+        if not spec:
+            return None
+        if spec == self.judge.name:
+            raise ValueError(f"PREQA_FALLBACK_MODEL={spec} is PREQA_MODEL itself: name a different model, or none")
+        try:
+            fallback = self.judges.get(spec) or make_judge(settings, spec)
+        except MissingKey as error:
+            fallback = UnavailableJudge(spec, str(error))
+        rest = settings.preqa_fallback_minutes * 60
+        for name, judge in list(self.judges.items()):
+            if name not in ("offline", fallback.name):
+                self.judges[name] = FallbackJudge(judge, fallback, rest)
+        self.judge = self.judges[self.judge.name]
+        return fallback
+
+    def judge_for(self, model: str | None) -> JudgementModel:
+        """The judge a request asked for, by name; the default when it asked for none."""
+        if model is None:
+            return self.judge
+        if model not in self.judges:
+            raise UnknownModel(f"{model} isn't offered here; choose one of {', '.join(self.judges)}")
+        return self.judges[model]
+
     # ---------- Rule releases ----------
 
     @property
@@ -438,30 +551,32 @@ class PreQaService:
                 raise RuleReadOnly(f"{rule_id} is a bundled rule and can't be deleted here")
             (self.drafts_dir / rule.pack / rule.file).unlink(missing_ok=True)
 
-    def compile_rule(self, draft: Rule) -> compiler.Compiled:
+    def compile_rule(self, draft: Rule, model: str | None = None) -> compiler.Compiled:
         """The model's expression for a rule written in words, tried on every report of its type."""
+        judge = self.judge_for(model)
         reports = [self.prepared(r) for r, _ in self.list_reports()]
         bundled = [r for r in self.rules if r.source == "bundled"]
-        return compiler.compile_rule(draft, self.judge, reports, bundled, self.classifier)
+        return compiler.compile_rule(draft, judge, reports, bundled, self.classifier)
 
-    def try_rule(self, draft: Rule, report: Report) -> RuleTrial:
+    def try_rule(self, draft: Rule, report: Report, model: str | None = None) -> RuleTrial:
         """Run a draft rule against one report, as Analyse would, without saving anything."""
+        judge = self.judge_for(model)
         rule = draft.model_copy(update={"disabled": False, "pack": draft.pack or "custom"})
         report = self.prepared(report)
-        base = {"report_id": report.id, "model": self.judge.name}
-        if not rule.applies(report.type, report.tags):
+        base = {"report_id": report.id, "model": judge.name}
+        if not rule.applies(report.type, report.tags, report.client):
             return RuleTrial(**base, applies=False)
         runnable, not_run = engine.select([rule], report)
         if not_run:
             return RuleTrial(**base, applies=True, finding=not_run[0])
         if rule.bucket != Bucket.LLM:
             return RuleTrial(**base, applies=True, finding=engine.quick_checks(report, runnable, self.classifier)[0])
-        findings, usage, model = engine.judge_batch(report, runnable, self.judge)
+        judged = engine.judge_batch(report, runnable, judge)
         return RuleTrial(
-            **{**base, "model": model},
+            **{**base, "model": judged.model},
             applies=True,
-            finding=findings[0],
-            cost_usd=round(cost_usd(self.judge.name, usage), 6),
+            finding=judged.findings[0],
+            cost_usd=round(judged.cost_usd, 6),
         )
 
     # ---------- Evaluation ----------
@@ -476,22 +591,30 @@ class PreQaService:
         checked = gate.checked(prepared, self.rules)
         return self._quick(prepared), checked
 
-    def plan(self, report: Report) -> Plan:
-        return self._plan(self.prepared(report))
+    def plan(self, report: Report, model: str | None = None) -> Plan:
+        return self._plan(self.prepared(report), self.judge_for(model))
 
-    def evaluate(self, report: Report, rule_ids: list[str]) -> engine.BatchResult:
-        return self._evaluate(self.prepared(report), rule_ids)
+    def evaluate(self, report: Report, rule_ids: list[str], model: str | None = None) -> engine.BatchResult:
+        return self._evaluate(self.prepared(report), rule_ids, self.judge_for(model))
 
     def _quick(self, report: Report) -> list[engine.Finding]:
         runnable, not_run = engine.select(self.rules, report)
         return engine.quick_checks(report, runnable, self.classifier) + not_run
 
-    def _plan(self, report: Report) -> Plan:
+    def _plan(self, report: Report, judge: JudgementModel) -> Plan:
         runnable, _ = engine.select(self.rules, report)
         batches = engine.plan_batches(runnable, self.settings.batch_max_rules, self.settings.batch_max_chars)
-        return Plan(report_id=report.id, model=self.judge.name, batches=batches, llm_rules=sum(map(len, batches)))
+        by_id = {rule.id: rule for rule in runnable}
+        waiting = [
+            engine.not_answered(by_id[rid], report, "The model didn't answer this rule.")
+            for batch in batches
+            for rid in batch
+        ]
+        return Plan(
+            report_id=report.id, model=judge.name, batches=batches, llm_rules=sum(map(len, batches)), waiting=waiting
+        )
 
-    def _evaluate(self, report: Report, rule_ids: list[str]) -> engine.BatchResult:
+    def _evaluate(self, report: Report, rule_ids: list[str], judge: JudgementModel) -> engine.BatchResult:
         runnable, _ = engine.select(self.rules, report)
         allowed = {r.id: r for r in runnable if r.bucket == "llm"}
         unknown = [rid for rid in rule_ids if rid not in allowed]
@@ -499,41 +622,56 @@ class PreQaService:
             raise ValueError(f"not LLM rules that apply to this report: {', '.join(unknown)}")
         rules = [allowed[rid] for rid in rule_ids]
 
-        key = engine.request_key(report, rules, self.judge.name)
+        key = engine.request_key(report, rules, judge.name)
+        keys = [key]
+        if isinstance(judge, FallbackJudge) and judge.resting():  # the fallback would answer: reuse its result
+            keys.append(engine.request_key(report, rules, judge.fallback.name))
         with self.sessions() as session:
-            hit = session.get(CachedResult, key)
-            if hit:
-                return engine.BatchResult(**{**hit.payload, "cached": True, "cost_usd": 0})
+            for k in keys:
+                if hit := session.get(CachedResult, k):
+                    payload = {**hit.payload, "cached": True, "cost_usd": 0}
+                    if k == key:  # asked of the model that answered: no stand-in this time
+                        payload["fallback"] = None
+                    else:  # the fallback stands in again: say why now, not why when it was cached
+                        payload["fallback"] = judge.reason
+                    return engine.BatchResult(**payload)
 
-        findings, usage, model = engine.judge_batch(report, rules, self.judge)
+        judged = engine.judge_batch(report, rules, judge)
+        usage = judged.usage
         result = engine.BatchResult(
-            findings=findings,
-            model=model,
+            findings=judged.findings,
+            model=judged.model,
+            fallback=judged.fallback or None,
             input_tokens=usage.input_tokens,
             output_tokens=usage.output_tokens,
             cache_read_tokens=usage.cache_read_tokens,
             cache_write_tokens=usage.cache_write_tokens,
-            cost_usd=round(cost_usd(self.judge.name, usage), 6),
+            cost_usd=round(judged.cost_usd, 6),
         )
-        if not any(f.status == "not_run" for f in findings):
+        if judged.fallback:  # cached as the model that answered, never as the one asked
+            key = engine.request_key(report, rules, judged.model)
+        if not judged.mixed and not any(f.status == "not_run" for f in judged.findings):
             with self.sessions.begin() as session:
                 if not session.get(CachedResult, key):
                     session.add(CachedResult(key=key, payload=result.model_dump(mode="json")))
         return result
 
-    def review(self, report: Report, parallel: int = 3) -> Review:
+    def review(self, report: Report, parallel: int = 3, model: str | None = None) -> Review:
         """The whole pipeline in one call, for the API's /review and the command line."""
+        judge = self.judge_for(model)
         started = time.monotonic()
         report = self.prepared(report)
         findings = self._quick(report)
-        plan = self._plan(report)
+        plan = self._plan(report, judge)
         with ThreadPoolExecutor(max_workers=parallel) as pool:
-            results = list(pool.map(lambda ids: self._evaluate(report, ids), plan.batches))
+            results = list(pool.map(lambda ids: self._evaluate(report, ids, judge), plan.batches))
         for result in results:
             findings += result.findings
+        stood_in = next((r for r in results if r.fallback), None)
         return Review(
             report_id=report.id,
-            model=self.judge.name,
+            model=stood_in.model if stood_in else judge.name,
+            fallback=stood_in.fallback if stood_in else None,
             findings=sort_findings(findings),
             input_tokens=sum(r.input_tokens for r in results),
             output_tokens=sum(r.output_tokens for r in results),

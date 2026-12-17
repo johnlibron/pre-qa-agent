@@ -156,3 +156,45 @@ def test_asking_the_fallback_itself_gets_its_cached_answer_without_the_notice(se
         assert client.post("/evaluations", json=batch).json()["fallback"]
         direct = client.post("/evaluations", json={**batch, "model": "ollama:local"}).json()
         assert direct["cached"] and direct["fallback"] is None
+
+
+def test_a_reused_fallback_answer_keeps_its_label(settings, monkeypatch):
+    fallback, main = Local(), Spent()
+    monkeypatch.setattr("app.service.make_judge", lambda s, spec=None: fallback if spec == "ollama:local" else main)
+    s = settings.model_copy(update={"preqa_fallback_model": "ollama:local", "preqa_models": "ollama:local"})
+    with TestClient(create_app(s, main)) as client:
+        client.post("/review", json={"report_id": "VAL-3001", "model": "ollama:local"})  # cached with no notice
+        client.post("/review", json={"report_id": "EXP-1002"})  # the main model fails and rests
+        review = client.post("/review", json={"report_id": "VAL-3001"}).json()
+        assert review["model"] == "ollama:local" and "daily quota is spent" in review["fallback"]
+
+
+def test_the_same_model_as_its_own_fallback_is_refused(settings):
+    import pytest
+
+    s = settings.model_copy(
+        update={"preqa_model": "gemini:x", "gemini_api_key": "", "preqa_fallback_model": "gemini:x"}
+    )
+    with pytest.raises(ValueError, match="PREQA_FALLBACK_MODEL"):
+        create_app(s)
+
+
+def test_in_a_mixed_batch_each_verdict_is_labelled_by_the_model_that_gave_it(samples):
+    from app import engine
+    from app.rules import load_rules
+
+    rules = [r for r in load_rules() if r.id in ("VAL-009", "VAL-013")]
+
+    class SkipsOne(OfflineJudge):
+        name = "gemini:partial"
+
+        def judge(self, report, rules):
+            if len(rules) == 1:
+                raise JudgeUnavailable("Gemini's daily quota is spent.")
+            result = super().judge(report, rules)
+            return JudgeResult(result.judgements[:1], result.usage, "gemini-partial")
+
+    judge = FallbackJudge(SkipsOne(), OfflineJudge(), rest_seconds=600)
+    findings = engine.judge_batch(samples["VAL-3001"], rules, judge).findings
+    labels = {f.rule_id: f.decided_by.startswith("offline") for f in findings}
+    assert sorted(labels.values()) == [False, True], labels

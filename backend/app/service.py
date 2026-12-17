@@ -393,6 +393,8 @@ class PreQaService:
         spec = settings.preqa_fallback_model.strip()
         if not spec:
             return None
+        if spec == self.judge.name:
+            raise ValueError(f"PREQA_FALLBACK_MODEL={spec} is PREQA_MODEL itself: name a different model, or none")
         try:
             fallback = self.judges.get(spec) or make_judge(settings, spec)
         except MissingKey as error:
@@ -618,6 +620,8 @@ class PreQaService:
                     payload = {**hit.payload, "cached": True, "cost_usd": 0}
                     if k == key:  # asked of the model that answered: no stand-in this time
                         payload["fallback"] = None
+                    else:  # the fallback stands in again, so say so even if it was first asked by name
+                        payload["fallback"] = payload.get("fallback") or judge.reason
                     return engine.BatchResult(**payload)
 
         judged = engine.judge_batch(report, rules, judge)
@@ -634,7 +638,7 @@ class PreQaService:
         )
         if judged.fallback:  # cached as the model that answered, never as the one asked
             key = engine.request_key(report, rules, judged.model)
-        if not any(f.status == "not_run" for f in judged.findings):
+        if not judged.mixed and not any(f.status == "not_run" for f in judged.findings):
             with self.sessions.begin() as session:
                 if not session.get(CachedResult, key):
                     session.add(CachedResult(key=key, payload=result.model_dump(mode="json")))

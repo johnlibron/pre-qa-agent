@@ -248,6 +248,7 @@ class Judged(NamedTuple):
     model: str  # the model that answered: the fallback's name when it stood in
     cost_usd: float
     fallback: str = ""  # why the fallback answered, when it did
+    mixed: bool = False  # both models answered some of it: not one model's result, so not cached
 
 
 def judge_batch(report: Report, rules: list[Rule], judge: JudgementModel) -> Judged:
@@ -259,6 +260,7 @@ def judge_batch(report: Report, rules: list[Rule], judge: JudgementModel) -> Jud
     fallback = result.fallback
     model = result.model or judge.name
     got = {j.rule_id: j for j in result.judgements if j.rule_id in by_id}
+    answered_by = dict.fromkeys(got, result.model if result.fallback else judge.name)
 
     unavailable: dict[str, str] = {}
     missing = [rid for rid in by_id if rid not in got]
@@ -274,18 +276,20 @@ def judge_batch(report: Report, rules: list[Rule], judge: JudgementModel) -> Jud
         if retry.fallback and not fallback:
             fallback, model = retry.fallback, retry.model
         got.update({j.rule_id: j for j in retry.judgements if j.rule_id == rule_id})
+        if rule_id in got:
+            answered_by[rule_id] = retry.model if retry.fallback else judge.name
 
     findings = []
     for rule in rules:
         if rule.id in got:
-            findings.append(to_finding(rule, report, got[rule.id], offline=model == "offline"))
+            findings.append(to_finding(rule, report, got[rule.id], offline=answered_by[rule.id] == "offline"))
         elif rule.id in unavailable:
             reason = f"The model couldn't be asked again: {unavailable[rule.id]}"
             findings.append(_finding(rule, report, "not_run", reason=f"Not assessed: {reason}"))
         else:
             reason = "The model declined this batch." if result.refused else "The model didn't assess it, twice."
             findings.append(_finding(rule, report, "not_run", reason=f"Not assessed: {reason}"))
-    return Judged(findings, usage, model, cost, fallback)
+    return Judged(findings, usage, model, cost, fallback, mixed=len(set(answered_by.values())) > 1)
 
 
 # Bump when the shape or wording of findings changes, so cached results from older code aren't replayed.

@@ -18,9 +18,11 @@ type Props = {
   onMark?: (finding: Finding, mark: Mark) => void;
   /** Set when this finding blocks the release of a saved run. */
   override?: OverrideProps;
+  /** Open a fix for this finding: its page's text, or the report's data. */
+  onFix?: (finding: Finding) => void;
 };
 
-export function FindingCard({ finding, onSelect, mark, onMark, override }: Props) {
+export function FindingCard({ finding, onSelect, mark, onMark, override, onFix }: Props) {
   const overridden = Boolean(override?.current);
   const tone = overridden
     ? "border-l-slate-300 bg-slate-50"
@@ -115,6 +117,15 @@ export function FindingCard({ finding, onSelect, mark, onMark, override }: Props
         <p className="mt-2 text-xs text-slate-500">
           A warning: it doesn&apos;t hold the release, so it needs no override.
         </p>
+      )}
+      {onFix && finding.status === "flagged" && !overridden && (
+        <button
+          type="button"
+          onClick={() => onFix(finding)}
+          className="mt-2 mr-2 rounded border border-teal-600 px-2 py-0.5 text-xs font-medium text-teal-800 hover:bg-teal-50"
+        >
+          Fix this
+        </button>
       )}
       {override && <OverrideControl ruleId={finding.rule_id} {...override} />}
     </li>

@@ -306,3 +306,19 @@ test("switches: Pre-QA rolled out to expense claims first, and overrides turned 
   await analyse(page);
   await expect(panel.getByTestId("finding-VAL-001").getByRole("button", { name: "Override" })).toBeVisible();
 });
+
+test("Fix this edits a finding's page and analyses the report again", async ({ page }) => {
+  await openReport(page, "Conference trip to Denver");
+  await analyse(page);
+  const panel = page.getByRole("complementary", { name: "Pre-QA review" });
+  const card = panel.locator("[data-testid^='finding-'][data-status='flagged']").first();
+  await card.getByRole("button", { name: "Fix this" }).click();
+  const dialog = page.getByRole("dialog", { name: /^Fix / });
+  await expect(dialog.getByTestId("fix-problem")).toBeVisible();
+  const text = dialog.getByRole("textbox", { name: /^Text of / });
+  await text.fill(`${await text.inputValue()} Checked by the approver.`);
+  await dialog.getByRole("button", { name: "Save and analyse again" }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByTestId("analysis-status")).toHaveText("Done");
+  await expect(page.getByRole("region", { name: "Report" })).toContainText("Checked by the approver.");
+});

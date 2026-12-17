@@ -3,20 +3,26 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { type AnalysisState, countLabel, groupFindings, IDLE, runAnalysis } from "@/lib/analysis";
-import { api, type Finding, type Gate, type Mark, type ValidationOverride } from "@/lib/api";
+import { api, type Finding, type Gate, type Mark, type Report, type ValidationOverride } from "@/lib/api";
 import { canChange, saveModel, savedModel, saveReviewer, savedReviewer } from "@/lib/gate";
 import { seconds, tokens, usd } from "@/lib/format";
 import { Button } from "./Button";
 import { ErrorNote } from "./Card";
 import { FindingCard } from "./FindingCard";
+import { FixDialog } from "./FixDialog";
 import type { OverrideProps } from "./OverrideControl";
 import { ReleaseGate } from "./ReleaseGate";
 import { ValidationGate } from "./ValidationGate";
 
 /** Mount with `key={reportId}` so switching reports starts from a clean panel. */
-type Props = { reportId: string; onSelect: (finding: Finding) => void };
+type Props = {
+  reportId: string;
+  onSelect: (finding: Finding) => void;
+  /** Open the full report editor, for a fix in the report's data. */
+  onEditReport?: () => void;
+};
 
-export function PreQaPanel({ reportId, onSelect }: Props) {
+export function PreQaPanel({ reportId, onSelect, onEditReport }: Props) {
   const queryClient = useQueryClient();
   const [state, setState] = useState<AnalysisState>(IDLE);
   const [marks, setMarks] = useState<Record<string, Mark>>({});
@@ -112,8 +118,22 @@ export function PreQaPanel({ reportId, onSelect }: Props) {
     queryClient.invalidateQueries({ queryKey: ["runs"] });
   }
 
+  const [fixing, setFixing] = useState<Finding | null>(null);
+  const detail = useQuery({ queryKey: ["report", reportId], queryFn: () => api.report(reportId) });
+
+  async function saveFix(report: Report) {
+    const saved = await api.saveReport(report);
+    queryClient.setQueryData(["report", saved.report.id], saved);
+    await Promise.all(
+      ["reports", "gate", "validation"].map((key) => queryClient.invalidateQueries({ queryKey: [key] })),
+    );
+    setFixing(null);
+    onSelect({ ...(fixing as Finding), evidence: "" });
+    await analyse();
+  }
+
   const groups = groupFindings(state.findings);
-  const cardProps = { onSelect, onMark: state.run ? markFinding : undefined };
+  const cardProps = { onSelect, onMark: state.run ? markFinding : undefined, onFix: setFixing };
 
   return (
     <aside className="flex flex-col gap-3" aria-label="Pre-QA review">
@@ -257,6 +277,18 @@ export function PreQaPanel({ reportId, onSelect }: Props) {
             </details>
           )}
         </div>
+      )}
+      {fixing && detail.data && (
+        <FixDialog
+          finding={fixing}
+          detail={detail.data}
+          onSave={saveFix}
+          onEditData={() => {
+            setFixing(null);
+            onEditReport?.();
+          }}
+          onClose={() => setFixing(null)}
+        />
       )}
     </aside>
   );

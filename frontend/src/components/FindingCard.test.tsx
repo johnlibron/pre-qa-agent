@@ -97,3 +97,12 @@ test("a check that could not run shows its severity, and a warning says it needs
   expect(screen.getByText("critical")).toBeInTheDocument();
   expect(screen.queryByText(/doesn't hold the release/)).not.toBeInTheDocument();
 });
+
+test("Fix this is offered on a flagged finding that isn't overridden", async () => {
+  const onFix = jest.fn();
+  const { rerender } = render(<FindingCard finding={finding({ status: "flagged" })} onFix={onFix} />);
+  await userEvent.click(screen.getByRole("button", { name: "Fix this" }));
+  expect(onFix).toHaveBeenCalledWith(expect.objectContaining({ rule_id: "EXP-001" }));
+  rerender(<FindingCard finding={finding({ status: "not_run" })} onFix={onFix} />);
+  expect(screen.queryByRole("button", { name: "Fix this" })).not.toBeInTheDocument();
+});

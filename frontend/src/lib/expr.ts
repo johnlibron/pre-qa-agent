@@ -33,8 +33,15 @@ const pyRstrip = (s: string) => s.replace(END_SPACE, "");
 
 // JSON writes 10.0 but JavaScript reads 10. The server sends the path to each such float in the report,
 // and markFloats records them by container, so sum and str() can tell a whole float from an int.
-const KNOWN = new WeakSet<object>();
-const FLOAT_KEYS = new WeakMap<object, Set<string>>();
+// Reset before each run: a query cache can hand a later report the same objects.
+let KNOWN = new WeakSet<object>();
+let FLOAT_KEYS = new WeakMap<object, Set<string>>();
+
+/** Forget every mark, so a run only knows the floats of the report it was given. */
+export function resetFloats(): void {
+  KNOWN = new WeakSet<object>();
+  FLOAT_KEYS = new WeakMap<object, Set<string>>();
+}
 
 /** Record which whole numbers in `root` were floats on the server (`paths` from the report detail). */
 export function markFloats(root: unknown, paths: (string | number)[][]): void {
@@ -78,11 +85,12 @@ export function truthy(v: unknown): boolean {
 function pyFloat(n: number, kind: Kind, wholeAsInt: boolean): string {
   if (!Number.isFinite(n)) return Number.isNaN(n) ? "nan" : n > 0 ? "inf" : "-inf";
   const whole = Number.isInteger(n);
+  if (whole && kind === "int" && !wholeAsInt && !Number.isSafeInteger(n)) throw refuse("an int this large as text");
   if (whole && (wholeAsInt || kind === "int")) return Math.abs(n) < 2 ** 53 ? String(n) : BigInt(n).toString();
   if (whole && kind === "unknown") throw refuse("a whole number as text"); // JSON can't tell 10 from 10.0
   const [mantissa, exp] = n.toExponential().split("e");
   const e = Number(exp);
-  if (e >= -4 && e < 16) return whole ? `${n}.0` : String(n);
+  if (e >= -4 && e < 16) return whole ? `${Object.is(n, -0) ? "-0" : n}.0` : String(n);
   return `${mantissa}e${e < 0 ? "-" : "+"}${String(Math.abs(e)).padStart(2, "0")}`;
 }
 
@@ -239,8 +247,12 @@ function asDate(v: unknown): number {
 function cpythonSum(values: number[], isFloat: boolean[]): number {
   let k = 0;
   let ints = 0;
-  for (; k < values.length && !isFloat[k]; k++) ints += values[k];
-  if (Math.abs(ints) > 2 ** 53) throw refuse("a sum of ints this large");
+  // JSON has already rounded an int past 2^53, and CPython leaves its fast path past the C long range
+  const safe = (n: number) => {
+    if (!Number.isSafeInteger(n)) throw refuse("a sum with ints this large");
+  };
+  values.forEach((v, i) => !isFloat[i] && safe(v));
+  for (; k < values.length && !isFloat[k]; k++) safe((ints += values[k]));
   if (k === values.length) return ints;
   let total = ints + values[k];
   let c = 0;
@@ -309,6 +321,12 @@ function pyRegex(pattern: string, text: string): RegExp {
       i += 2;
       if ("wWdDbB".includes(next) && !ascii) throw refuse(`\\${next} on non-ASCII text`);
       if (/[0-9]/.test(next) || (next === "k" && !inClass)) throw refuse("a backreference or octal escape");
+      // Python knows only these letter escapes (\N and \U are refused: JavaScript has no match for them)
+      if (/[a-zA-Z]/.test(next) && !"bBdDsSwWAZfnrtvxu".includes(next)) throw refuse(`the escape \\${next}`);
+      if (next === "u" && pattern[i] === "{") throw refuse("the escape \\u{…}");
+      if (inClass && (next === "s" || next === "S") && (pattern[i] === "-" || out.endsWith("-"))) {
+        throw refuse("\\s at the end of a range");
+      }
       if (next === "s") out += inClass ? PY_SPACE : `[${PY_SPACE}]`;
       else if (next === "S" && !inClass) out += `[^${PY_SPACE}]`;
       else if (next === "S") throw refuse("\\S inside a set");
@@ -341,6 +359,9 @@ function pyRegex(pattern: string, text: string): RegExp {
     else if (ch === "." && !flags.includes("s")) out += "[^\\n]";
     else if (ch === "{") {
       if (braces && (braces[1] || braces[2])) {
+        if (Number(braces[1] || 0) >= 2 ** 32 - 1 || Number(braces[3] || 0) >= 2 ** 32 - 1) {
+          throw refuse("a repeat count this large");
+        }
         out += `{${braces[1] || "0"}${braces[2]}${braces[3]}}`;
         i += braces[0].length;
         if (pattern[i] === "+") throw refuse("a possessive quantifier");

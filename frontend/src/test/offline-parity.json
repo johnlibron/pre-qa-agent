@@ -1441,31 +1441,6 @@
    "whole_floats": []
   },
   {
-   "answer": 0.0,
-   "expression": {
-    "sum": [
-     "$.a",
-     "n"
-    ]
-   },
-   "item": null,
-   "item_whole_floats": [],
-   "record": {
-    "a": [
-     {
-      "n": 0.1
-     },
-     {
-      "n": 10000000000000000
-     },
-     {
-      "n": -10000000000000000
-     }
-    ]
-   },
-   "whole_floats": []
-  },
-  {
    "answer": 3.5999999999999996,
    "expression": {
     "sum": [
@@ -1838,6 +1813,80 @@
     "b": "9999-W52-7"
    },
    "whole_floats": []
+  },
+  {
+   "answer": true,
+   "expression": {
+    "contains_any": [
+     "$.l",
+     [
+      "[-0.0, 2.0]"
+     ]
+    ]
+   },
+   "item": null,
+   "item_whole_floats": [],
+   "record": {
+    "l": [
+     -0.0,
+     2.0
+    ]
+   },
+   "whole_floats": [
+    [
+     "l",
+     0
+    ],
+    [
+     "l",
+     1
+    ]
+   ]
+  },
+  {
+   "answer": "A",
+   "expression": {
+    "regex": [
+     "$.a",
+     "(\\u0041)"
+    ]
+   },
+   "item": null,
+   "item_whole_floats": [],
+   "record": {
+    "a": "A"
+   },
+   "whole_floats": []
+  },
+  {
+   "answer": "A",
+   "expression": {
+    "regex": [
+     "$.a",
+     "(\\x41)"
+    ]
+   },
+   "item": null,
+   "item_whole_floats": [],
+   "record": {
+    "a": "A"
+   },
+   "whole_floats": []
+  },
+  {
+   "answer": "aa",
+   "expression": {
+    "regex": [
+     "$.a",
+     "a{2}"
+    ]
+   },
+   "item": null,
+   "item_whole_floats": [],
+   "record": {
+    "a": "aa"
+   },
+   "whole_floats": []
   }
  ],
  "passages": [
@@ -2168,6 +2217,170 @@
    "item": null,
    "record": {
     "a": "1.5"
+   },
+   "whole_floats": []
+  },
+  {
+   "expression": {
+    "sum": [
+     "$.a",
+     "n"
+    ]
+   },
+   "item": null,
+   "record": {
+    "a": [
+     {
+      "n": 9007199254740992
+     },
+     {
+      "n": 1
+     },
+     {
+      "n": -1
+     }
+    ]
+   },
+   "whole_floats": []
+  },
+  {
+   "expression": {
+    "sum": [
+     "$.a",
+     "n"
+    ]
+   },
+   "item": null,
+   "record": {
+    "a": [
+     {
+      "n": 0.1
+     },
+     {
+      "n": 10000000000000000
+     },
+     {
+      "n": -10000000000000000
+     }
+    ]
+   },
+   "whole_floats": []
+  },
+  {
+   "expression": {
+    "sum": [
+     "$.a",
+     "n"
+    ]
+   },
+   "item": null,
+   "record": {
+    "a": [
+     {
+      "n": 10000000000000000000
+     },
+     {
+      "n": -10000000000000000000
+     },
+     {
+      "n": 0.1
+     }
+    ]
+   },
+   "whole_floats": []
+  },
+  {
+   "expression": {
+    "contains_any": [
+     "$.a",
+     [
+      "9007199254740993"
+     ]
+    ]
+   },
+   "item": null,
+   "record": {
+    "a": [
+     9007199254740993
+    ]
+   },
+   "whole_floats": []
+  },
+  {
+   "expression": {
+    "regex": [
+     "$.a",
+     "\\cA"
+    ]
+   },
+   "item": null,
+   "record": {
+    "a": "\u0001"
+   },
+   "whole_floats": []
+  },
+  {
+   "expression": {
+    "regex": [
+     "$.a",
+     "[\\p{L}]"
+    ]
+   },
+   "item": null,
+   "record": {
+    "a": "a"
+   },
+   "whole_floats": []
+  },
+  {
+   "expression": {
+    "regex": [
+     "$.a",
+     "\\u{41}"
+    ]
+   },
+   "item": null,
+   "record": {
+    "a": "A"
+   },
+   "whole_floats": []
+  },
+  {
+   "expression": {
+    "regex": [
+     "$.a",
+     "[\\x00-\\s]"
+    ]
+   },
+   "item": null,
+   "record": {
+    "a": "a"
+   },
+   "whole_floats": []
+  },
+  {
+   "expression": {
+    "regex": [
+     "$.a",
+     "[\\s-z]"
+    ]
+   },
+   "item": null,
+   "record": {
+    "a": "a"
+   },
+   "whole_floats": []
+  },
+  {
+   "expression": {
+    "regex": [
+     "$.a",
+     "a{4294967295}"
+    ]
+   },
+   "item": null,
+   "record": {
+    "a": "a"
    },
    "whole_floats": []
   }

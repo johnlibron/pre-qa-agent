@@ -1,6 +1,6 @@
 import parity from "@/test/offline-parity.json";
 import type { ReportDetail, Rule } from "./api";
-import { clip, evaluate, ExpressionError, markFloats, passages } from "./expr";
+import { clip, evaluate, ExpressionError, markFloats, passages, resetFloats } from "./expr";
 import { keptRules, keepRules, offlineChecks } from "./offline";
 
 const rules = parity.rules as unknown as Rule[];
@@ -19,6 +19,7 @@ function detailFor(c: (typeof parity.reports)[number]): ReportDetail {
 describe("the browser's code checks give the server's answers", () => {
   test.each(parity.expressions.map((c, i) => [i, c] as const))("expression case %i", (_i, c) => {
     let answer: unknown;
+    resetFloats();
     markFloats(c.record, c.whole_floats);
     markFloats(c.item, c.item_whole_floats);
     try {
@@ -32,6 +33,7 @@ describe("the browser's code checks give the server's answers", () => {
   test.each(parity.refused.map((c, i) => [i, c] as const))(
     "refused case %i: the browser won't risk an answer the server might not give",
     (_i, c) => {
+      resetFloats();
       markFloats(c.record, c.whole_floats);
       expect(() => evaluate(c.expression, c.record, c.item)).toThrow(ExpressionError);
     },
@@ -102,4 +104,30 @@ test("without the server's whole-float paths, a sum whose answer depends on them
   // told that 3 is an int, the browser answers as the server does: 3.3000000000000003 isn't within 0.01 of 3.29
   const told = { ...detail, record: JSON.parse(JSON.stringify(record)), whole_floats: [] } as unknown as ReportDetail;
   expect(offlineChecks([exp001], told)[0].status).toBe("flagged");
+});
+
+test("float marks from an earlier report don't carry over to a later one that shares its objects", () => {
+  const lines = [{ amount: 3 }, { amount: 0.1 }, { amount: 0.2 }];
+  const expression = { sum: ["$.fields.lines", "amount"] };
+  resetFloats();
+  markFloats({ fields: { lines } }, [["fields", "lines", 0, "amount"]]); // 3.0 on the server
+  expect(evaluate(expression, { fields: { lines } })).toBe(3.3);
+  resetFloats(); // a later detail reuses the same lines object, where 3 is now an int
+  markFloats({ fields: { lines } }, []);
+  expect(evaluate(expression, { fields: { lines } })).toBe(3.3000000000000003);
+});
+
+test("one item the browser can't write out leaves that rule's evidence empty, not every result lost", () => {
+  const c = parity.reports.find((r) => r.report_id === "EXP-1002")!;
+  const record = JSON.parse(JSON.stringify(c.record));
+  record.fields.lines = [{ description: "x", amount: 5, monthly: { "1": 100 } }];
+  const rule = {
+    ...rules[0],
+    id: "EXP-098",
+    applies_to: [record.type],
+    requires: [],
+    when: { any: ["$.fields.lines", { and: [{ gt: ["@.amount", 1] }, { present: "@.monthly" }] }] },
+  } as Rule;
+  const found = offlineChecks([rule], { ...detailFor(c), record, whole_floats: [] } as unknown as ReportDetail);
+  expect(found).toEqual([expect.objectContaining({ rule_id: "EXP-098", status: "flagged", evidence: "" })]);
 });

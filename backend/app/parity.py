@@ -102,7 +102,6 @@ EXPRESSIONS: list[tuple[Any, Any, Any]] = [
     ({"sum": ["$.a", "n"]}, {"a": [{"n": 3}, {"n": 0.1}, {"n": 0.2}]}, None),
     ({"sum": ["$.a", "n"]}, {"a": [{"n": 3.0}, {"n": 0.1}, {"n": 0.2}]}, None),
     ({"sum": ["$.a", "n"]}, {"a": [{"n": 10}, {"n": 10.37}, {"n": 10.37}]}, None),
-    ({"sum": ["$.a", "n"]}, {"a": [{"n": 0.1}, {"n": 10**16}, {"n": -(10**16)}]}, None),
     ({"sum": ["$.a", "n"]}, {"a": [{"n": 0.1}, {"n": 0.2}, {"n": 3}, {"n": 0.3}]}, None),
     ({"sum": ["$.a", "n"]}, {"a": [{"n": True}, {"n": 0.1}, {"n": 0.7}]}, None),
     ({"regex": ["$.a", "(ſ)"]}, {"a": "s"}, None),
@@ -125,6 +124,10 @@ EXPRESSIONS: list[tuple[Any, Any, Any]] = [
     ({"regex": ["$.a", "(.*)"]}, {"a": [1.5e300]}, None),
     ({"regex": [{"mul": ["$.a", "$.a"]}, "(.*)"]}, {"a": 1e200}, None),
     ({"days_between": ["$.a", "$.b"]}, {"a": "2026-01-01", "b": "9999-W52-7"}, None),
+    ({"contains_any": ["$.l", ["[-0.0, 2.0]"]]}, {"l": [-0.0, 2.0]}, None),
+    ({"regex": ["$.a", "(\\u0041)"]}, {"a": "A"}, None),
+    ({"regex": ["$.a", "(\\x41)"]}, {"a": "A"}, None),
+    ({"regex": ["$.a", "a{2}"]}, {"a": "aa"}, None),
 ]
 
 # Cases where the browser refuses (the check can't run there) rather than risk a different answer.
@@ -149,6 +152,16 @@ REFUSED: list[tuple[Any, Any, Any]] = [
     ({"regex": ["$.a", "'(\\w)'"]}, {"a": {"b": "x", "1": "y"}}, None),
     ({"eq": ["$.a.١", 2]}, {"a": [1, 2]}, None),
     ({"ask": {"text": "$.a", "question": "q", "phrases": [1.5]}}, {"a": "1.5"}, None),
+    ({"sum": ["$.a", "n"]}, {"a": [{"n": 2**53}, {"n": 1}, {"n": -1}]}, None),
+    ({"sum": ["$.a", "n"]}, {"a": [{"n": 0.1}, {"n": 10**16}, {"n": -(10**16)}]}, None),
+    ({"sum": ["$.a", "n"]}, {"a": [{"n": 10**19}, {"n": -(10**19)}, {"n": 0.1}]}, None),
+    ({"contains_any": ["$.a", ["9007199254740993"]]}, {"a": [9007199254740993]}, None),
+    ({"regex": ["$.a", "\\cA"]}, {"a": "\x01"}, None),
+    ({"regex": ["$.a", "[\\p{L}]"]}, {"a": "a"}, None),
+    ({"regex": ["$.a", "\\u{41}"]}, {"a": "A"}, None),
+    ({"regex": ["$.a", "[\\x00-\\s]"]}, {"a": "a"}, None),
+    ({"regex": ["$.a", "[\\s-z]"]}, {"a": "a"}, None),
+    ({"regex": ["$.a", "a{4294967295}"]}, {"a": "a"}, None),
 ]
 
 # Texts the classifier splits into passages, and clips for a finding.

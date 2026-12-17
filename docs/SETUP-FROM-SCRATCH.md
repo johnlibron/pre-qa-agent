@@ -163,7 +163,7 @@ frontend/src/
 
 | Page | What it does |
 |---|---|
-| **Review** (`/`) | report list, the paged report and the Pre-QA panel. Analyse shows the quick-check cards at once and the LLM cards batch by batch. Clicking a card scrolls to its page and highlights the quote. Reviewers mark findings. Edit the report as JSON, undo, or copy it to a new report |
+| **Review** (`/`) | report list, the paged report and the Pre-QA panel. Analyse shows the quick-check cards at once and the LLM cards batch by batch. Clicking a card scrolls to its page and highlights the quote; **Fix this** edits that page and analyses again. Reviewers mark findings. The attachments panel lists the documents the checks need, added or missing, and takes uploads. Edit the report as JSON, undo, or copy it to a new report |
 | **Rules** (`/rules`) | every rule by pack and bucket, with its body, expression and file. **New rule**, **Try it**, **Save rule**; edit or delete your own; copy a bundled rule |
 | **Runs** (`/runs`) | every saved run with its counts, cost, duration and marks; CSV export |
 | **How it works** (`/how-it-works`) | the three buckets, the steps and the guard rails, with this server's live numbers |
@@ -349,7 +349,7 @@ environment:
 | `DATABASE_URL` | `sqlite:///backend/data/preqa.db` | runs, marks, edits and the cache |
 | `FILES_DIR` | `backend/data/files` | uploaded documents and photos (in Docker: `/app/data/files`, in the volume) |
 | `MAX_UPLOAD_MB` | 15 | the largest file an upload accepts |
-| `GATE_BLOCKS_NOT_RUN` | `true` | whether a critical check that couldn't run blocks the release |
+| `GATE_BLOCKS_NOT_RUN` | `true` | whether a critical check that couldn't run blocks the release (one the model didn't answer always does) |
 | `OVERRIDE_MIN_REASON` | 20 | the shortest reason an override accepts, in characters (release and validation overrides) |
 | `SCHEMAS_DIR` | `backend/app/schemas` | the report schemas checked before analysis |
 | `VALIDATION_OVERRIDE` | `true` | whether a reviewer may analyse a report that breaks its schema, with a reason (the default of the `validation_override` switch) |

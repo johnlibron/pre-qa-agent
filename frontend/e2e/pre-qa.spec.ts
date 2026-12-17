@@ -312,6 +312,7 @@ test("Fix this edits a finding's page and analyses the report again", async ({ p
   await analyse(page);
   const panel = page.getByRole("complementary", { name: "Pre-QA review" });
   const card = panel.locator("[data-testid^='finding-'][data-status='flagged']").first();
+  const testId = (await card.getAttribute("data-testid"))!;
   await card.getByRole("button", { name: "Fix this" }).click();
   const dialog = page.getByRole("dialog", { name: /^Fix / });
   await expect(dialog.getByTestId("fix-problem")).toBeVisible();
@@ -323,9 +324,17 @@ test("Fix this edits a finding's page and analyses the report again", async ({ p
   await expect(dialog).toHaveCount(0);
   await expect(page.getByTestId("analysis-status")).toHaveText("Done");
   await expect(page.getByRole("region", { name: "Report" })).toContainText("Checked by the approver.");
+  // the note agrees with the card: listed as fixed if it passes now, counted as still flagged if not
   const changes = panel.getByTestId("changes");
   await expect(changes).toContainText("Since the last check");
-  await expect(changes).toContainText(/Fixed: .*New: .*Still flagged: \d+ · Unchanged: \d+/);
+  const ruleId = testId.replace("finding-", "");
+  const fixedLine = changes.locator("p", { hasText: "Fixed:" });
+  if ((await panel.getByTestId(testId).getAttribute("data-status")) === "passed") {
+    await expect(fixedLine).toContainText(ruleId);
+  } else {
+    await expect(fixedLine).not.toContainText(ruleId);
+    await expect(changes).toContainText(/Still flagged: [1-9]/);
+  }
 });
 
 test("a batch the model doesn't answer can be retried on its own", async ({ page }) => {

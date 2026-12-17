@@ -136,11 +136,12 @@ export function PreQaPanel({ reportId, onSelect, onEditReport }: Props) {
   }
 
   // the findings shown before the last Analyse, to say what it changed
-  const [previous, setPrevious] = useState<Finding[] | null>(null);
+  const [previous, setPrevious] = useState<{ findings: Finding[]; model: string | null } | null>(null);
 
   async function analyse(validationOverride?: ValidationOverride) {
     setMarks({});
-    if (state.phase === "done" || state.phase === "offline") setPrevious(state.findings);
+    if (state.phase === "done") setPrevious({ findings: state.findings, model: state.model });
+    if (state.phase === "offline") setPrevious({ findings: state.findings, model: null }); // no model judged it
     await runAnalysis(api, reportId, setState, { validationOverride, model, offline: checkOffline });
     queryClient.invalidateQueries({ queryKey: ["runs"] });
   }
@@ -229,7 +230,11 @@ export function PreQaPanel({ reportId, onSelect, onEditReport }: Props) {
           <>
             <Status state={state} />
             {previous && (state.phase === "done" || state.phase === "offline") && (
-              <ChangesNote before={previous} after={state.findings} />
+              <ChangesNote
+                before={previous.findings}
+                after={state.findings}
+                models={[previous.model, state.phase === "done" ? state.model : null]}
+              />
             )}
           </>
         )}
@@ -406,11 +411,20 @@ function Status({ state }: { state: AnalysisState }) {
   );
 }
 
-function ChangesNote({ before, after }: { before: Finding[]; after: Finding[] }) {
+function ChangesNote({
+  before,
+  after,
+  models: [was, now],
+}: {
+  before: Finding[];
+  after: Finding[];
+  models: [string | null, string | null];
+}) {
   const changes = compareFindings(before, after);
+  const flaggedFirst = changes.firstCheck.filter((f) => f.status === "flagged");
   const named = (list: Finding[]) => (list.length ? list.map((f) => `${f.rule_id} ${f.title}`).join("; ") : "none");
   return (
-    <div data-testid="changes" className="mt-2 rounded bg-slate-50 px-2 py-1.5 text-xs text-slate-700">
+    <div data-testid="changes" role="status" className="mt-2 rounded bg-slate-50 px-2 py-1.5 text-xs text-slate-700">
       <p className="font-medium text-slate-900">Since the last check</p>
       <p>
         <span className="text-emerald-800">Fixed: {named(changes.fixed)}</span>
@@ -419,6 +433,18 @@ function ChangesNote({ before, after }: { before: Finding[]; after: Finding[] })
         <span className={changes.added.length ? "text-red-800" : undefined}>New: {named(changes.added)}</span>
       </p>
       {changes.uncheckable.length > 0 && <p>Couldn&apos;t check again: {named(changes.uncheckable)}</p>}
+      {changes.gone.length > 0 && <p>No longer checked: {named(changes.gone)}</p>}
+      {changes.firstCheck.length > 0 && (
+        <p>
+          Checked for the first time: {changes.firstCheck.length}
+          {flaggedFirst.length > 0 && `, flagged: ${named(flaggedFirst)}`}
+        </p>
+      )}
+      {was && now && was !== now && (
+        <p className="text-amber-900">
+          Judged by a different model ({was}, then {now}), so some differences may be the model&apos;s.
+        </p>
+      )}
       <p className="text-slate-500">
         Still flagged: {changes.stillFlagged.length} · Unchanged: {changes.unchanged}
       </p>

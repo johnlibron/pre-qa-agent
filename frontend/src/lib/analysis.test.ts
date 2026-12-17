@@ -307,30 +307,29 @@ test("if the browser's checks fail, the API's error shows instead of a stuck pan
 test("what changed since the last check: fixed, new, still flagged, couldn't check again, and the rest", () => {
   const f = (rule_id: string, status: "flagged" | "passed" | "not_run") => finding({ rule_id, status });
   const before = [f("A", "flagged"), f("B", "flagged"), f("C", "passed"), f("D", "flagged"), f("E", "passed")];
-  const after = [
-    f("A", "passed"),
-    f("B", "flagged"),
-    f("C", "flagged"),
-    f("D", "not_run"),
-    f("E", "passed"),
-    f("F", "flagged"),
-  ];
+  const after = [f("A", "passed"), f("B", "flagged"), f("C", "flagged"), f("D", "not_run"), f("E", "passed")];
   const changes = compareFindings(before, after);
   expect(changes.fixed.map((x) => x.rule_id)).toEqual(["A"]);
-  expect(changes.added.map((x) => x.rule_id)).toEqual(["C", "F"]);
+  expect(changes.added.map((x) => x.rule_id)).toEqual(["C"]);
   expect(changes.stillFlagged.map((x) => x.rule_id)).toEqual(["B"]);
   expect(changes.uncheckable.map((x) => x.rule_id)).toEqual(["D"]);
   expect(changes.unchanged).toBe(1);
+  expect(changes.firstCheck).toEqual([]);
+  expect(changes.gone).toEqual([]);
 });
 
-test("a rule that couldn't run before and passes now is not news", () => {
-  const before = [finding({ rule_id: "A", status: "not_run" })];
-  const after = [finding({ rule_id: "A", status: "passed" })];
-  expect(compareFindings(before, after)).toEqual({
-    fixed: [],
-    added: [],
-    stillFlagged: [],
-    uncheckable: [],
-    unchanged: 1,
-  });
+test("rules with no result before are a first check, and rules missing now are no longer checked", () => {
+  const f = (rule_id: string, status: "flagged" | "passed" | "not_run") => finding({ rule_id, status });
+  // a check in the browser (no model rules) followed by one on the server, and a rule that stopped applying
+  const before = [f("A", "flagged"), f("U", "not_run"), f("X", "passed")];
+  const after = [f("A", "flagged"), f("U", "passed"), f("L1", "flagged"), f("L2", "passed")];
+  const changes = compareFindings(before, after);
+  expect(changes.added).toEqual([]);
+  expect(changes.unchanged).toBe(0);
+  expect(changes.firstCheck.map((x) => [x.rule_id, x.status])).toEqual([
+    ["U", "passed"],
+    ["L1", "flagged"],
+    ["L2", "passed"],
+  ]);
+  expect(changes.gone.map((x) => x.rule_id)).toEqual(["X"]);
 });

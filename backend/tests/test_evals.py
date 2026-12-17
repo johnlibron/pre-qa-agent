@@ -143,4 +143,13 @@ def test_pace_spaces_the_model_calls_for_rate_limited_free_tiers():
     rules = [r for r in RULES if r.id in {"EXP-011", "EXP-012"}]
     evals.evaluate(rules, evals.load_cases(), judge, runs=1, baseline={}, pace=4.0, sleep=waits.append)
     assert judge.calls >= 4 and waits == [4.0] * (judge.calls - 1)  # none before the first call
-    assert evals.main(["--judge", "offline", "--rules", "VAL-012", "--pace", "0", "--quiet"]) == 0
+
+
+def test_the_pace_option_reaches_the_model_calls(monkeypatch):
+    waits = []
+    monkeypatch.setattr(evals.time, "sleep", waits.append)
+    monkeypatch.setattr(
+        "app.service.make_judge", lambda settings: type("Paced", (OfflineJudge,), {"name": "gemini:x"})()
+    )
+    evals.main(["--rules", "EXP-011", "--runs", "1", "--pace", "0.5", "--quiet"])
+    assert waits and set(waits) == {0.5}

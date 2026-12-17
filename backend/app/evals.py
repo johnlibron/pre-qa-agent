@@ -156,10 +156,10 @@ def evaluate(
     baseline: dict[str, float] | None = None,
     progress: Callable[[str], None] = lambda _: None,
     pace: float = 0,
-    sleep: Callable[[float], None] = time.sleep,
+    sleep: Callable[[float], None] | None = None,
 ) -> tuple[list[RuleScore], Usage, str]:
     if pace > 0:
-        judge = Paced(judge, pace, sleep)
+        judge = Paced(judge, pace, sleep or time.sleep)
     samples = load_samples()
     usage = Usage()
     offline = judge.name == "offline"

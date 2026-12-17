@@ -19,6 +19,7 @@ export const FindingSchema = z.object({
   evidence: z.string(),
   values: z.array(z.object({ label: z.string(), value: z.string() })),
   decided_by: z.enum(["code", "classifier", "model", "model+code", "offline", "offline+code"]).nullable(),
+  unanswered: z.boolean().default(false),
   verdict: z.enum(["manual_review", "no_concern"]).nullable(),
   classifier: z.array(
     z.object({
@@ -39,6 +40,7 @@ export const ReportSummarySchema = z.object({
   title: z.string(),
   type: z.string(),
   tags: z.array(z.string()),
+  client: z.string().nullable().default(null),
   note: z.string(),
   source: Source,
 });
@@ -49,6 +51,7 @@ export const ReportSchema = z.object({
   title: z.string(),
   type: z.string(),
   tags: z.array(z.string()),
+  client: z.string().nullish(),
   note: z.string(),
   fields: z.record(z.string(), z.unknown()),
   sections: z.array(z.object({ id: z.string(), title: z.string(), body: z.string() })),
@@ -95,6 +98,9 @@ export const ReportDetailSchema = z.object({
   pages: z.array(z.object({ number: z.number(), id: z.string(), title: z.string(), body: z.string() })),
   inputs: z.array(z.string()),
   files: z.array(FileInfoSchema).default([]),
+  record: z.record(z.string(), z.unknown()).default({}), // what the code checks read, for running them offline
+  // the 10.0s JSON turns into 10; without it the browser can't tell them from ints, and refuses where that matters
+  whole_floats: z.array(z.array(z.union([z.string(), z.number()]))).optional(),
 });
 export type ReportDetail = z.infer<typeof ReportDetailSchema>;
 
@@ -107,6 +113,7 @@ export const RuleSchema = z.object({
   section: z.string().nullable(),
   applies_to: z.array(z.string()),
   tags: z.array(z.string()).nullable(),
+  clients: z.array(z.string()).nullable().default(null),
   requires: z.array(z.string()),
   disabled: z.boolean(),
   wording: z.string(),
@@ -158,6 +165,7 @@ export type RuleDraft = {
   section: string | null;
   applies_to: string[];
   tags: string[] | null;
+  clients: string[] | null;
   requires: string[];
   disabled: boolean;
   when: unknown;
@@ -168,7 +176,14 @@ export type RuleDraft = {
   compiled_from?: string | null;
 };
 
-export type CompileRequest = { title: string; body: string; applies_to: string[]; tags: string[] | null; requires: string[] };
+export type CompileRequest = {
+  title: string;
+  body: string;
+  applies_to: string[];
+  tags: string[] | null;
+  clients: string[] | null;
+  requires: string[];
+};
 
 export const CompiledSchema = z.object({
   bucket: Bucket,
@@ -196,6 +211,7 @@ export type RuleTrial = z.infer<typeof RuleTrialSchema>;
 export const InfoSchema = z.object({
   model: z.string(),
   models: z.array(z.string()).default([]),
+  fallback_model: z.string().nullable().default(null),
   offline: z.boolean(),
   rules: z.number(),
   llm_rules: z.number(),
@@ -216,12 +232,14 @@ export const PlanSchema = z.object({
   model: z.string(),
   batches: z.array(z.array(z.string())),
   llm_rules: z.number(),
+  waiting: z.array(FindingSchema).default([]),
 });
 export type Plan = z.infer<typeof PlanSchema>;
 
 export const BatchSchema = z.object({
   findings: z.array(FindingSchema),
   model: z.string(),
+  fallback: z.string().nullable().default(null),
   input_tokens: z.number(),
   output_tokens: z.number(),
   cache_read_tokens: z.number(),
@@ -262,6 +280,7 @@ export const GateSchema = z.object({
   open: z.number(),
   released: ReleaseSchema.nullable(),
   override_min_reason: z.number(),
+  can_override: z.boolean().default(true),
 });
 export type Gate = z.infer<typeof GateSchema>;
 
@@ -306,6 +325,26 @@ export const ValidationSchema = z.object({
 });
 export type Validation = z.infer<typeof ValidationSchema>;
 export type ValidationOverride = { by: string; reason: string };
+
+export const SwitchSchema = z.object({
+  name: z.string(),
+  title: z.string(),
+  description: z.string(),
+  on: z.boolean(),
+  report_types: z.array(z.string()).nullable(),
+  default: z.boolean(),
+  changed_by: z.string().nullable(),
+  changed_at: z.string().nullable(),
+});
+export type Switch = z.infer<typeof SwitchSchema>;
+export const FeaturesSchema = z.object({
+  report_id: z.string(),
+  pre_qa: z.boolean(),
+  release_override: z.boolean(),
+  validation_override: z.boolean(),
+  models: z.array(z.string()),
+});
+export type Features = z.infer<typeof FeaturesSchema>;
 
 export type FileUpload = { file: File; kind: "document" | "photo"; attachment: string; caption: string };
 
@@ -384,6 +423,10 @@ export const api = {
   compileRule: (req: CompileRequest) => request("/rules/compile", CompiledSchema, post(req)),
   tryRule: (draft: RuleDraft, reportId: string) =>
     request("/rules/try", RuleTrialSchema, post({ rule: draft, report_id: reportId })),
+  switches: () => request("/switches", z.array(SwitchSchema)),
+  setSwitch: (name: string, body: { on: boolean; report_types: string[] | null; by: string }) =>
+    request(`/switches/${encodeURIComponent(name)}`, SwitchSchema, { method: "PUT", body: JSON.stringify(body) }),
+  features: (reportId: string) => request(`/reports/${encodeURIComponent(reportId)}/features`, FeaturesSchema),
   validation: (reportId: string) => request(`/reports/${encodeURIComponent(reportId)}/validation`, ValidationSchema),
   quick: (reportId: string, override?: ValidationOverride) =>
     request("/evaluations/quick", QuickSchema, post({ report_id: reportId, validation_override: override })),
@@ -408,6 +451,8 @@ export const api = {
   gate: (runId: string) => request(`/runs/${encodeURIComponent(runId)}/gate`, GateSchema),
   override: (runId: string, body: { rule_id: string; by: string; reason: string }) =>
     request(`/runs/${encodeURIComponent(runId)}/overrides`, GateSchema, post(body)),
+  overrideAll: (runId: string, body: { by: string; reason: string; rule_ids: string[] }) =>
+    request(`/runs/${encodeURIComponent(runId)}/overrides/all`, GateSchema, post(body)),
   withdrawOverride: (runId: string, ruleId: string) =>
     request(`/runs/${encodeURIComponent(runId)}/overrides/${encodeURIComponent(ruleId)}`, GateSchema, {
       method: "DELETE",

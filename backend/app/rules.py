@@ -15,12 +15,17 @@ import hashlib
 import re
 from enum import StrEnum
 from pathlib import Path
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
 import yaml
-from pydantic import BaseModel, Field, ValidationError, field_validator, model_validator
+from pydantic import BaseModel, Field, StringConstraints, ValidationError, field_validator, model_validator
 
 from app import expr
+from app.reports import CLIENT_PATTERN
+
+# A rule's clients take the same form as a report's client, or the rule could never apply.
+ClientId = Annotated[str, StringConstraints(pattern=CLIENT_PATTERN)]
+Clients = Annotated[list[ClientId], Field(min_length=1)]
 
 DEFAULT_RULES_DIR = Path(__file__).resolve().parent / "rules"
 
@@ -67,6 +72,7 @@ class Rule(BaseModel):
     section: str | None = None
     applies_to: list[str]
     tags: list[str] | None = None
+    clients: Clients | None = Field(None, description="Only reports for these clients; every client when left out.")
     requires: list[str] = Field(default_factory=list)
     when: Any = None
     wording: str
@@ -109,8 +115,10 @@ class Rule(BaseModel):
         """The body changed after the expression was compiled from it."""
         return self.compiled_from is not None and self.compiled_from != self.prose_hash
 
-    def applies(self, report_type: str, tags: list[str]) -> bool:
+    def applies(self, report_type: str, tags: list[str], client: str | None = None) -> bool:
         if self.disabled or report_type not in self.applies_to:
+            return False
+        if self.clients is not None and client not in self.clients:
             return False
         return self.tags is None or bool(set(self.tags) & set(tags))
 
@@ -120,7 +128,7 @@ class RuleFileError(RuntimeError):
 
 
 FRONTMATTER_ORDER = [
-    "id", "title", "bucket", "severity", "section", "applies_to", "tags", "requires", "disabled",
+    "id", "title", "bucket", "severity", "section", "applies_to", "tags", "clients", "requires", "disabled",
     "when", "compiled_from", "value_check", "offline", "wording",
 ]  # fmt: skip
 

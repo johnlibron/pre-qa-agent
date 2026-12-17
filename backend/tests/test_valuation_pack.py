@@ -16,7 +16,7 @@ def review(report):
     batches = engine.plan_batches(list(llm.values()), max_rules=3, max_chars=24000)
     assert len(batches) == -(-len(llm) // 3)
     for batch in batches:
-        judged, _, _ = engine.judge_batch(report, [llm[i] for i in batch], OfflineJudge())
+        judged, *_ = engine.judge_batch(report, [llm[i] for i in batch], OfflineJudge())
         findings += judged
     return {f.rule_id: f for f in findings}, not_run
 

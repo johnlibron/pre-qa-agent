@@ -43,6 +43,10 @@ class Settings(BaseSettings):
     # Other models a request may choose, comma-separated, e.g. "offline,ollama:qwen3:4b,claude-haiku-5-5".
     preqa_models: str = ""
     preqa_effort: str = "medium"
+    # A model to answer when the chosen one can't be reached (spent quota, rate limit, network, missing
+    # key), e.g. "ollama:qwen2.5:7b". The chosen model then rests this many minutes before it is tried again.
+    preqa_fallback_model: str = ""
+    preqa_fallback_minutes: float = 10
     # For PREQA_MODEL=ollama:<model>. In Docker, compose points this at the ollama service.
     ollama_url: str = "http://localhost:11434"
     ollama_num_ctx: int = 16384

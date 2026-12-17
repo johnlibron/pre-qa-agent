@@ -39,11 +39,14 @@ It works for any kind of report. Rules are Markdown files in packs, and a report
 - **Uses a real text classifier:** yes/no questions about free text are answered by a zero-shot NLI model ([DeBERTa-v3 base](https://huggingface.co/cross-encoder/nli-deberta-v3-base), quantized ONNX, on the CPU, about 20 ms a question) that scores whether the text entails a statement. No key or network is needed once it's downloaded. A phrase matcher is the fallback.
 - **Never drops a rule silently:** a rule that needs an attachment the report lacks is listed under "Checks that could not run", with the reason. So is a rule the model skips twice.
 - **Checks the report's shape first:** each report type has a schema of its fields and sections. While a report breaks it, Analyse is disabled and the problems are listed; a reviewer can override with a reason, which is saved with the run.
-- **Gates the release:** critical findings block a report's release until each is fixed or overridden by a named reviewer with a written reason. Every override and release is recorded with the run.
+- **Gates the release:** critical findings block a report's release until each is fixed or overridden by a named reviewer with a written reason, one by one or all at once. Every override and release is recorded with the run.
 - **Learns from reviewers:** each run is saved. Reviewers mark findings as useful, fixed or wrong, and the Runs page exports every finding and mark as CSV.
 - **Lets you add rules, through a release gate:** write a new rule on the Rules page and try it on a report before saving. It's saved as the same Markdown file as the bundled rules, as a draft. **Publish release** makes the drafts live only if every rule loads, no code or classifier rule catches less on the reports, and the model rule tests pass. Every release is kept, and any earlier one can be rolled back to.
 - **Lets you try fixes:** edit a report's JSON (or copy it to a new one), analyse again and watch the finding clear. Identical requests come back from a cache at no cost.
+- **Knows who a report is for:** a report can name its `client`, and a rule can list the `clients` it applies to, so one client's own requirements (a stricter sales-evidence window, say) run only on that client's reports. Rules that name no client run for everyone.
+- **Has feature switches:** turn the Pre-QA panel, overrides or model choice off, or on only for some report types, from the Switches page, with who changed what.
 - **Lets you pick the model per analysis:** list the models people may choose in `PREQA_MODELS`, and the panel shows a picker next to Analyse. Each request can name its model; the default is `PREQA_MODEL`.
+- **Falls back when a model can't be reached:** set `PREQA_FALLBACK_MODEL` (for example a local Ollama model), and a spent quota or a network error is answered by it instead, with a notice on the panel.
 - **Runs without a key:** with no API key, each LLM rule's rough offline approximation stands in for the model, so the whole pipeline runs locally. Set `PREQA_MODEL` to a free local model through Ollama, or to Claude.
 - **Guards the model's answer:** the reply must fit a schema, the reason comes before the flag, a quote is shown only if it's really in the report, code settles figures, skipped rules are asked again, and every verdict is advisory.
 
@@ -178,7 +181,8 @@ Load reports through the web app (**New report from this one**), `PUT /reports/{
 | `GET /reports`, `GET/PUT/DELETE /reports/{id}` | List, read, edit or upload, and reset reports. |
 | `GET/POST /reports/{id}/files`, `GET /reports/{id}/files/{file}/content`, `DELETE /reports/{id}/files/{file}` | A report's documents and photos with the text and date stamps read from them; upload (multipart: `file`, `kind`, `attachment` or `caption`); the original; remove. |
 | `GET /reports/{id}/validation` | Whether the report keeps to its type's schema. Analysis of one that doesn't is refused (409) unless it carries a `validation_override` with a name and reason. |
+| `GET /switches`, `PUT /switches/{name}`, `GET /reports/{id}/features` | Feature switches: list, change (`on`, `report_types`, `by`), and which apply to a report. |
 | `GET /rules`, `GET /rules/{id}`, `POST/PUT/DELETE /rules…`, `POST /rules/try` | The live rules (`?view=draft` for the working copy); draft edits; try a draft on a report. |
 | `GET /releases`, `POST /releases/check`, `POST /releases`, `POST /releases/{id}/rollback`, `DELETE /releases/pending` | Rule releases: history and unreleased changes, the gate, publish, roll back, discard. |
 | `POST /runs`, `GET /runs`, `POST /runs/{id}/feedback`, `GET /runs/export.csv` | Saved runs, reviewer marks and the CSV export. |
-| `GET /runs/{id}/gate`, `POST /runs/{id}/overrides`, `DELETE /runs/{id}/overrides/{rule_id}`, `POST /runs/{id}/release` | The release gate: what blocks a run, overrides with a reason, and the release. |
+| `GET /runs/{id}/gate`, `POST /runs/{id}/overrides`, `POST /runs/{id}/overrides/all`, `DELETE /runs/{id}/overrides/{rule_id}`, `POST /runs/{id}/release` | The release gate: what blocks a run, overrides with a reason, and the release. |

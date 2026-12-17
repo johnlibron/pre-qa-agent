@@ -125,6 +125,18 @@ class ValidationOverride(Base):
     run: Mapped[Run] = relationship(back_populates="validation_override")
 
 
+class SwitchState(Base):
+    """A feature switch someone has set; switches nobody has set take their default from the settings."""
+
+    __tablename__ = "switches"
+
+    name: Mapped[str] = mapped_column(String(40), primary_key=True)
+    on: Mapped[bool]
+    report_types: Mapped[list | None] = mapped_column(JSON, nullable=True)
+    changed_by: Mapped[str] = mapped_column(String(80))
+    changed_at: Mapped[datetime] = mapped_column(default=_now)
+
+
 class RuleRelease(Base):
     """A published set of custom rules: a snapshot of every rule file, and the gate it passed."""
 

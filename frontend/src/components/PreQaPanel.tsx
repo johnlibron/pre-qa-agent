@@ -185,7 +185,9 @@ export function PreQaPanel({ reportId, onSelect }: Props) {
           reviewer={reviewer}
           onReviewer={changeReviewer}
           onRelease={() => gateWrite(() => api.release(gate.run_id, reviewer.trim()))}
-          onOverrideAll={(reason) => gateWrite(() => api.overrideAll(gate.run_id, { by: reviewer.trim(), reason }))}
+          onOverrideAll={(reason, ruleIds) =>
+            gateWrite(() => api.overrideAll(gate.run_id, { by: reviewer.trim(), reason, rule_ids: ruleIds }))
+          }
         />
       )}
       {gateQuery.error && <ErrorNote error={gateQuery.error} />}

@@ -17,8 +17,8 @@ type Props = {
   reviewer: string;
   onReviewer: (name: string) => void;
   onRelease: () => Promise<void>;
-  /** Override every open blocking finding with one reason; each is recorded on its own. */
-  onOverrideAll?: (reason: string) => Promise<void>;
+  /** Override the open blocking findings shown, with one reason; each is recorded on its own. */
+  onOverrideAll?: (reason: string, ruleIds: string[]) => Promise<void>;
 };
 
 /** The release gate for a saved run: critical findings hold the release until fixed or overridden. */
@@ -31,6 +31,10 @@ export function ReleaseGate({ gate, reviewer, onReviewer, onRelease, onOverrideA
   const open = gate.blockers.filter((b) => b.override === null).map((b) => b.rule_id);
   const offerAll = Boolean(onOverrideAll) && gate.state === "blocked" && gate.can_override && open.length >= 2;
   const short = reason.trim().length < gate.override_min_reason;
+  if (!offerAll && (overridingAll || reason)) {
+    setOverridingAll(false);
+    setReason("");
+  }
 
   async function act(fn: () => Promise<void>) {
     setBusy(true);
@@ -51,10 +55,12 @@ export function ReleaseGate({ gate, reviewer, onReviewer, onRelease, onOverrideA
   }
 
   async function overrideAll() {
-    if (onOverrideAll && (await act(() => onOverrideAll(reason.trim())))) {
-      setOverridingAll(false);
-      setReason("");
-    }
+    if (onOverrideAll && (await act(() => onOverrideAll(reason.trim(), open)))) closeAll();
+  }
+
+  function closeAll() {
+    setOverridingAll(false);
+    setReason("");
   }
 
   return (
@@ -134,7 +140,7 @@ export function ReleaseGate({ gate, reviewer, onReviewer, onRelease, onOverrideA
             >
               Override all {open.length}
             </button>
-            <button type="button" onClick={() => setOverridingAll(false)} className="text-slate-600 underline">
+            <button type="button" onClick={closeAll} className="text-slate-600 underline">
               Cancel
             </button>
           </div>

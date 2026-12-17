@@ -203,8 +203,13 @@ def test_checked_must_be_two_hashes(client):
     assert bad.status_code == 422
 
 
-def override_all(client, run_id: str, reason: str = REASON, by: str = "Sam Reviewer"):
-    return client.post(f"/runs/{run_id}/overrides/all", json={"by": by, "reason": reason})
+def open_blockers(client, run_id: str) -> list[str]:
+    return [b["rule_id"] for b in client.get(f"/runs/{run_id}/gate").json()["blockers"] if b["override"] is None]
+
+
+def override_all(client, run_id: str, reason: str = REASON, by: str = "Sam Reviewer", rule_ids=None):
+    ids = open_blockers(client, run_id) if rule_ids is None else rule_ids
+    return client.post(f"/runs/{run_id}/overrides/all", json={"by": by, "reason": reason, "rule_ids": ids})
 
 
 def test_override_all_overrides_every_open_blocker_with_one_reason(client):
@@ -237,3 +242,16 @@ def test_override_all_follows_the_release_override_switch(client):
     client.put("/switches/release_override", json={"on": False, "report_types": None, "by": "Sam Reviewer"})
     assert override_all(client, run["id"]).status_code == 403
     assert client.get(f"/runs/{run['id']}/gate").json()["open"] == 4
+
+
+def test_override_all_refuses_when_the_open_findings_changed_since_the_reviewer_looked(client):
+    run = save_run(client, "INC-2001")
+    seen = open_blockers(client, run["id"])
+    assert len(seen) == 4
+    override(client, run["id"], "INC-001")  # someone else, in another tab
+    stale = override_all(client, run["id"], rule_ids=seen)
+    assert stale.status_code == 409 and "changed" in stale.json()["detail"]
+    missing = override_all(client, run["id"], rule_ids=seen[1:-1])  # one the reviewer never saw
+    assert missing.status_code == 409
+    assert client.get(f"/runs/{run['id']}/gate").json()["open"] == 3  # nothing written
+    assert override_all(client, run["id"]).status_code == 201

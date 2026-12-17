@@ -255,6 +255,8 @@ class OverrideAllIn(BaseModel):
 
     by: Name
     reason: Annotated[str, StringConstraints(strip_whitespace=True, max_length=1000)]
+    rule_ids: Annotated[list[Annotated[str, StringConstraints(max_length=40)]], Field(max_length=500)]
+    """The open findings the reviewer was shown; refused if they no longer match what is open."""
 
 
 class OverrideIn(BaseModel):
@@ -1050,6 +1052,8 @@ def create_app(config: Settings = settings, judge: JudgementModel | None = None)
                 raise HTTPException(
                     422, "Every blocking finding is already overridden, so there's nothing to override."
                 )
+            if set(body.rule_ids) != set(open_ids):
+                raise HTTPException(409, "The open findings changed since you looked: look again and retry.")
             session.add_all(Override(run_id=run.id, rule_id=r, by=body.by, reason=body.reason) for r in open_ids)
             committed(session, "Someone overrode one of these at the same moment: look again and retry.")
             session.refresh(run)

@@ -168,10 +168,10 @@ test("override all lists what it covers and saves one reason for every open find
   expect(save).toBeDisabled();
   await userEvent.type(screen.getByLabelText(/Why is it safe/), " — both confirmed with the client today.");
   await userEvent.click(save);
-  expect(onOverrideAll).toHaveBeenCalledWith("short — both confirmed with the client today.");
+  expect(onOverrideAll).toHaveBeenCalledWith("short — both confirmed with the client today.", ["EXP-001", "EXP-004"]);
 });
 
-test("override all is offered only with two or more open findings, a name, and overrides allowed", () => {
+test("override all is offered only with two or more open findings and overrides allowed, enabled only with a name", () => {
   const props = { reviewer: "Sam Reviewer", onReviewer: jest.fn(), onRelease: jest.fn(), onOverrideAll: jest.fn() };
   const { rerender } = render(<ReleaseGate gate={gate()} {...props} />);
   expect(screen.queryByRole("button", { name: /Override all/ })).not.toBeInTheDocument();
@@ -179,4 +179,20 @@ test("override all is offered only with two or more open findings, a name, and o
   expect(screen.queryByRole("button", { name: /Override all/ })).not.toBeInTheDocument();
   rerender(<ReleaseGate gate={two} {...props} reviewer="" />);
   expect(screen.getByRole("button", { name: "Override all (2)" })).toBeDisabled();
+});
+
+test("override all starts afresh when it goes away and comes back, or is cancelled", async () => {
+  const props = { reviewer: "Sam Reviewer", onReviewer: jest.fn(), onRelease: jest.fn(), onOverrideAll: jest.fn() };
+  const { rerender } = render(<ReleaseGate gate={two} {...props} />);
+  await userEvent.click(screen.getByRole("button", { name: "Override all (2)" }));
+  await userEvent.type(screen.getByLabelText(/Why is it safe/), "An old reason for an old list.");
+  rerender(<ReleaseGate gate={{ ...two, open: 1, blockers: two.blockers.slice(0, 1) }} {...props} />);
+  rerender(<ReleaseGate gate={two} {...props} />);
+  expect(screen.queryByRole("form", { name: "Override all" })).not.toBeInTheDocument();
+  await userEvent.click(screen.getByRole("button", { name: "Override all (2)" }));
+  expect(screen.getByLabelText(/Why is it safe/)).toHaveValue("");
+  await userEvent.type(screen.getByLabelText(/Why is it safe/), "Typed, then thought better of it.");
+  await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
+  await userEvent.click(screen.getByRole("button", { name: "Override all (2)" }));
+  expect(screen.getByLabelText(/Why is it safe/)).toHaveValue("");
 });

@@ -91,8 +91,8 @@ export default function RulesPage() {
             question about the text, answered by a small model on this machine.
           </li>
           <li className="rounded border border-slate-200 bg-white p-2" data-testid="llm-legend">
-            <Badge tone={BUCKET_TONE.llm}>{BUCKET_LABEL.llm}</Badge> {counts("llm")} on. Read by{" "}
-            {judgeName(info.data)} when you press Analyse, like a reviewer would.
+            <Badge tone={BUCKET_TONE.llm}>{BUCKET_LABEL.llm}</Badge> {counts("llm")} on. When you press Analyse,
+            read like a reviewer would by {judgeName(info.data)}.
           </li>
         </ul>
       </header>
@@ -187,7 +187,7 @@ export default function RulesPage() {
 function judgeName(info: Info | undefined) {
   if (!info) return "the model";
   if (info.offline) return "the offline stand-in (no model is set up)";
-  return `the model ${info.model}${info.fallback_model ? `, or ${info.fallback_model} if it can't be reached` : ""}`;
+  return `the model ${info.model}${info.fallback_model ? ` (or ${info.fallback_model} if it can't be reached)` : ""}`;
 }
 
 type RowProps = { rule: Rule; judge: string; onEdit: () => void; onCopy: () => void; onDelete: () => void };
@@ -212,8 +212,8 @@ function RuleRow({ rule, judge, onEdit, onCopy, onDelete }: RowProps) {
           </p>
           {rule.bucket === "llm" && (
             <p className="rounded bg-violet-50 px-2 py-1 text-xs text-violet-900" data-testid="llm-reader">
-              Read by {judge} when you press Analyse: it gets the text below with the report and answers flag or pass,
-              with a reason and a quote.
+              When you press Analyse, this rule is read by {judge}. It gets the text below with the report and answers
+              flag or pass, with a reason and a quote.
               {rule.has_offline && " The rule file's offline section is only a rough stand-in for when no model is set up."}
             </p>
           )}

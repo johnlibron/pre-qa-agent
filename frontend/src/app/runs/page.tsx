@@ -83,7 +83,7 @@ export default function RunsPage() {
                     ) : (
                       <ul className="flex flex-col gap-0.5">
                         {latestMarks(run.feedback).map((f) => (
-                          <li key={f.rule_id} className={`w-fit rounded px-1.5 ${MARK_TONE[f.mark]}`}>
+                          <li key={f.rule_id} className={`w-fit rounded px-1.5 whitespace-nowrap ${MARK_TONE[f.mark]}`}>
                             <span className="font-mono">{f.rule_id}</span> {f.mark}
                           </li>
                         ))}

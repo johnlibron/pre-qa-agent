@@ -168,6 +168,7 @@ export async function retryFailed(
     if (after.phase !== "error" || after.failed.length !== previous.failed.length) return after;
     const reasons = new Map(after.findings.map((f) => [f.rule_id, f.reason]));
     return restore({
+      error: null, // what went wrong this time is on the cards
       findings: previous.findings.map((f) =>
         retrying.has(f.rule_id) ? { ...f, reason: reasons.get(f.rule_id) ?? f.reason } : f,
       ),

@@ -228,3 +228,19 @@ test("a retried run saves its own time, as it saves its own spend", async () => 
   await retryFailed(api, "EXP-1002", first, () => {}, { now });
   expect(api.saveRun.mock.calls[1][0].duration_ms).toBeLessThan(10_000);
 });
+
+test("a second retry the model doesn't answer drops the first retry's save error", async () => {
+  const { api } = flakyApi([["EXP-009"], ["EXP-010"]], ["EXP-010"]);
+  const first = await runAnalysis(api, "EXP-1002", () => {});
+  api.evaluate.mockImplementation(async (_id: string, ids: string[]) =>
+    batch(ids.map((id) => finding({ rule_id: id, bucket: "llm", status: "passed" }))),
+  );
+  api.saveRun.mockRejectedValueOnce(new Error("The Pre-QA API isn't reachable."));
+  const saveFailed = await retryFailed(api, "EXP-1002", first, () => {});
+  api.evaluate.mockImplementation(async () => {
+    throw new Error("The model timed out.");
+  });
+  const final = await retryFailed(api, "EXP-1002", saveFailed, () => {});
+  expect(final.error).toBeNull();
+  expect(final.findings.find((f) => f.rule_id === "EXP-010")?.reason).toContain("The model timed out.");
+});

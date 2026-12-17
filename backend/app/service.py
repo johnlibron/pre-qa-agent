@@ -620,8 +620,8 @@ class PreQaService:
                     payload = {**hit.payload, "cached": True, "cost_usd": 0}
                     if k == key:  # asked of the model that answered: no stand-in this time
                         payload["fallback"] = None
-                    else:  # the fallback stands in again, so say so even if it was first asked by name
-                        payload["fallback"] = payload.get("fallback") or judge.reason
+                    else:  # the fallback stands in again: say why now, not why when it was cached
+                        payload["fallback"] = judge.reason
                     return engine.BatchResult(**payload)
 
         judged = engine.judge_batch(report, rules, judge)

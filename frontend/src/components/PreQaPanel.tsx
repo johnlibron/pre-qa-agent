@@ -129,11 +129,17 @@ export function PreQaPanel({ reportId, onSelect, onEditReport }: Props) {
     );
     setFixing(null);
     onSelect({ ...(fixing as Finding), evidence: "" });
-    await analyse();
+    // a fix that breaks the report's schema is saved, but the validation gate explains it instead of Analyse failing
+    const check = await queryClient.fetchQuery({
+      queryKey: ["validation", reportId],
+      queryFn: () => api.validation(reportId),
+      staleTime: 0,
+    });
+    if (check.valid) await analyse();
   }
 
   const groups = groupFindings(state.findings);
-  const cardProps = { onSelect, onMark: state.run ? markFinding : undefined, onFix: setFixing };
+  const cardProps = { onSelect, onMark: state.run ? markFinding : undefined, onFix: busy ? undefined : setFixing };
 
   return (
     <aside className="flex flex-col gap-3" aria-label="Pre-QA review">

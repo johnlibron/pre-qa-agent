@@ -1,4 +1,4 @@
-import type { Gate } from "./api";
+import type { Gate, Info } from "./api";
 
 const REVIEWER_KEY = "preqa.reviewer";
 
@@ -66,4 +66,12 @@ export function headline(gate: Gate): string {
 /** Overrides can change only while the gate is open. */
 export function canChange(gate: Gate | undefined): boolean {
   return gate?.state === "blocked" || gate?.state === "ready";
+}
+
+/** Who reads an LLM rule on Analyse: the model (and its fallback, or the picker), or the offline stand-in. */
+export function judgeName(info: Info | undefined): string {
+  if (!info) return "the model";
+  if (info.offline) return "the offline stand-in (no model is set up)";
+  if (info.models.length > 1) return `the model ${info.model}, or the one chosen next to Analyse`;
+  return `the model ${info.model}${info.fallback_model ? ` (or ${info.fallback_model} if it can't be reached)` : ""}`;
 }

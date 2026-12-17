@@ -163,7 +163,7 @@ frontend/src/
 
 | Page | What it does |
 |---|---|
-| **Review** (`/`) | report list, the paged report and the Pre-QA panel. Analyse shows the quick-check cards at once and the LLM cards batch by batch. Clicking a card scrolls to its page and highlights the quote. Reviewers mark findings. Edit the report as JSON, undo, or copy it to a new report |
+| **Review** (`/`) | report list, the paged report and the Pre-QA panel. Analyse shows the quick-check cards at once and the LLM cards batch by batch. Clicking a card scrolls to its page and highlights the quote; **Fix this** edits that page and analyses again. Reviewers mark findings. The attachments panel lists the documents the checks need, added or missing, and takes uploads. Edit the report as JSON, undo, or copy it to a new report |
 | **Rules** (`/rules`) | every rule by pack and bucket, with its body, expression and file. **New rule**, **Try it**, **Save rule**; edit or delete your own; copy a bundled rule |
 | **Runs** (`/runs`) | every saved run with its counts, cost, duration and marks; CSV export |
 | **How it works** (`/how-it-works`) | the three buckets, the steps and the guard rails, with this server's live numbers |

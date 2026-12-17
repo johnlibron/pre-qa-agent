@@ -317,7 +317,9 @@ test("Fix this edits a finding's page and analyses the report again", async ({ p
   await expect(dialog.getByTestId("fix-problem")).toBeVisible();
   const text = dialog.getByRole("textbox", { name: /^Text of / });
   await text.fill(`${await text.inputValue()} Checked by the approver.`);
+  const reanalysed = page.waitForRequest((r) => r.url().endsWith("/evaluations/quick") && r.method() === "POST");
   await dialog.getByRole("button", { name: "Save and analyse again" }).click();
+  await reanalysed; // a new analysis, not the "Done" left from the first one
   await expect(dialog).toHaveCount(0);
   await expect(page.getByTestId("analysis-status")).toHaveText("Done");
   await expect(page.getByRole("region", { name: "Report" })).toContainText("Checked by the approver.");

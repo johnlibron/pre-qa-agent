@@ -8,8 +8,8 @@ import { ErrorNote } from "@/components/Card";
 import { RuleBody } from "@/components/RuleBody";
 import { RuleEditor } from "@/components/RuleEditor";
 import { RuleReleases } from "@/components/RuleReleases";
-import { api, type Info, type Rule, type RuleDraft } from "@/lib/api";
-import { savedReviewer, saveReviewer } from "@/lib/gate";
+import { api, type Rule, type RuleDraft } from "@/lib/api";
+import { judgeName, savedReviewer, saveReviewer } from "@/lib/gate";
 import { BUCKET_LABEL, humanize } from "@/lib/format";
 import { emptyForm, formFromRule, type RuleForm } from "@/lib/rule-form";
 
@@ -181,13 +181,6 @@ export default function RulesPage() {
       )}
     </div>
   );
-}
-
-/** "the model gemini:… (falling back to ollama:…)", or the offline stand-in when no model is set. */
-function judgeName(info: Info | undefined) {
-  if (!info) return "the model";
-  if (info.offline) return "the offline stand-in (no model is set up)";
-  return `the model ${info.model}${info.fallback_model ? ` (or ${info.fallback_model} if it can't be reached)` : ""}`;
 }
 
 type RowProps = { rule: Rule; judge: string; onEdit: () => void; onCopy: () => void; onDelete: () => void };

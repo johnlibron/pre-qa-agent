@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { Finding, Report, ReportDetail } from "@/lib/api";
 import { BUCKET_LABEL } from "@/lib/format";
 import { Button } from "./Button";
@@ -17,7 +17,13 @@ type Props = {
 
 /** Fix one finding where it was found: the page's text, with what's wrong beside it. */
 export function FixDialog({ finding, detail, onSave, onEditData, onClose }: Props) {
-  const page = detail.pages.find((p) => p.number === finding.page) ?? null;
+  // An LLM finding quotes the report: follow the quote if the pages moved since the run, and say so if it's gone.
+  const quoted = finding.bucket === "llm" && finding.evidence ? finding.evidence : null;
+  const atNumber = detail.pages.find((p) => p.number === finding.page) ?? null;
+  const page = quoted ? (detail.pages.find((p) => p.body.includes(quoted)) ?? null) : atNumber;
+  const gone = quoted !== null && page === null;
+  const [opener] = useState(() => (typeof document === "undefined" ? null : (document.activeElement as HTMLElement)));
+  useEffect(() => () => opener?.focus?.(), [opener]);
   const [body, setBody] = useState(page?.body ?? "");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -45,6 +51,9 @@ export function FixDialog({ finding, detail, onSave, onEditData, onClose }: Prop
       role="dialog"
       aria-modal="true"
       aria-label={`Fix ${finding.rule_id}`}
+      onKeyDown={(e) => {
+        if (e.key === "Escape") onClose();
+      }}
     >
       <div className="flex max-h-full w-full max-w-2xl flex-col rounded-lg bg-white shadow-xl">
         <header className="flex items-center justify-between border-b border-slate-200 px-5 py-3">
@@ -80,12 +89,18 @@ export function FixDialog({ finding, detail, onSave, onEditData, onClose }: Prop
                 value={body}
                 onChange={(e) => setBody(e.target.value)}
                 rows={8}
+                autoFocus
                 className="rounded-md border border-slate-300 p-3 text-sm text-slate-900"
               />
               <span className="text-xs text-slate-500">
                 Change the text, then save: the report is checked again straight away.
               </span>
             </label>
+          ) : gone ? (
+            <p className="rounded bg-amber-50 p-3 text-amber-900" data-testid="fix-changed">
+              The report has changed since this run: the quoted text is no longer in it. Press Analyse again to see
+              whether this finding still applies.
+            </p>
           ) : (
             <p className="text-slate-600">
               This finding doesn&apos;t point at a page.{" "}

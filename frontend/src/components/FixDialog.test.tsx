@@ -76,3 +76,30 @@ test("a refused save stays open and says why", async () => {
   expect(await screen.findByRole("alert")).toHaveTextContent("doesn't fit its schema");
   expect(onClose).not.toHaveBeenCalled();
 });
+
+test("a quote found on another page opens that page; one found nowhere says the report changed", () => {
+  const moved = finding({ rule_id: "VAL-013", bucket: "llm", page: 2, evidence: "must-see" });
+  const { rerender } = render(
+    <FixDialog finding={moved} detail={detail} onSave={jest.fn()} onEditData={jest.fn()} onClose={jest.fn()} />,
+  );
+  expect(screen.getByLabelText("Text of Summary")).toBeInTheDocument();
+  const gone = finding({ rule_id: "VAL-013", bucket: "llm", page: 1, evidence: "prices will soar" });
+  rerender(<FixDialog finding={gone} detail={detail} onSave={jest.fn()} onEditData={jest.fn()} onClose={jest.fn()} />);
+  expect(screen.getByTestId("fix-changed")).toHaveTextContent("changed since this run");
+  expect(screen.queryByRole("button", { name: "Save and analyse again" })).not.toBeInTheDocument();
+});
+
+test("the dialog takes the focus, closes on Escape and gives the focus back", async () => {
+  const opener = document.createElement("button");
+  document.body.appendChild(opener);
+  opener.focus();
+  const onClose = jest.fn();
+  const { unmount } = render(
+    <FixDialog finding={llm} detail={detail} onSave={jest.fn()} onEditData={jest.fn()} onClose={onClose} />,
+  );
+  expect(screen.getByLabelText("Text of Summary")).toHaveFocus();
+  await userEvent.keyboard("{Escape}");
+  expect(onClose).toHaveBeenCalled();
+  unmount();
+  expect(opener).toHaveFocus();
+});

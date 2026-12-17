@@ -25,6 +25,11 @@ export const plan = (batches: string[][]): Plan => ({
   model: "offline",
   batches,
   llm_rules: batches.flat().length,
+  waiting: batches
+    .flat()
+    .map((id) =>
+      finding({ rule_id: id, bucket: "llm", status: "not_run", reason: "The model didn't answer this rule." }),
+    ),
 });
 
 export const batch = (findings: Finding[], overrides: Partial<Batch> = {}): Batch => ({

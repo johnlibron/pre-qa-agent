@@ -99,3 +99,26 @@ test("if the validation check fails after a save, the report is still analysed, 
   await waitFor(() => expect(api.quick).toHaveBeenCalledTimes(2));
   expect((api.validation as jest.Mock).mock.calls.length - before).toBe(1);
 });
+
+test("Retry the rest re-sends only the batch the model didn't answer", async () => {
+  setup({
+    plan: jest.fn().mockResolvedValue(plan([["EXP-009"], ["EXP-010"]])),
+    evaluate: jest.fn(async (_id: string, ids: string[]) => {
+      if (ids.includes("EXP-010")) throw new Error("The model's quota is spent.");
+      return batch(ids.map((id) => finding({ rule_id: id, bucket: "llm", status: "passed" })));
+    }),
+  });
+  await userEvent.click(await screen.findByRole("button", { name: /^Analyse/ }));
+  const note = await screen.findByTestId("retry-rest");
+  expect(note).toHaveTextContent("1 rule could not be checked");
+  expect(note).toHaveTextContent("The model's quota is spent.");
+  (api.evaluate as jest.Mock)
+    .mockClear()
+    .mockImplementation(async (_id: string, ids: string[]) =>
+      batch(ids.map((id) => finding({ rule_id: id, bucket: "llm", status: "passed" }))),
+    );
+  await userEvent.click(screen.getByRole("button", { name: "Retry the rest" }));
+  await waitFor(() => expect(screen.queryByTestId("retry-rest")).not.toBeInTheDocument());
+  expect((api.evaluate as jest.Mock).mock.calls.map((c) => c[1])).toEqual([["EXP-010"]]);
+  expect(api.saveRun).toHaveBeenCalledTimes(2);
+});

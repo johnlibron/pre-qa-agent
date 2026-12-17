@@ -324,3 +324,28 @@ test("Fix this edits a finding's page and analyses the report again", async ({ p
   await expect(page.getByTestId("analysis-status")).toHaveText("Done");
   await expect(page.getByRole("region", { name: "Report" })).toContainText("Checked by the approver.");
 });
+
+test("a batch the model doesn't answer can be retried on its own", async ({ page }) => {
+  let batches = 0;
+  await page.route("**/evaluations", async (route) => {
+    batches += 1;
+    if (batches === 2) {
+      await route.fulfill({ status: 503, contentType: "application/json", body: '{"detail":"The model\'s quota is spent."}' });
+    } else {
+      await route.continue();
+    }
+  });
+  await openReport(page, "Client visit to Chicago");
+  await analyse(page);
+  const panel = page.getByRole("complementary", { name: "Pre-QA review" });
+  const note = panel.getByTestId("retry-rest");
+  await expect(note).toContainText("could not be checked");
+  await expect(note).toContainText("The model's quota is spent.");
+
+  const retried = page.waitForRequest((r) => r.url().endsWith("/evaluations") && r.method() === "POST");
+  await note.getByRole("button", { name: "Retry the rest" }).click();
+  await retried;
+  await expect(page.getByTestId("analysis-status")).toHaveText("Done");
+  await expect(note).toHaveCount(0);
+  await expect(panel.getByTestId("finding-EXP-009")).not.toHaveAttribute("data-status", "not_run");
+});

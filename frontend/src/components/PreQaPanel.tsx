@@ -2,7 +2,7 @@
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { type AnalysisState, countLabel, groupFindings, IDLE, runAnalysis } from "@/lib/analysis";
+import { type AnalysisState, countLabel, groupFindings, IDLE, retryFailed, runAnalysis } from "@/lib/analysis";
 import { api, type Finding, type Gate, type Mark, type Report, type ValidationOverride } from "@/lib/api";
 import { canChange, saveModel, savedModel, saveReviewer, savedReviewer } from "@/lib/gate";
 import { seconds, tokens, usd } from "@/lib/format";
@@ -111,6 +111,14 @@ export function PreQaPanel({ reportId, onSelect, onEditReport }: Props) {
     queryClient.invalidateQueries({ queryKey: ["runs"] });
   }
 
+  async function retryRest() {
+    setMarks({});
+    await retryFailed(api, reportId, state, setState);
+    queryClient.invalidateQueries({ queryKey: ["runs"] });
+  }
+  const unanswered = state.failed.flat();
+  const unansweredReason = state.findings.find((f) => unanswered.includes(f.rule_id))?.reason ?? "";
+
   async function markFinding(finding: Finding, mark: Mark) {
     if (!state.run) return;
     setMarks((m) => ({ ...m, [finding.rule_id]: mark }));
@@ -202,6 +210,23 @@ export function PreQaPanel({ reportId, onSelect, onEditReport }: Props) {
       {validationQuery.error && <ErrorNote error={validationQuery.error} />}
 
       {state.error && <ErrorNote error={new Error(state.error)} />}
+      {state.phase === "done" && unanswered.length > 0 && (
+        <div
+          className="flex flex-wrap items-center gap-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900"
+          data-testid="retry-rest"
+        >
+          <p className="flex-1">
+            <strong>
+              {unanswered.length} {unanswered.length === 1 ? "rule" : "rules"} could not be checked.
+            </strong>{" "}
+            {unansweredReason.replace(" Press Retry the rest to check it again.", "")} They&apos;re under Checks that
+            could not run, and a critical one holds the release until it&apos;s checked.
+          </p>
+          <Button variant="secondary" onClick={retryRest}>
+            Retry the rest
+          </Button>
+        </div>
+      )}
       {gate && (
         <ReleaseGate
           gate={gate}

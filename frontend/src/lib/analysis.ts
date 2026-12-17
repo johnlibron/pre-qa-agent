@@ -1,4 +1,4 @@
-import type { Api, Finding, Gate, Run, ValidationOverride } from "./api";
+import type { Api, Checked, Finding, Gate, Run, ValidationOverride } from "./api";
 
 export type Phase = "idle" | "quick" | "judging" | "saving" | "done" | "error";
 
@@ -17,7 +17,15 @@ export type AnalysisState = {
   durationMs: number;
   run: Run | null;
   error: string | null;
+  /** Batches the model didn't answer: their rules are could-not-run cards until Retry the rest. */
+  failed: string[][];
+  /** What a retry needs: the plan's could-not-run cards, what the checks read, and the options of the press. */
+  waiting: Finding[];
+  checked: Checked | null;
+  options: AnalysisOptions;
 };
+
+export type AnalysisOptions = { validationOverride?: ValidationOverride; model?: string };
 
 export const IDLE: AnalysisState = {
   phase: "idle",
@@ -34,6 +42,10 @@ export const IDLE: AnalysisState = {
   durationMs: 0,
   run: null,
   error: null,
+  failed: [],
+  waiting: [],
+  checked: null,
+  options: {},
 };
 
 const STATUS_ORDER = { flagged: 0, not_run: 1, passed: 2 } as const;
@@ -67,30 +79,29 @@ export function groupFindings(findings: Finding[]) {
   };
 }
 
+type Clock = { parallel?: number; now?: () => number };
+type JudgeApi = Pick<Api, "evaluate" | "saveRun">;
+
 /**
  * One Analyse press: quick checks first (code and the text classifier, no model), then the LLM
  * batches: the first on its own, the rest `parallel` at a time. Cards are reported as each step
- * returns. The finished run is saved so reviewers can mark findings.
+ * returns. A batch the model doesn't answer leaves could-not-run cards for its rules, for Retry the
+ * rest; if no batch is answered, nothing is saved. The finished run is saved so reviewers can mark findings.
  */
 export async function runAnalysis(
   api: Pick<Api, "quick" | "plan" | "evaluate" | "saveRun">,
   reportId: string,
   onUpdate: (state: AnalysisState) => void,
-  {
-    parallel = 3,
-    now = () => Date.now(),
-    validationOverride,
-    model,
-  }: { parallel?: number; now?: () => number; validationOverride?: ValidationOverride; model?: string } = {},
+  { parallel = 3, now = () => Date.now(), validationOverride, model }: Clock & AnalysisOptions = {},
 ): Promise<AnalysisState> {
   const started = now();
-  let state: AnalysisState = { ...IDLE, phase: "quick" };
+  const options = { validationOverride, model };
+  let state: AnalysisState = { ...IDLE, phase: "quick", options };
   const emit = (patch: Partial<AnalysisState>) => {
     state = { ...state, ...patch, durationMs: now() - started };
     onUpdate(state);
   };
   emit({});
-
   try {
     const [quick, plan] = await Promise.all([api.quick(reportId, validationOverride), api.plan(reportId, model)]);
     emit({
@@ -99,10 +110,63 @@ export async function runAnalysis(
       pending: plan.batches.flat(),
       batchesTotal: plan.batches.length,
       model: plan.model,
+      waiting: plan.waiting,
+      checked: quick.checked,
     });
+    return await judgeAndSave(api, reportId, plan.batches, () => state, emit, { parallel, now, started });
+  } catch (error) {
+    emit({ phase: "error", error: error instanceof Error ? error.message : "The analysis failed." });
+    return state;
+  }
+}
 
-    const judgeBatch = async (ruleIds: string[]) => {
+/** Retry the rest: send only the batches the model didn't answer, then save the completed run. */
+export async function retryFailed(
+  api: JudgeApi,
+  reportId: string,
+  previous: AnalysisState,
+  onUpdate: (state: AnalysisState) => void,
+  { parallel = 3, now = () => Date.now() }: Clock = {},
+): Promise<AnalysisState> {
+  const started = now() - previous.durationMs;
+  const retrying = new Set(previous.failed.flat());
+  let state: AnalysisState = {
+    ...previous,
+    phase: "judging",
+    findings: previous.findings.filter((f) => !retrying.has(f.rule_id)),
+    pending: [...retrying],
+    failed: [],
+    batchesDone: previous.batchesDone - previous.failed.length,
+    run: null,
+    error: null,
+  };
+  const emit = (patch: Partial<AnalysisState>) => {
+    state = { ...state, ...patch, durationMs: now() - started };
+    onUpdate(state);
+  };
+  emit({});
+  try {
+    return await judgeAndSave(api, reportId, previous.failed, () => state, emit, { parallel, now, started });
+  } catch (error) {
+    emit({ phase: "error", error: error instanceof Error ? error.message : "The analysis failed." });
+    return state;
+  }
+}
+
+async function judgeAndSave(
+  api: JudgeApi,
+  reportId: string,
+  batches: string[][],
+  current: () => AnalysisState,
+  emit: (patch: Partial<AnalysisState>) => void,
+  { parallel, now, started }: { parallel: number; now: () => number; started: number },
+): Promise<AnalysisState> {
+  const { validationOverride, model } = current().options;
+  let lastError = "";
+  const judgeBatch = async (ruleIds: string[]) => {
+    try {
       const batch = await api.evaluate(reportId, ruleIds, validationOverride, model);
+      const state = current();
       emit({
         findings: sortFindings([...state.findings, ...batch.findings]),
         pending: state.pending.filter((id) => !ruleIds.includes(id)),
@@ -115,32 +179,42 @@ export async function runAnalysis(
         costUsd: state.costUsd + batch.cost_usd,
         cachedBatches: state.cachedBatches + (batch.cached ? 1 : 0),
       });
-    };
-
-    const [first, ...rest] = plan.batches;
-    if (first) await judgeBatch(first);
-    for (let i = 0; i < rest.length; i += parallel) {
-      await Promise.all(rest.slice(i, i + parallel).map(judgeBatch));
+    } catch (error) {
+      lastError = error instanceof Error ? error.message : "The model didn't answer.";
+      const state = current();
+      const reason = `The model didn't answer: ${lastError} Press Retry the rest to check it again.`;
+      const cards = state.waiting.filter((f) => ruleIds.includes(f.rule_id)).map((f) => ({ ...f, reason }));
+      emit({
+        findings: sortFindings([...state.findings, ...cards]),
+        pending: state.pending.filter((id) => !ruleIds.includes(id)),
+        failed: [...state.failed, ruleIds],
+      });
     }
+  };
 
-    emit({ phase: "saving" });
-    const run = await api.saveRun({
-      report_id: reportId,
-      model: state.model ?? plan.model,
-      findings: state.findings,
-      checked: quick.checked, // what the checks read when this run began
-      input_tokens: state.inputTokens,
-      output_tokens: state.outputTokens,
-      cost_usd: state.costUsd,
-      duration_ms: now() - started,
-      validation_override: validationOverride,
-    });
-    emit({ phase: "done", run });
-  } catch (error) {
-    emit({
-      phase: "error",
-      error: error instanceof Error ? error.message : "The analysis failed.",
-    });
+  const [first, ...rest] = batches;
+  if (first) await judgeBatch(first);
+  for (let i = 0; i < rest.length; i += parallel) {
+    await Promise.all(rest.slice(i, i + parallel).map(judgeBatch));
   }
-  return state;
+  if (batches.length && current().failed.length === batches.length) {
+    emit({ phase: "error", error: lastError });
+    return current();
+  }
+
+  emit({ phase: "saving" });
+  const state = current();
+  const run = await api.saveRun({
+    report_id: reportId,
+    model: state.model ?? "",
+    findings: state.findings,
+    checked: state.checked as Checked, // what the checks read when this run began (set before any batch)
+    input_tokens: state.inputTokens,
+    output_tokens: state.outputTokens,
+    cost_usd: state.costUsd,
+    duration_ms: now() - started,
+    validation_override: validationOverride,
+  });
+  emit({ phase: "done", run });
+  return current();
 }

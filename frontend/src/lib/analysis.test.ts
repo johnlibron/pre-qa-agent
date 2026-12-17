@@ -1,4 +1,4 @@
-import { countLabel, groupFindings, runAnalysis, sortFindings, type AnalysisState } from "./analysis";
+import { countLabel, groupFindings, retryFailed, runAnalysis, sortFindings, type AnalysisState } from "./analysis";
 import { batch, finding, plan, run } from "@/test/fixtures";
 
 const CHECKED = { report: "r-hash", rules: "u-hash" };
@@ -10,9 +10,12 @@ function fakeApi(batches: string[][]) {
     plan: jest.fn().mockResolvedValue(plan(batches)),
     evaluate: jest.fn(async (_id: string, ids: string[]) => {
       calls.push(ids);
-      return batch(ids.map((id) => finding({ rule_id: id, bucket: "llm", status: "passed", decided_by: "model" })), {
-        cached: ids[0] === "EXP-012",
-      });
+      return batch(
+        ids.map((id) => finding({ rule_id: id, bucket: "llm", status: "passed", decided_by: "model" })),
+        {
+          cached: ids[0] === "EXP-012",
+        },
+      );
     }),
     saveRun: jest.fn().mockResolvedValue(run()),
   };
@@ -35,7 +38,9 @@ test("quick cards first, then the first batch alone, then the rest in parallel, 
   expect(final.batchesDone).toBe(4);
   expect(final.inputTokens).toBe(400);
   expect(final.cachedBatches).toBe(1);
-  expect(api.saveRun).toHaveBeenCalledWith(expect.objectContaining({ report_id: "EXP-1002", input_tokens: 400, checked: CHECKED }));
+  expect(api.saveRun).toHaveBeenCalledWith(
+    expect.objectContaining({ report_id: "EXP-1002", input_tokens: 400, checked: CHECKED }),
+  );
   expect(final.run?.id).toBe("run-1");
 });
 
@@ -75,7 +80,9 @@ test("findings sort flagged critical first, could-not-run before passed", () => 
   ]);
   expect(sorted.map((f) => f.rule_id)).toEqual(["A-001", "A-004", "A-002", "A-003"]);
   const groups = groupFindings(sorted);
-  expect([groups.critical.length, groups.warning.length, groups.notRun.length, groups.passed.length]).toEqual([1, 1, 1, 1]);
+  expect([groups.critical.length, groups.warning.length, groups.notRun.length, groups.passed.length]).toEqual([
+    1, 1, 1, 1,
+  ]);
 });
 
 test("a group's count says how many are still open, counting only findings that block", () => {
@@ -87,7 +94,9 @@ test("a group's count says how many are still open, counting only findings that 
   const blocker = { title: "", message: "", status: "not_run" };
   expect(countLabel(notRun, [])).toBe("2");
   expect(countLabel(notRun, [{ ...blocker, rule_id: "VAL-008", override: null }])).toBe("2");
-  expect(countLabel(notRun, [{ ...blocker, rule_id: "VAL-008", override }])).toBe("0 open, 1 overridden, 1 not blocking");
+  expect(countLabel(notRun, [{ ...blocker, rule_id: "VAL-008", override }])).toBe(
+    "0 open, 1 overridden, 1 not blocking",
+  );
   const critical = [finding({ rule_id: "A", severity: "critical" }), finding({ rule_id: "B", severity: "critical" })];
   const blockers = [
     { ...blocker, rule_id: "A", override: null },
@@ -100,12 +109,65 @@ test("a batch the fallback answered names it and says why", async () => {
   const { api } = fakeApi([["EXP-009"], ["EXP-010"]]);
   const reason = "gemini:flash is unavailable: the daily quota is spent.";
   api.evaluate.mockImplementation(async (_id: string, ids: string[]) =>
-    batch(ids.map((id) => finding({ rule_id: id, bucket: "llm", status: "passed", decided_by: "model" })), {
-      model: ids[0] === "EXP-010" ? "ollama:qwen2.5:7b" : "gemini:flash",
-      fallback: ids[0] === "EXP-010" ? reason : null,
-    }),
+    batch(
+      ids.map((id) => finding({ rule_id: id, bucket: "llm", status: "passed", decided_by: "model" })),
+      {
+        model: ids[0] === "EXP-010" ? "ollama:qwen2.5:7b" : "gemini:flash",
+        fallback: ids[0] === "EXP-010" ? reason : null,
+      },
+    ),
   );
   const final = await runAnalysis(api, "EXP-1002", () => {});
   expect(final.fallback).toBe(reason);
   expect(api.saveRun).toHaveBeenCalledWith(expect.objectContaining({ model: "ollama:qwen2.5:7b" }));
+});
+
+function flakyApi(batches: string[][], failing: string[]) {
+  const { api, calls } = fakeApi(batches);
+  const answer = api.evaluate.getMockImplementation()!;
+  api.evaluate.mockImplementation(async (id: string, ids: string[]) => {
+    if (ids.some((rid) => failing.includes(rid))) {
+      calls.push(ids);
+      throw new Error("The model's quota is spent.");
+    }
+    return answer(id, ids);
+  });
+  return { api, calls };
+}
+
+test("a batch the model doesn't answer becomes could-not-run cards, and the rest is saved", async () => {
+  const { api } = flakyApi([["EXP-009"], ["EXP-010"], ["EXP-011"]], ["EXP-010"]);
+  const final = await runAnalysis(api, "EXP-1002", () => {});
+  expect(final.phase).toBe("done");
+  expect(final.failed).toEqual([["EXP-010"]]);
+  const card = final.findings.find((f) => f.rule_id === "EXP-010")!;
+  expect(card.status).toBe("not_run");
+  expect(card.reason).toContain("The model's quota is spent.");
+  expect(final.findings.find((f) => f.rule_id === "EXP-011")?.status).toBe("passed");
+  const saved = api.saveRun.mock.calls[0][0];
+  expect(saved.findings.map((f: { rule_id: string }) => f.rule_id)).toContain("EXP-010");
+});
+
+test("when every batch fails, nothing is saved and the reason is shown", async () => {
+  const { api } = flakyApi([["EXP-009"], ["EXP-010"]], ["EXP-009", "EXP-010"]);
+  const final = await runAnalysis(api, "EXP-1002", () => {});
+  expect(final.phase).toBe("error");
+  expect(final.error).toContain("The model's quota is spent.");
+  expect(api.saveRun).not.toHaveBeenCalled();
+});
+
+test("Retry the rest sends only the failed batches, then saves the completed run", async () => {
+  const { api, calls } = flakyApi([["EXP-009"], ["EXP-010"], ["EXP-011"]], ["EXP-010"]);
+  const first = await runAnalysis(api, "EXP-1002", () => {});
+  api.evaluate.mockImplementation(async (_id: string, ids: string[]) => {
+    calls.push(ids);
+    return batch(ids.map((id) => finding({ rule_id: id, bucket: "llm", status: "passed", decided_by: "model" })));
+  });
+  calls.length = 0;
+  const final = await retryFailed(api, "EXP-1002", first, () => {});
+  expect(calls).toEqual([["EXP-010"]]);
+  expect(final.phase).toBe("done");
+  expect(final.failed).toEqual([]);
+  expect(final.findings.filter((f) => f.rule_id === "EXP-010").map((f) => f.status)).toEqual(["passed"]);
+  expect(api.saveRun).toHaveBeenCalledTimes(2);
 });

@@ -228,6 +228,7 @@ export const PlanSchema = z.object({
   model: z.string(),
   batches: z.array(z.array(z.string())),
   llm_rules: z.number(),
+  waiting: z.array(FindingSchema).default([]),
 });
 export type Plan = z.infer<typeof PlanSchema>;
 

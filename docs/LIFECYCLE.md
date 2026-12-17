@@ -243,6 +243,7 @@ sequenceDiagram
 * The quick checks and the plan go in parallel. Neither calls a model, so code and classifier cards appear in milliseconds.
 * **The first batch goes alone.** With Claude, that request writes the report into the prompt cache. The remaining batches then go up to three at a time and read the report from the cache at a twentieth of the input price.
 * Cards are sorted after every batch: flagged before could-not-run before passed, critical before warning, then by id.
+* **A batch the model doesn't answer doesn't sink the run.** The plan carries a could-not-run card for each LLM rule (`waiting`). When a batch fails (a spent quota, a timeout), its rules show those cards with the reason, the other batches carry on, and the run is saved with them, so a critical one still holds the release. **Retry the rest** re-sends only the failed batches and saves the completed run. If no batch is answered, nothing is saved and the panel shows the reason.
 * The same pipeline runs server-side for `POST /review` and the command line (`make review REPORT=VAL-3001`), with the batches judged on a thread pool.
 
 ### The validation gate

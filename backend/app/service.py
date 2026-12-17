@@ -68,6 +68,8 @@ class Plan(BaseModel):
     model: str
     batches: list[list[str]]
     llm_rules: int
+    # a could-not-run card per planned rule, for a batch the model doesn't answer
+    waiting: list[engine.Finding] = []
 
 
 class FileInfo(BaseModel):
@@ -600,7 +602,15 @@ class PreQaService:
     def _plan(self, report: Report, judge: JudgementModel) -> Plan:
         runnable, _ = engine.select(self.rules, report)
         batches = engine.plan_batches(runnable, self.settings.batch_max_rules, self.settings.batch_max_chars)
-        return Plan(report_id=report.id, model=judge.name, batches=batches, llm_rules=sum(map(len, batches)))
+        by_id = {rule.id: rule for rule in runnable}
+        waiting = [
+            engine.not_answered(by_id[rid], report, "The model didn't answer this rule.")
+            for batch in batches
+            for rid in batch
+        ]
+        return Plan(
+            report_id=report.id, model=judge.name, batches=batches, llm_rules=sum(map(len, batches)), waiting=waiting
+        )
 
     def _evaluate(self, report: Report, rule_ids: list[str], judge: JudgementModel) -> engine.BatchResult:
         runnable, _ = engine.select(self.rules, report)

@@ -73,6 +73,11 @@ def _finding(rule: Rule, report: Report, status: Status, **extra) -> Finding:
     )
 
 
+def not_answered(rule: Rule, report: Report, reason: str) -> Finding:
+    """The card for a rule the model was asked about but didn't answer."""
+    return _finding(rule, report, "not_run", reason=reason)
+
+
 def _missing_reason(missing: list[str], report: Report) -> str:
     parts = []
     attachments = [name for name in missing if name != "photos"]

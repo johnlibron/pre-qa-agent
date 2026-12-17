@@ -243,7 +243,19 @@ sequenceDiagram
 * The quick checks and the plan go in parallel. Neither calls a model, so code and classifier cards appear in milliseconds.
 * **The first batch goes alone.** With Claude, that request writes the report into the prompt cache. The remaining batches then go up to three at a time and read the report from the cache at a twentieth of the input price.
 * Cards are sorted after every batch: flagged before could-not-run before passed, critical before warning, then by id.
-* The same pipeline runs server-side for `POST /review` and the command line (`make review REPORT=VAL-3001`), with the batches judged on a thread pool.
+* **A batch the model doesn't answer doesn't sink the run.** The plan carries a could-not-run card for each LLM rule (`waiting`). When a batch fails (a spent quota, a timeout), its rules show those cards with the reason, the other batches carry on, and the run is saved with them. Those cards are marked `unanswered`, so a critical one holds the release even when `GATE_BLOCKS_NOT_RUN` is off. **Retry the rest** re-sends only the failed batches and saves the completed run, recording only the retry's own time, tokens and cost. If the model still doesn't answer, or the save fails, the saved run and the button stay. A run with an unanswered card is never taken for a duplicate of one without. If no batch is answered on the first press, nothing is saved and the panel shows the reason.
+* **When the API can't be reached, the code checks still run.** The panel keeps the live rules on the device each time they load (`localStorage`). The report detail carries `record`, the report exactly as the code checks read it, and `whole_floats`, the path to each float that is a whole number (JSON writes `10.0`, but JavaScript reads `10`).
+  - If Analyse can't reach the API before anything comes back (a network error, not an error the API answers with), the browser runs the code and text rules itself (`frontend/src/lib/expr.ts`, `offline.ts`). The status reads **Checked in this browser**, and a note says what ran and when the rules were kept. Nothing is saved, and the model checks, the gate and Fix this wait for the API.
+  - A drop after the model has answered, at save time for example, keeps its findings and shows the error.
+  - The text rules use the phrase matcher, so on a server running the machine-learning classifier their answers can differ.
+  - Where the browser can't be sure of Python's answer, the rule shows as could-not-run rather than answering differently. That covers:
+    - `\w`, `\d` or `\b` on non-ASCII text, and dotted İ or dotless ı;
+    - backreferences, lookbehinds that aren't a fixed width, and escapes or features JavaScript reads differently;
+    - an int past 2^53, which JSON has already rounded;
+    - a whole number used as text, or in a sum, when the report didn't say whether it was a float.
+  - With no rules kept (or a damaged copy), or a report the page never loaded, the panel shows the API's error as before.
+  - `python -m app.parity` writes `frontend/src/test/offline-parity.json`. It holds every sample report's code findings, the server's answer for each operator and edge, the cases the browser must refuse, and passage and clip cases. A backend test fails when the file no longer matches the server, and the frontend tests hold the browser's copy to it.
+* The same pipeline runs server-side for `POST /review` and the command line (`make review REPORT=VAL-3001`), with the batches judged on a thread pool. There a batch the model doesn't answer still fails the whole review.
 
 ### The validation gate
 
@@ -648,7 +660,7 @@ A report is released on one saved run, and only when nothing critical stands in 
 | **Released** | released on this run | nothing: the run's gate is closed for good |
 | **Stale** | a newer run of the report exists, or the report, its files or the rules for its type changed after the run began | analyse again |
 
-Warnings never block. A critical check that couldn't run (a required attachment is missing, so the rule wasn't checked) blocks too, unless `GATE_BLOCKS_NOT_RUN=false`.
+Warnings never block. A critical check that couldn't run (a required attachment is missing, so the rule wasn't checked) blocks too, unless `GATE_BLOCKS_NOT_RUN=false`. A critical rule the model was asked about but didn't answer always blocks, whatever the setting.
 
 **Override** is a reviewer's decision to release despite one blocking finding. It needs the reviewer's name and a reason of at least `OVERRIDE_MIN_REASON` characters (20 by default), and is stored with the run: who, why and when. An override can be withdrawn while the gate is open. The reviewer's name is remembered in the browser.
 

@@ -19,6 +19,7 @@ export const FindingSchema = z.object({
   evidence: z.string(),
   values: z.array(z.object({ label: z.string(), value: z.string() })),
   decided_by: z.enum(["code", "classifier", "model", "model+code", "offline", "offline+code"]).nullable(),
+  unanswered: z.boolean().default(false),
   verdict: z.enum(["manual_review", "no_concern"]).nullable(),
   classifier: z.array(
     z.object({
@@ -97,6 +98,9 @@ export const ReportDetailSchema = z.object({
   pages: z.array(z.object({ number: z.number(), id: z.string(), title: z.string(), body: z.string() })),
   inputs: z.array(z.string()),
   files: z.array(FileInfoSchema).default([]),
+  record: z.record(z.string(), z.unknown()).default({}), // what the code checks read, for running them offline
+  // the 10.0s JSON turns into 10; without it the browser can't tell them from ints, and refuses where that matters
+  whole_floats: z.array(z.array(z.union([z.string(), z.number()]))).optional(),
 });
 export type ReportDetail = z.infer<typeof ReportDetailSchema>;
 
@@ -228,6 +232,7 @@ export const PlanSchema = z.object({
   model: z.string(),
   batches: z.array(z.array(z.string())),
   llm_rules: z.number(),
+  waiting: z.array(FindingSchema).default([]),
 });
 export type Plan = z.infer<typeof PlanSchema>;
 

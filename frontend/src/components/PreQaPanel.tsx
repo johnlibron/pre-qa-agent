@@ -1,11 +1,28 @@
 "use client";
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
-import { type AnalysisState, countLabel, groupFindings, IDLE, runAnalysis } from "@/lib/analysis";
-import { api, type Finding, type Gate, type Mark, type Report, type ValidationOverride } from "@/lib/api";
+import { useEffect, useState } from "react";
+import {
+  type AnalysisState,
+  compareFindings,
+  countLabel,
+  groupFindings,
+  IDLE,
+  retryFailed,
+  runAnalysis,
+} from "@/lib/analysis";
+import {
+  api,
+  type Finding,
+  type Gate,
+  type Mark,
+  type Report,
+  type ReportDetail,
+  type ValidationOverride,
+} from "@/lib/api";
 import { canChange, saveModel, savedModel, saveReviewer, savedReviewer } from "@/lib/gate";
 import { seconds, tokens, usd } from "@/lib/format";
+import { keepRules, keptRules, offlineChecks } from "@/lib/offline";
 import { Button } from "./Button";
 import { ErrorNote } from "./Card";
 import { FindingCard } from "./FindingCard";
@@ -105,11 +122,37 @@ export function PreQaPanel({ reportId, onSelect, onEditReport }: Props) {
 
   const busy = state.phase === "quick" || state.phase === "judging" || state.phase === "saving";
 
+  // the live rules, kept on this device so the code checks can still run when the API can't be reached
+  const liveRules = useQuery({ queryKey: ["rules", "live"], queryFn: () => api.rules() });
+  useEffect(() => {
+    if (liveRules.data) keepRules(liveRules.data);
+  }, [liveRules.data]);
+
+  function checkOffline() {
+    const kept = keptRules();
+    const report = queryClient.getQueryData<ReportDetail>(["report", reportId]);
+    if (!kept || !report || !Object.keys(report.record).length) return null;
+    return { findings: offlineChecks(kept.rules, report), rulesFrom: kept.savedAt };
+  }
+
+  // the findings shown before the last Analyse, to say what it changed
+  const [previous, setPrevious] = useState<{ findings: Finding[]; model: string | null } | null>(null);
+
   async function analyse(validationOverride?: ValidationOverride) {
     setMarks({});
-    await runAnalysis(api, reportId, setState, { validationOverride, model });
+    if (state.phase === "done") setPrevious({ findings: state.findings, model: state.model });
+    if (state.phase === "offline") setPrevious({ findings: state.findings, model: null }); // no model judged it
+    await runAnalysis(api, reportId, setState, { validationOverride, model, offline: checkOffline });
     queryClient.invalidateQueries({ queryKey: ["runs"] });
   }
+
+  async function retryRest() {
+    setMarks({});
+    await retryFailed(api, reportId, state, setState);
+    queryClient.invalidateQueries({ queryKey: ["runs"] });
+  }
+  const unanswered = state.failed.flat();
+  const unansweredReason = state.findings.find((f) => unanswered.includes(f.rule_id))?.reason ?? "";
 
   async function markFinding(finding: Finding, mark: Mark) {
     if (!state.run) return;
@@ -136,7 +179,12 @@ export function PreQaPanel({ reportId, onSelect, onEditReport }: Props) {
   }
 
   const groups = groupFindings(state.findings);
-  const cardProps = { onSelect, onMark: state.run ? markFinding : undefined, onFix: busy ? undefined : setFixing };
+  const offline = state.phase === "offline";
+  const cardProps = {
+    onSelect,
+    onMark: state.run ? markFinding : undefined,
+    onFix: busy || offline ? undefined : setFixing, // a fix is saved through the API
+  };
 
   return (
     <aside className="flex flex-col gap-3" aria-label="Pre-QA review">
@@ -179,7 +227,20 @@ export function PreQaPanel({ reportId, onSelect, onEditReport }: Props) {
             Pre-QA is switched off for this kind of report. It can be turned on from the Switches page.
           </p>
         ) : (
-          <Status state={state} />
+          <>
+            <Status state={state} />
+            {/* always on the page, so a screen reader announces the note when it fills in */}
+            <div role="status" aria-live="polite" data-testid="changes-region">
+              {previous && (state.phase === "done" || state.phase === "offline") && (
+                <ChangesNote
+                  before={previous.findings}
+                  after={state.findings}
+                  models={[previous.model, state.phase === "done" ? state.model : null]}
+                  inBrowser={state.phase === "offline"}
+                />
+              )}
+            </div>
+          </>
         )}
         {state.run?.validation_override && (
           <p className="mt-2 text-xs text-amber-800" data-testid="validation-override">
@@ -202,6 +263,23 @@ export function PreQaPanel({ reportId, onSelect, onEditReport }: Props) {
       {validationQuery.error && <ErrorNote error={validationQuery.error} />}
 
       {state.error && <ErrorNote error={new Error(state.error)} />}
+      {state.phase === "done" && unanswered.length > 0 && (
+        <div
+          className="flex flex-wrap items-center gap-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900"
+          data-testid="retry-rest"
+        >
+          <p className="flex-1">
+            <strong>
+              {unanswered.length} {unanswered.length === 1 ? "rule" : "rules"} could not be checked.
+            </strong>{" "}
+            {unansweredReason.replace(" Press Retry the rest to check it again.", "")} They&apos;re under Checks that
+            could not run, and a critical one holds the release until it&apos;s checked.
+          </p>
+          <Button variant="secondary" onClick={retryRest}>
+            Retry the rest
+          </Button>
+        </div>
+      )}
       {gate && (
         <ReleaseGate
           gate={gate}
@@ -311,6 +389,7 @@ function Status({ state }: { state: AnalysisState }) {
     judging: `LLM batches: ${state.batchesDone} of ${state.batchesTotal}`,
     saving: "Saving the run…",
     done: "Done",
+    offline: "Checked in this browser",
     error: "Stopped",
     idle: "",
   }[state.phase];
@@ -326,12 +405,77 @@ function Status({ state }: { state: AnalysisState }) {
           {state.run?.duplicate && " · same result as the last run"}
         </p>
       )}
+      {state.phase === "offline" && <OfflineNote state={state} />}
       {state.fallback && (
         <p role="status" className="rounded bg-amber-50 px-2 py-1 text-amber-900">
           Answered by the fallback model, <span className="font-mono">{state.model}</span>. {state.fallback}
         </p>
       )}
     </div>
+  );
+}
+
+function ChangesNote({
+  before,
+  after,
+  models: [was, now],
+  inBrowser,
+}: {
+  before: Finding[];
+  after: Finding[];
+  models: [string | null, string | null];
+  inBrowser: boolean;
+}) {
+  const changes = compareFindings(before, after);
+  const flaggedFirst = changes.firstCheck.filter((f) => f.status === "flagged");
+  // a check in the browser leaves the model rules out: they're still live, just not run here
+  const gone = inBrowser ? changes.gone.filter((f) => f.bucket !== "llm") : changes.gone;
+  const notInBrowser = changes.gone.length - gone.length;
+  const named = (list: Finding[]) => (list.length ? list.map((f) => `${f.rule_id} ${f.title}`).join("; ") : "none");
+  return (
+    <div data-testid="changes" className="mt-2 rounded bg-slate-50 px-2 py-1.5 text-xs text-slate-700">
+      <p className="font-medium text-slate-900">Since the last check</p>
+      <p>
+        <span className="text-emerald-800">Fixed: {named(changes.fixed)}</span>
+      </p>
+      <p>
+        <span className={changes.added.length ? "text-red-800" : undefined}>New: {named(changes.added)}</span>
+      </p>
+      {changes.uncheckable.length > 0 && <p>Couldn&apos;t check again: {named(changes.uncheckable)}</p>}
+      {gone.length > 0 && <p>No longer checked: {named(gone)}</p>}
+      {notInBrowser > 0 && (
+        <p>
+          Not checked in this browser: {notInBrowser} model rule{notInBrowser === 1 ? "" : "s"}
+        </p>
+      )}
+      {changes.firstCheck.length > 0 && (
+        <p>
+          Checked this time, not last time: {changes.firstCheck.length}
+          {flaggedFirst.length > 0 && `, flagged: ${named(flaggedFirst)}`}
+        </p>
+      )}
+      {was && now && was !== now && (
+        <p className="text-amber-900">
+          Judged by a different model ({was}, then {now}), so some differences may be the model&apos;s.
+        </p>
+      )}
+      <p className="text-slate-500">
+        Still flagged: {changes.stillFlagged.length} · Unchanged: {changes.unchanged}
+      </p>
+    </div>
+  );
+}
+
+function OfflineNote({ state }: { state: AnalysisState }) {
+  const ran = state.findings.filter((f) => f.decided_by).length;
+  return (
+    <p data-testid="offline-note" role="status" className="rounded bg-amber-50 px-2 py-1 text-amber-900">
+      The Pre-QA API couldn&apos;t be reached, so {ran} check{ran === 1 ? "" : "s"} ran in this browser: the code rules,
+      and the text rules with the phrase matcher, as the rules were on{" "}
+      {state.rulesFrom ? new Date(state.rulesFrom).toLocaleString() : "their last load"}. Nothing was saved, and the
+      checks the model reads need the API, as does the release gate. Press <strong>Analyse again</strong> once it&apos;s
+      back.
+    </p>
   );
 }
 

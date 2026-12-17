@@ -349,7 +349,7 @@ environment:
 | `DATABASE_URL` | `sqlite:///backend/data/preqa.db` | runs, marks, edits and the cache |
 | `FILES_DIR` | `backend/data/files` | uploaded documents and photos (in Docker: `/app/data/files`, in the volume) |
 | `MAX_UPLOAD_MB` | 15 | the largest file an upload accepts |
-| `GATE_BLOCKS_NOT_RUN` | `true` | whether a critical check that couldn't run blocks the release |
+| `GATE_BLOCKS_NOT_RUN` | `true` | whether a critical check that couldn't run blocks the release (one the model didn't answer always does) |
 | `OVERRIDE_MIN_REASON` | 20 | the shortest reason an override accepts, in characters (release and validation overrides) |
 | `SCHEMAS_DIR` | `backend/app/schemas` | the report schemas checked before analysis |
 | `VALIDATION_OVERRIDE` | `true` | whether a reviewer may analyse a report that breaks its schema, with a reason (the default of the `validation_override` switch) |

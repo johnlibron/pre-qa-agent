@@ -248,7 +248,11 @@ sequenceDiagram
   - If Analyse can't reach the API before anything comes back (a network error, not an error the API answers with), the browser runs the code and text rules itself (`frontend/src/lib/expr.ts`, `offline.ts`). The status reads **Checked in this browser**, and a note says what ran and when the rules were kept. Nothing is saved, and the model checks, the gate and Fix this wait for the API.
   - A drop after the model has answered, at save time for example, keeps its findings and shows the error.
   - The text rules use the phrase matcher, so on a server running the machine-learning classifier their answers can differ.
-  - Where the browser can't be sure of Python's answer, the rule shows as could-not-run rather than answering differently. That covers `\w`, `\d` or `\b` on non-ASCII text, backreferences, a pattern feature JavaScript lacks, and a whole number used as text.
+  - Where the browser can't be sure of Python's answer, the rule shows as could-not-run rather than answering differently. That covers:
+    - `\w`, `\d` or `\b` on non-ASCII text, and dotted İ or dotless ı;
+    - backreferences, lookbehinds that aren't a fixed width, and escapes or features JavaScript reads differently;
+    - an int past 2^53, which JSON has already rounded;
+    - a whole number used as text, or in a sum, when the report didn't say whether it was a float.
   - With no rules kept (or a damaged copy), or a report the page never loaded, the panel shows the API's error as before.
   - `python -m app.parity` writes `frontend/src/test/offline-parity.json`. It holds every sample report's code findings, the server's answer for each operator and edge, the cases the browser must refuse, and passage and clip cases. A backend test fails when the file no longer matches the server, and the frontend tests hold the browser's copy to it.
 * The same pipeline runs server-side for `POST /review` and the command line (`make review REPORT=VAL-3001`), with the batches judged on a thread pool. There a batch the model doesn't answer still fails the whole review.

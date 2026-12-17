@@ -6,7 +6,19 @@
  */
 import { z } from "zod";
 import { type Finding, type ReportDetail, type Rule, RuleSchema } from "./api";
-import { type Answer, askPhrases, clip, evaluate, has, markFloats, own, pyStr, resolve, truthy } from "./expr";
+import {
+  type Answer,
+  askPhrases,
+  clip,
+  evaluate,
+  has,
+  markFloats,
+  own,
+  pyStr,
+  resetFloats,
+  resolve,
+  truthy,
+} from "./expr";
 
 /** What the browser needs of a rule to run it. */
 const OfflineRuleSchema = RuleSchema.pick({
@@ -71,13 +83,17 @@ function matchingItems(when: unknown, record: Record_): string {
     }
     if (typeof item !== "object" || item === null || Array.isArray(item)) continue;
     const it = item as Record_;
-    const key = LABEL_KEYS.find((k) => has(it, k) && truthy(own(it, k)));
-    const label = key ? pyStr(own(it, key), true) : "";
-    const read = fields
-      .filter((f) => has(it, f))
-      .map((f) => `${f} ${pyStr(own(it, f), true)}`)
-      .join(", ");
-    lines.push(label ? `${label}: ${read}` : read);
+    try {
+      const key = LABEL_KEYS.find((k) => has(it, k) && truthy(own(it, k)));
+      const label = key ? pyStr(own(it, key), true) : "";
+      const read = fields
+        .filter((f) => has(it, f))
+        .map((f) => `${f} ${pyStr(own(it, f), true)}`)
+        .join(", ");
+      lines.push(label ? `${label}: ${read}` : read);
+    } catch {
+      return ""; // the browser can't write this item as the server would: no evidence rather than different
+    }
   }
   return Array.from(lines.join("; ")).slice(0, 500).join("");
 }
@@ -85,6 +101,7 @@ function matchingItems(when: unknown, record: Record_): string {
 /** Every code and text rule that applies to the report, decided in the browser. */
 export function offlineChecks(rules: OfflineRule[], detail: ReportDetail): Finding[] {
   const record = detail.record as Record_;
+  resetFloats();
   if (detail.whole_floats) markFloats(record, detail.whole_floats);
   const pageOf = new Map(detail.pages.map((p) => [p.id, p.number]));
   const card = (rule: OfflineRule, status: Finding["status"], extra: Partial<Finding> = {}): Finding => ({

@@ -2,7 +2,15 @@
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
-import { type AnalysisState, countLabel, groupFindings, IDLE, retryFailed, runAnalysis } from "@/lib/analysis";
+import {
+  type AnalysisState,
+  compareFindings,
+  countLabel,
+  groupFindings,
+  IDLE,
+  retryFailed,
+  runAnalysis,
+} from "@/lib/analysis";
 import {
   api,
   type Finding,
@@ -127,8 +135,13 @@ export function PreQaPanel({ reportId, onSelect, onEditReport }: Props) {
     return { findings: offlineChecks(kept.rules, report), rulesFrom: kept.savedAt };
   }
 
+  // the findings shown before the last Analyse, to say what it changed
+  const [previous, setPrevious] = useState<{ findings: Finding[]; model: string | null } | null>(null);
+
   async function analyse(validationOverride?: ValidationOverride) {
     setMarks({});
+    if (state.phase === "done") setPrevious({ findings: state.findings, model: state.model });
+    if (state.phase === "offline") setPrevious({ findings: state.findings, model: null }); // no model judged it
     await runAnalysis(api, reportId, setState, { validationOverride, model, offline: checkOffline });
     queryClient.invalidateQueries({ queryKey: ["runs"] });
   }
@@ -214,7 +227,20 @@ export function PreQaPanel({ reportId, onSelect, onEditReport }: Props) {
             Pre-QA is switched off for this kind of report. It can be turned on from the Switches page.
           </p>
         ) : (
-          <Status state={state} />
+          <>
+            <Status state={state} />
+            {/* always on the page, so a screen reader announces the note when it fills in */}
+            <div role="status" aria-live="polite" data-testid="changes-region">
+              {previous && (state.phase === "done" || state.phase === "offline") && (
+                <ChangesNote
+                  before={previous.findings}
+                  after={state.findings}
+                  models={[previous.model, state.phase === "done" ? state.model : null]}
+                  inBrowser={state.phase === "offline"}
+                />
+              )}
+            </div>
+          </>
         )}
         {state.run?.validation_override && (
           <p className="mt-2 text-xs text-amber-800" data-testid="validation-override">
@@ -385,6 +411,57 @@ function Status({ state }: { state: AnalysisState }) {
           Answered by the fallback model, <span className="font-mono">{state.model}</span>. {state.fallback}
         </p>
       )}
+    </div>
+  );
+}
+
+function ChangesNote({
+  before,
+  after,
+  models: [was, now],
+  inBrowser,
+}: {
+  before: Finding[];
+  after: Finding[];
+  models: [string | null, string | null];
+  inBrowser: boolean;
+}) {
+  const changes = compareFindings(before, after);
+  const flaggedFirst = changes.firstCheck.filter((f) => f.status === "flagged");
+  // a check in the browser leaves the model rules out: they're still live, just not run here
+  const gone = inBrowser ? changes.gone.filter((f) => f.bucket !== "llm") : changes.gone;
+  const notInBrowser = changes.gone.length - gone.length;
+  const named = (list: Finding[]) => (list.length ? list.map((f) => `${f.rule_id} ${f.title}`).join("; ") : "none");
+  return (
+    <div data-testid="changes" className="mt-2 rounded bg-slate-50 px-2 py-1.5 text-xs text-slate-700">
+      <p className="font-medium text-slate-900">Since the last check</p>
+      <p>
+        <span className="text-emerald-800">Fixed: {named(changes.fixed)}</span>
+      </p>
+      <p>
+        <span className={changes.added.length ? "text-red-800" : undefined}>New: {named(changes.added)}</span>
+      </p>
+      {changes.uncheckable.length > 0 && <p>Couldn&apos;t check again: {named(changes.uncheckable)}</p>}
+      {gone.length > 0 && <p>No longer checked: {named(gone)}</p>}
+      {notInBrowser > 0 && (
+        <p>
+          Not checked in this browser: {notInBrowser} model rule{notInBrowser === 1 ? "" : "s"}
+        </p>
+      )}
+      {changes.firstCheck.length > 0 && (
+        <p>
+          Checked this time, not last time: {changes.firstCheck.length}
+          {flaggedFirst.length > 0 && `, flagged: ${named(flaggedFirst)}`}
+        </p>
+      )}
+      {was && now && was !== now && (
+        <p className="text-amber-900">
+          Judged by a different model ({was}, then {now}), so some differences may be the model&apos;s.
+        </p>
+      )}
+      <p className="text-slate-500">
+        Still flagged: {changes.stillFlagged.length} · Unchanged: {changes.unchanged}
+      </p>
     </div>
   );
 }

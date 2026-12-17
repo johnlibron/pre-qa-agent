@@ -173,3 +173,75 @@ test("with no rules kept on this device, an unreachable API still says so", asyn
   expect(await screen.findByText("The Pre-QA API isn't reachable.")).toBeInTheDocument();
   expect(screen.queryByTestId("offline-note")).not.toBeInTheDocument();
 });
+
+test("analysing again says what changed since the last check", async () => {
+  setup({
+    quick: jest
+      .fn()
+      .mockResolvedValueOnce({
+        report_id: "EXP-1002",
+        findings: [finding(), finding({ rule_id: "EXP-002" })],
+        checked: CHECKED,
+      })
+      .mockResolvedValueOnce({
+        report_id: "EXP-1002",
+        findings: [finding({ status: "passed" }), finding({ rule_id: "EXP-002" })],
+        checked: CHECKED,
+      }),
+    plan: jest.fn().mockResolvedValue(plan([])),
+  });
+  await userEvent.click(await screen.findByRole("button", { name: /^Analyse/ }));
+  await screen.findByText("Done");
+  expect(screen.queryByTestId("changes")).not.toBeInTheDocument(); // nothing to compare with yet
+  await userEvent.click(screen.getByRole("button", { name: /^Analyse again/ }));
+  const changes = await screen.findByTestId("changes");
+  expect(changes).toHaveTextContent("Since the last check");
+  expect(changes).toHaveTextContent("Fixed: EXP-001 The claimed total equals the sum of the lines");
+  expect(changes).toHaveTextContent("New: none");
+  expect(changes).toHaveTextContent("Still flagged: 1");
+});
+
+test("a failed analysis in between doesn't move what the next one is compared with", async () => {
+  const quick = jest
+    .fn()
+    .mockResolvedValueOnce({ report_id: "EXP-1002", findings: [finding()], checked: CHECKED })
+    .mockRejectedValueOnce(new ApiError("Pre-QA is switched off for this report type.", 403))
+    .mockResolvedValueOnce({ report_id: "EXP-1002", findings: [finding({ status: "passed" })], checked: CHECKED });
+  setup({ quick, plan: jest.fn().mockResolvedValue(plan([])) });
+  await userEvent.click(await screen.findByRole("button", { name: /^Analyse/ }));
+  await screen.findByText("Done");
+  await userEvent.click(screen.getByRole("button", { name: /^Analyse again/ }));
+  await screen.findByText("Pre-QA is switched off for this report type.");
+  expect(screen.queryByTestId("changes")).not.toBeInTheDocument();
+  await userEvent.click(screen.getByRole("button", { name: /^Analyse again/ }));
+  const changes = await screen.findByTestId("changes");
+  expect(changes.closest('[role="status"]')).toHaveAttribute("data-testid", "changes-region");
+  expect(changes).toHaveTextContent("Fixed: EXP-001");
+});
+
+test("a different model between the two checks is said, since some differences may be the model's", async () => {
+  setup({
+    plan: jest
+      .fn()
+      .mockResolvedValueOnce({ ...plan([]), model: "model-a" })
+      .mockResolvedValueOnce({ ...plan([]), model: "model-b" }),
+  });
+  await userEvent.click(await screen.findByRole("button", { name: /^Analyse/ }));
+  await screen.findByText("Done");
+  await userEvent.click(screen.getByRole("button", { name: /^Analyse again/ }));
+  expect(await screen.findByTestId("changes")).toHaveTextContent(
+    "Judged by a different model (model-a, then model-b), so some differences may be the model's.",
+  );
+});
+
+test("the live region is on the page before the note fills it, so a screen reader announces it", async () => {
+  setup({ plan: jest.fn().mockResolvedValue(plan([])) });
+  const region = await screen.findByTestId("changes-region");
+  expect(region).toHaveAttribute("role", "status");
+  expect(region).toBeEmptyDOMElement();
+  await userEvent.click(screen.getByRole("button", { name: /^Analyse/ }));
+  await screen.findByText("Done");
+  await userEvent.click(screen.getByRole("button", { name: /^Analyse again/ }));
+  expect(await screen.findByTestId("changes")).toBeInTheDocument();
+  expect(screen.getByTestId("changes-region")).toBe(region); // the same element, filled in
+});

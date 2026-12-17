@@ -86,6 +86,49 @@ export function groupFindings(findings: Finding[]) {
   };
 }
 
+/**
+ * What a check of the same report changed, against the findings shown before it. Only a rule with a
+ * result both times (flagged or passed) can be fixed, new or unchanged: one without a result before
+ * (it couldn't run, or wasn't checked, as the model rules aren't in the browser) is a first check, and one
+ * with a result before but missing now is no longer checked.
+ */
+export type Changes = {
+  fixed: Finding[]; // flagged before, passed now
+  added: Finding[]; // passed before, flagged now
+  stillFlagged: Finding[];
+  uncheckable: Finding[]; // checked before, couldn't run now
+  firstCheck: Finding[]; // a result now, none before
+  gone: Finding[]; // a result before, missing now
+  unchanged: number;
+};
+
+export function compareFindings(before: Finding[], after: Finding[]): Changes {
+  const was = new Map(before.map((f) => [f.rule_id, f.status]));
+  const now = new Set(after.map((f) => f.rule_id));
+  const changes: Changes = {
+    fixed: [],
+    added: [],
+    stillFlagged: [],
+    uncheckable: [],
+    firstCheck: [],
+    gone: [],
+    unchanged: 0,
+  };
+  for (const f of after) {
+    const old = was.get(f.rule_id);
+    const hadResult = old === "flagged" || old === "passed";
+    if (!hadResult) {
+      if (f.status === "not_run") changes.unchanged += 1;
+      else changes.firstCheck.push(f);
+    } else if (f.status === "not_run") changes.uncheckable.push(f);
+    else if (old === "flagged") (f.status === "flagged" ? changes.stillFlagged : changes.fixed).push(f);
+    else if (f.status === "flagged") changes.added.push(f);
+    else changes.unchanged += 1;
+  }
+  changes.gone = before.filter((f) => (f.status === "flagged" || f.status === "passed") && !now.has(f.rule_id));
+  return changes;
+}
+
 type Clock = { parallel?: number; now?: () => number };
 type JudgeApi = Pick<Api, "evaluate" | "saveRun">;
 
